@@ -28,7 +28,7 @@ theorem hashOutputBits_eq : hashOutputBits = residualBits + digestBits := by
   unfold hashOutputBits residualBits digestBits
   rfl
 
-/-- A 256-bit oracle output viewed as a residual above a digest; `truncateHash` keeps the digest. -/
+/-- An oracle output viewed as a residual above a digest; `truncateHash` keeps the digest. -/
 def splitHashOutput (output : HashOutput) : BitVec (residualBits + digestBits) :=
   output.cast hashOutputBits_eq
 
@@ -89,7 +89,7 @@ noncomputable def independentDigestHalves : ProbComp (Residual × Digest) := do
   let low ← $ᵗ Digest
   return (high, low)
 
-/-- Splitting a uniform 256-bit answer gives an independent uniform residual and digest. -/
+/-- Splitting a uniform answer gives an independent uniform residual and digest. -/
 theorem evalDist_split_uniformHashOutput_eq_independent :
     (hashOutputEquivDigestPair <$> ($ᵗ HashOutput)) =ᵈ independentDigestHalves := by
   calc
@@ -100,7 +100,7 @@ theorem evalDist_split_uniformHashOutput_eq_independent :
       unfold independentDigestHalves
       rw [SampleableType.uniformSample_prod_eq_bind]
 
-/-- Truncating a uniform 256-bit answer gives a uniform XMSS digest. -/
+/-- Truncating a uniform answer gives a uniform XMSS digest. -/
 theorem evalDist_truncate_uniformHashOutput :
     (truncateHash <$> ($ᵗ HashOutput)) =ᵈ ($ᵗ Digest) := by
   calc
@@ -115,7 +115,7 @@ theorem evalDist_truncate_uniformHashOutput :
         Function.comp_apply, bind_pure]
       exact OracleComp.EvalDistEq.bind_const _ _
 
-/-- Sample a 256-bit oracle answer whose low XMSS digest is fixed while its residual remains uniform. -/
+/-- Sample an oracle answer whose low XMSS digest is fixed while its residual remains uniform. -/
 noncomputable def sampleHashOutputWithDigest (target : Digest) :
     ProbComp HashOutput :=
   (fun high => hashOutputEquivDigestPair.symm (high, target)) <$>
