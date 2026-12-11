@@ -55,8 +55,8 @@ check(os.path.exists(os.path.join(FORMAL, "BUILT")) and read("formal", "BUILT") 
 
 # ---------------------------------------------------------------- the message context
 
-# The context is a byte string, which StatementsCheck does not pin: the specification's, xmss.py's and the cost
-# model's frame must be the same.
+# The specification's context, xmss.py's (which the vectors are signed with, and from which StatementsCheck's pins of
+# CONTEXT and FRAME are generated) and the cost model's frame must be the same.
 context = re.search(r'^def CONTEXT : Bytes := "([^"]*)"\.toUTF8\.toList$', read("formal", "Scheme", "Spec.lean"), re.M)
 check(context is not None and gen.xmss.CONTEXT == context.group(1).encode()
       and gen.xmss.FRAME == bytes([0, len(gen.xmss.CONTEXT)]) + gen.xmss.CONTEXT and len(gen.xmss.FRAME) == S.FRAME,
@@ -73,7 +73,8 @@ figures = {
     "PARAMETERS": "".join(f"example : leanXMSS.Spec.{f} = {v} := rfl\n" for f, v in parameters.items())
     # the message context, and its frame byte by byte (evm/xmss.py's, which the vectors are signed with)
     + f"example : leanXMSS.Spec.CONTEXT = \"{gen.xmss.CONTEXT.decode()}\".toUTF8.toList := rfl\n"
-    + "example : leanXMSS.Spec.FRAME =\n    [%s] := by\n  decide +kernel\n" % ", ".join("0x%02x" % b for b in gen.xmss.FRAME),
+    + "example : leanXMSS.Spec.FRAME =\n    [%s] := by\n  decide +kernel\n"
+    % ", ".join("0x%02x" % b for b in gen.xmss.FRAME),
 }
 statements = read("scripts", "StatementsCheck.lean.in")
 for name, value in figures.items():
