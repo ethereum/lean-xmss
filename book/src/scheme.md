@@ -1,8 +1,6 @@
 # Scheme
 
 
-## Keys
-
 
 ## Parameters
 
@@ -73,25 +71,6 @@ parameter, the randomizer secret, the root, and  $\mathit{upper}=(\mathit{upper}
 
 > Lean: `Spec.keygen` (`Scheme/Spec.lean`:162–171)
 
-**Step by step.**
-
-- **1–2.** One SHAKE256 call on a 72-byte input ([Definition 6.3](#def-derive)) yields 50 bytes: the public parameter
-   $P$ (18 bytes) and the randomizer secret $\mathit{prf}$ (32 bytes). Cost: $1$ call of $\pi$.
-- **3–4.** For each leaf index $e$, one SHAKE256 call yields the 72 chain starts, $1296$ bytes. Cost:
-   $1+\lfloor1295/136\rfloor=10$ calls.
-- **5–6.** Each chain is hashed 3 times, at addresses $\mathrm{ADRS}(0,e,i,0)$, $\mathrm{ADRS}(0,e,i,1)$, $\mathrm{ADRS}(0,e,i,2)$. Each
-   step hashes $18+22+18=58$ bytes: $1$ call. Cost: $216$ calls per key.
-- **7.** The 72 ends are hashed into the leaf: $18+22+1296=1336$ bytes, $\lfloor1336/136\rfloor+1=10$ calls.
-   A one-time key thus costs $10+216+10=236$ calls.
-- **8–10.** The tree is built bottom-up, level by level. Node $j$ of height $z$ hashes its two children,
-   $18+22+36=76$ bytes: $1$ call; there are $2^{32}-1$ nodes.
-- **11–12.** The public key is the root followed by $P$. The secret key keeps the seed, $P$,
-   $\mathit{prf}$, the root and the levels of height $10$ to $32$ ($2^{23}-1$ nodes); the levels below are rebuilt at
-   signing time.
-
-<a id="obs-kgcost"></a>
-**Observation 10.3 (Cost of key generation).** $\mathsf{KeyGen}$ makes $1+236\cdot2^{32}+(2^{32}-1)=237\cdot2^{32}=1{,}017{,}907{,}249{,}152$ calls of $\pi$, the bound of
-`fixedCosts`.
 
 
 ## Signing
@@ -100,5 +79,5 @@ Reject for invalid inputs. Compute the randomizer, iterate. Open chains and comp
 
 ## Verifying
 
-Re
+Recompute the digest, check the digit sum, complete each chain to its end, hash the leaf, climb to the root, compare.
 
