@@ -39,11 +39,23 @@ def read(*path):
     return open(os.path.join(ROOT, *path)).read()
 
 
-# ---------------------------------------------------------------- formal/BUILT: the Lean sources of the last build
+# ---------------------------------------------------------------- formal/BUILT: the Lean sources and build config of the last build
 
 FORMAL = os.path.join(ROOT, "formal")
-sources = sorted(p for p in glob.glob(os.path.join(FORMAL, "**", "*.lean"), recursive=True) if "/.lake/" not in p)
-built = hashlib.sha256(b"".join(open(p, "rb").read() for p in sources)).hexdigest() + "\n"
+CONFIG_FILES = ("lakefile.toml", "lake-manifest.json", "lean-toolchain")
+lean_sources = [p for p in glob.glob(os.path.join(FORMAL, "**", "*.lean"), recursive=True)
+                if ".lake" not in os.path.relpath(p, FORMAL).split(os.sep)]
+tracked = sorted(
+    ((os.path.relpath(p, FORMAL).replace(os.sep, "/"), p)
+     for p in lean_sources + [os.path.join(FORMAL, name) for name in CONFIG_FILES]),
+    key=lambda item: item[0],
+)
+hasher = hashlib.sha256()
+for rel, p in tracked:
+    data = open(p, "rb").read()
+    hasher.update(f"{rel}\0{len(data)}\0".encode("utf-8"))
+    hasher.update(data)
+built = hasher.hexdigest() + "\n"
 if "--built" in sys.argv:
     open(os.path.join(FORMAL, "BUILT"), "w").write(built)
     sys.exit(0)
