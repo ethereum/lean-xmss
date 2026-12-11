@@ -1,0 +1,9 @@
+[book]
+title = "leanXMSS: the specification in prose"
+description = "A human-readable companion to formal/Scheme/Spec.lean"
+language = "en"
+src = "src"
+
+[output.html]
+mathjax-support = true
+git-repository-url = "https://github.com/ethereum/lean-xmss"
