@@ -85,21 +85,22 @@ theorem rho_pow_add_le {Q : ℕ} (hQ : Q ≤ 2 ^ 145) :
 /-- **The adaptive bound's numbers**: below `2^144` calls of the adversary, `(q + 1) · rho ^ X` and
 the transfer's term for key generation, `2^32` signatures and the last one are at most
 `(q + 1) · 2^-144`. -/
-theorem adaptive_bound_le {q : ℕ} (hq : q < 2 ^ 144) :
+theorem adaptive_bound_le (r : LeafRange) {q : ℕ} (hq : q < 2 ^ 144) :
     ((q : ℝ≥0∞) + 1) * rho ^ triesBound +
-        ((keygenCalls + (q + signCalls * 2 ^ H) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509 ≤
+        ((keygenCalls r + (q + signCalls * 2 ^ H) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509 ≤
       ((q : ℝ≥0∞) + 1) * (2 : ℝ≥0∞)⁻¹ ^ 144 := by
-  have hQ : keygenCalls + (q + signCalls * 2 ^ H) + signCalls ≤ 2 ^ 145 := by
-    rw [keygenCalls_eq, signCalls_eq]
-    norm_num [H] at hq ⊢
+  have hQ : keygenCalls r + (q + signCalls * 2 ^ H) + signCalls ≤ 2 ^ 145 := by
+    have hkg := Calls.keygenCalls_le_full r
+    rw [signCalls_eq]
+    norm_num [H] at hq hkg ⊢
     omega
   calc ((q : ℝ≥0∞) + 1) * rho ^ triesBound +
-          ((keygenCalls + (q + signCalls * 2 ^ H) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509
+          ((keygenCalls r + (q + signCalls * 2 ^ H) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509
       ≤ ((q : ℝ≥0∞) + 1) * rho ^ triesBound + ((q : ℝ≥0∞) + 1) *
-          (((keygenCalls + (q + signCalls * 2 ^ H) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509) :=
+          (((keygenCalls r + (q + signCalls * 2 ^ H) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509) :=
         add_le_add le_rfl (le_mul_of_one_le_left zero_le le_add_self)
     _ = ((q : ℝ≥0∞) + 1) * (rho ^ triesBound +
-          ((keygenCalls + (q + signCalls * 2 ^ H) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509) :=
+          ((keygenCalls r + (q + signCalls * 2 ^ H) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509) :=
         (mul_add _ _ _).symm
     _ ≤ ((q : ℝ≥0∞) + 1) * (2 : ℝ≥0∞)⁻¹ ^ 144 := mul_le_mul' le_rfl (rho_pow_add_le hQ)
 

@@ -130,29 +130,35 @@ theorem exists_attempt (R0 j : ℕ) (hj : j < 2 ^ 31) :
 
 /-! ### A failed signature -/
 
-/-- Key generation from a seed and one signature: whether the signer returns nothing. -/
-noncomputable def signFails (f : Vector UInt8 32 × Fin (2 ^ H) × Vector UInt8 MSG_LEN) :
+/-- Key generation from a seed for range `r` and one signature: whether the signer returns nothing. -/
+noncomputable def signFails (r : LeafRange)
+    (f : Vector UInt8 32 × ActiveIndex r × Vector UInt8 MSG_LEN) :
     OracleComp Hashes Bool :=
-  (fun r ↦ r.1.isNone) <$>
-    (keygen khH shH f.1.toList >>= fun keys ↦ signTries khH shH keys.2 f.2.1 f.2.2.toList)
+  (fun res ↦ res.1.isNone) <$>
+    (keygen khH shH r.first r.last f.1.toList >>= fun keys ↦
+      signTries khH shH keys.2 f.2.1.val.val f.2.2.toList)
 
 set_option exponentiation.threshold 20000 in
 /-- **A failed signature fills a cell**, whatever the cache it starts from. -/
-theorem full_of_signFails (f : Vector UInt8 32 × Fin (2 ^ H) × Vector UInt8 MSG_LEN) (c : Cache) :
-    ∀ o ∈ support (roRun (signFails f) c), o.1 = true → HasFullCell o.2 := by
+theorem full_of_signFails (r : LeafRange)
+    (f : Vector UInt8 32 × ActiveIndex r × Vector UInt8 MSG_LEN) (c : Cache) :
+    ∀ o ∈ support (roRun (signFails r f) c), o.1 = true → HasFullCell o.2 := by
   intro o ho hfail
   rw [signFails, roRun_map, support_map] at ho
   obtain ⟨o, ho, rfl⟩ := ho
   rw [roRun_bind, mem_support_bind_iff] at ho
   obtain ⟨z, hz, ho⟩ := ho
   have hP : z.1.2.P.length = N :=
-    ((allQ_keygenWith (2 ^ H) H CACHED f.1.toList).2 z.1 (mem_support_of_roRun hz)).1
+    ((allQ_keygenWith r.first r.last H CACHED f.1.toList).2 z.1 (mem_support_of_roRun hz)).1
+  have hfl := fields_of_mem_support_keygenWith (mem_support_of_roRun hz)
   have hnone : o.1.1 = none := by simpa using hfail
   obtain ⟨seed, e, m⟩ := f
   dsimp only at ho hnone ⊢
-  have he : (e : ℕ) < 2 ^ H := e.isLt
+  have he : (e.val : ℕ) < 2 ^ H := e.val.isLt
+  have hlo : z.1.2.first ≤ (e.val : ℕ) := by rw [hfl.2.1]; exact e.property.1
+  have hhi_e : (e.val : ℕ) ≤ z.1.2.last := by rw [hfl.2.2]; exact e.property.2
   have hm : m.toList.length = MSG_LEN := by simp
-  rw [Gen.signTries, Gen.signTriesWith, ite_eq_right (by rw [hm]; simp), roRun_bind,
+  rw [Gen.signTries, Gen.signTriesWith, ite_eq_right (by rw [hm]; simp; omega), roRun_bind,
     mem_support_bind_iff] at ho
   obtain ⟨y, -, ho⟩ := ho
   rw [roRun_bind, mem_support_bind_iff] at ho
@@ -165,15 +171,15 @@ theorem full_of_signFails (f : Vector UInt8 32 × Fin (2 ^ H) × Vector UInt8 MS
     have hall := search_none_cached _ _ _ _ _ ATTEMPTS 0 y.2 s hs (by rw [hs1])
     set R0 := toNat (y.1.take N)
     have hhi : (R0 / 2 ^ 31 + 1) % 2 ^ 113 < 2 ^ 113 := Nat.mod_lt _ (by positivity)
-    refine ⟨(z.1.2.P, z.1.2.root, e, m.toList, (R0 / 2 ^ 31 + 1) % 2 ^ 113), ?_, fun j hj ↦ ?_⟩
+    refine ⟨(z.1.2.P, z.1.2.root, e.val, m.toList, (R0 / 2 ^ 31 + 1) % 2 ^ 113), ?_, fun j hj ↦ ?_⟩
     · unfold cellSize
       rw [ite_eq_left ⟨hP, he.trans_eq (by norm_num [H]), hm, hhi⟩]
       positivity
     obtain ⟨-, hj⟩ := of_lt_cellSize hj
     obtain ⟨t, ht, hEq⟩ := exists_attempt R0 j hj
     obtain ⟨u, hu, hcw⟩ := hall t (ht.trans_eq (by norm_num [ATTEMPTS]))
-    have hpt : cellPoint (z.1.2.P, z.1.2.root, e, m.toList, (R0 / 2 ^ 31 + 1) % 2 ^ 113) j =
-        dIn z.1.2.P z.1.2.root e m.toList R0 (0 + t) := by
+    have hpt : cellPoint (z.1.2.P, z.1.2.root, e.val, m.toList, (R0 / 2 ^ 31 + 1) % 2 ^ 113) j =
+        dIn z.1.2.P z.1.2.root e.val m.toList R0 (0 + t) := by
       rw [cellPoint, dIn, Nat.zero_add, hEq]
     rw [hpt, hu]
     refine ⟨Option.some_ne_none u, ?_⟩
@@ -187,21 +193,21 @@ theorem full_of_signFails (f : Vector UInt8 32 × Fin (2 ^ H) × Vector UInt8 MS
 
 /-! ### The scheme of a failure -/
 
-/-- A scheme whose forgery is a seed, a leaf index and a message: its verifier runs key generation
-from the seed and one signature of the message at the leaf index, and accepts when the signer returns
-nothing. -/
-noncomputable def failScheme :
+/-- A scheme whose forgery is a seed, an active leaf index and a message: its verifier runs key
+generation from the seed for range `r` and one signature of the message at the leaf index, and
+accepts when the signer returns nothing. -/
+noncomputable def failScheme (r : LeafRange) :
     SchemeWithTwoHashes HashOutput XofOutput XofRead Unit Unit Unit Unit Unit
-      (Vector UInt8 32 × Fin (2 ^ H) × Vector UInt8 MSG_LEN) where
+      (Vector UInt8 32 × ActiveIndex r × Vector UInt8 MSG_LEN) where
   sample := pure ()
   keygen _ := pure ((), ())
   sign _ _ := pure ()
-  verify _ f := signFails f
+  verify _ f := signFails r f
   win _ _ := true
 
-/-- `failScheme` over `π`. -/
-noncomputable abbrev failOver :=
-  failScheme.overPermutation keccakReading xofReadingOf.len xofReadingOf.rd
+/-- `failScheme r` over `π`. -/
+noncomputable abbrev failOver (r : LeafRange) :=
+  (failScheme r).overPermutation keccakReading xofReadingOf.len xofReadingOf.rd
 
 /-! ### Hash calls from permutation calls -/
 
@@ -323,37 +329,39 @@ theorem cut_hashCalls {α : Type} :
     · exact isWeightBound_query _ _
     · exact isWeightBound_map _ (isWeightBound_query _ _)) h
 
-/-- The calls of `π` of key generation and one signature. -/
-def Vc : ℕ := keygenCalls + signCalls
+/-- The calls of `π` of key generation for range `r` and one signature. -/
+def Vc (r : LeafRange) : ℕ := keygenCalls r + signCalls
 
-theorem signFails_cost (f : Vector UInt8 32 × Fin (2 ^ H) × Vector UInt8 MSG_LEN) :
-    QueryCostAtMost (simulateQ overPi (signFails f)) permutationCallCost Vc := by
+theorem signFails_cost (r : LeafRange)
+    (f : Vector UInt8 32 × ActiveIndex r × Vector UInt8 MSG_LEN) :
+    QueryCostAtMost (simulateQ overPi (signFails r f)) permutationCallCost (Vc r) := by
   rw [signFails, simulateQ_map, simulateQ_bind, simulate_keygen]
   simp only [simulate_signTries]
-  exact isWeightBound_map _ (queryCostAtMost_of_runs _ (runs_keygenSign _ (by simp) _ _))
+  exact isWeightBound_map _ (queryCostAtMost_of_runs _ (runs_keygenSign r _ (by simp) _ _))
 
-theorem signFails_hashCalls (f : Vector UInt8 32 × Fin (2 ^ H) × Vector UInt8 MSG_LEN) :
-    QueryCostAtMost (simulateQ (hashW xofPrefix) (signFails f)) hashCallW Vc := by
-  have h := cut_hashCalls _ (hashCalls_le _ (signFails_cost f))
+theorem signFails_hashCalls (r : LeafRange)
+    (f : Vector UInt8 32 × ActiveIndex r × Vector UInt8 MSG_LEN) :
+    QueryCostAtMost (simulateQ (hashW xofPrefix) (signFails r f)) hashCallW (Vc r) := by
+  have h := cut_hashCalls _ (hashCalls_le _ (signFails_cost r f))
   rwa [← QueryImpl.simulateQ_compose, hashW_cutImpl] at h
 
-/-- The game of `failScheme` with the random oracles: the adversary's hash calls and those of key
+/-- The game of `failScheme r` with the random oracles: the adversary's hash calls and those of key
 generation and one signature. -/
-theorem romGame_failScheme_cost
+theorem romGame_failScheme_cost (r : LeafRange)
     (main : Unit → OracleComp (RoWorld + (Unit →ₒ Unit))
-      (Vector UInt8 32 × Fin (2 ^ H) × Vector UInt8 MSG_LEN))
+      (Vector UInt8 32 × ActiveIndex r × Vector UInt8 MSG_LEN))
     (q : ℕ) (hq : QueryCostAtMost (main ()) advHashCalls q) :
-    QueryCostAtMost (romGame xofPrefix failScheme main) hashCallW (q + Vc) := by
+    QueryCostAtMost (romGame xofPrefix (failScheme r) main) hashCallW (q + Vc r) := by
   unfold romGame
-  have h0 := isWeightBound_liftM_probComp hashCallW (fun _ ↦ rfl) failScheme.sample
+  have h0 := isWeightBound_liftM_probComp hashCallW (fun _ ↦ rfl) (failScheme r).sample
   refine (h0.bind fun _ ↦ ?_).mono (Nat.zero_add _).le
   change QueryCostAtMost (simulateQ (hashW xofPrefix)
     (pure ((), ()) : OracleComp Hashes (Unit × Unit)) >>= _) _ _
   rw [simulateQ_pure, pure_bind]
   have hphase := isWeightBound_run_simulateQ_writer
     (QueryImpl.ofLift RoWorld (WriterT (QueryLog (Unit →ₒ Unit)) (OracleComp RoWorld)) +
-      signingOracle xofPrefix failScheme ()) advHashCalls hashCallW (fun t ↦ by
-        rcases t with t | r
+      signingOracle xofPrefix (failScheme r) ()) advHashCalls hashCallW (fun t ↦ by
+        rcases t with t | req
         · show QueryCostAtMost ((fun u ↦ (u, (∅ : QueryLog (Unit →ₒ Unit)))) <$>
             (liftM (RoWorld.query t) : OracleComp RoWorld _)) _ _
           exact isWeightBound_map _ ((isWeightBound_query _ _).mono (by
@@ -364,24 +372,24 @@ theorem romGame_failScheme_cost
             (b := 0) fun x ↦ isWeightBound_map _ ?_
           simp only [WriterT.run_tell, pure_bind, WriterT.run_pure]
           exact isWeightBound_map _ (isWeightBound_pure _ _ 0)) hq
-  exact hphase.bind fun z ↦ ((signFails_hashCalls z.1).bind fun _ ↦
+  exact hphase.bind fun z ↦ ((signFails_hashCalls r z.1).bind fun _ ↦
     isWeightBound_pure _ _ 0).mono (by omega)
 
 /-- **The failure with the random oracles**: an adversary that makes `q` hash calls itself wins the
-game of `failScheme` with probability at most `(q + Vc) · δ`. -/
-theorem romBoundAdv_failScheme (δ : ℝ≥0∞) (hδ : rho ^ 2 ^ 31 ≤ δ) :
-    RomBoundAdv xofReadingOf.cut failScheme (fun q ↦ ((q + Vc : ℕ) : ℝ≥0∞) * δ) 0 := by
+game of `failScheme r` with probability at most `(q + Vc r) · δ`. -/
+theorem romBoundAdv_failScheme (r : LeafRange) (δ : ℝ≥0∞) (hδ : rho ^ 2 ^ 31 ≤ δ) :
+    RomBoundAdv xofReadingOf.cut (failScheme r) (fun q ↦ ((q + Vc r : ℕ) : ℝ≥0∞) * δ) 0 := by
   intro q main hq _
   rw [prob_romExperiment, StateT.run'_eq, prEvent_map]
-  show _ ≤ ((q + Vc : ℕ) : ℝ≥0∞) * δ
+  show _ ≤ ((q + Vc r : ℕ) : ℝ≥0∞) * δ
   have hfull := prEvent_full_le cellPoint cellSize cellGain δ cellPoint_inj cellGain_mean
-    (fun k hk ↦ ?_) _ _ (romGame_failScheme_cost main q (hq ()))
+    (fun k hk ↦ ?_) _ _ (romGame_failScheme_cost r main q (hq ()))
   refine le_trans (prEvent_mono_of_support _ _ _ fun o ho hwin ↦ ?_) hfull
   · unfold romGame at ho
     simp only [simulateQ_bind, StateT.run_bind, mem_support_bind_iff, simulateQ_pure,
       StateT.run_pure, support_pure, Set.mem_singleton_iff] at ho
     obtain ⟨_, -, _, -, w, -, v, hv, rfl⟩ := ho
-    exact full_of_signFails _ _ v hv (by simpa [failScheme] using hwin)
+    exact full_of_signFails r _ _ v hv (by simpa [failScheme] using hwin)
   · have hsize : cellSize k = 2 ^ 31 := by
       unfold cellSize
       rw [ite_eq_left (of_lt_cellSize (j := 0) hk).1]

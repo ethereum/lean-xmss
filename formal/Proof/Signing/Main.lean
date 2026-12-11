@@ -8,7 +8,7 @@ public import Proof.Signing.Numbers
 /-!
 # Signing at a leaf index and a message an adversary chooses
 
-The signer of `Scheme/Spec.lean` returns a signature within `signFixed + 12,971,541 = 13,214,386`
+The signer of `Scheme/Spec.lean` returns a signature within `signFixed + 12,971,541 = 13,214,408`
 calls of `π` at a leaf index and for a message an adversary chooses, after its own `q` calls of `π`
 and `π⁻¹` and signatures at other leaf indices, except with probability `(q + 1) · 2^-144`: its
 search makes at most `12,971,541` attempts except with probability
@@ -23,16 +23,17 @@ namespace leanXMSS.Spec
 
 open Model
 
-/-- **Signing at an adversary's leaf index and message**: the signer returns a signature within
-13,214,386 calls of `π` (242,845 outside its search and 12,971,541 attempts), except with
-probability `(q + 1) · 2^-144` for an adversary of `q` calls of `π` and `π⁻¹`. -/
-theorem signingCost :
-    SignsWithin scheme 13_214_386 fun q ↦ ((q : ℝ≥0∞) + 1) * (2 : ℝ≥0∞)⁻¹ ^ 144 := by
+/-- **Signing at an adversary's leaf index and message**: for any leaf range `r`, the signer returns
+a signature within 13,214,408 calls of `π` (at most 242,867 outside its search and 12,971,541
+attempts), except with probability `(q + 1) · 2^-144` for an adversary of `q` calls of `π` and
+`π⁻¹`. -/
+theorem signingCost (r : LeafRange) :
+    SignsWithin (scheme r) 13_214_408 fun q ↦ ((q : ℝ≥0∞) + 1) * (2 : ℝ≥0∞)⁻¹ ^ 144 := by
   intro q A hA
   by_cases hq : q < 2 ^ 144
-  · have h := Gen.signsWithin_adaptive (X := Gen.triesBound) (by decide) q A hA
-    rw [signFixed_eq, show 242_845 + Gen.triesBound = 13_214_386 from rfl] at h
-    exact h.trans (Gen.adaptive_bound_le hq)
+  · have h := Gen.signsWithin_adaptive r (X := Gen.triesBound) (by decide) q A hA
+    rw [signFixed_eq, show 242_867 + Gen.triesBound = 13_214_408 from rfl] at h
+    exact h.trans (Gen.adaptive_bound_le r hq)
   · refine (prEvent_le_one _).trans ?_
     calc (1 : ℝ≥0∞) = (2 : ℝ≥0∞) ^ 144 * (2 : ℝ≥0∞)⁻¹ ^ 144 := by
           rw [← mul_pow, ENNReal.mul_inv_cancel two_ne_zero ofNat_ne_top, one_pow]

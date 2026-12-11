@@ -59,17 +59,28 @@ def wotsPkFromSig (P root : Bytes) (e : ℕ) (m R values : Bytes) : M (Option By
     let ends ← (chunks values N).zipIdx.mapM fun (value, i) ↦ chain kh P e i value (x.getD i 0) (W - 1)
     some <$> th kh P (adrs WOTS_PK e) ends.flatten
 
+def surrogate (P S : Bytes) (z j : ℕ) : M Bytes :=
+  (·.getD 0 []) <$> (chunks · N) <$> sh (P ++ adrs SURROGATE 0 z j ++ S) .surrogate
+
 def treeNode (P : Bytes) : ℕ → ℕ → Bytes → M Bytes :=
   fun z j x ↦ th kh P (adrs TREE 0 z j) x
 
-def merkle (node : ℕ → ℕ → Bytes → M Bytes) (first : ℕ) :
+def merkle (node : ℕ → ℕ → Bytes → M Bytes) (other : ℕ → ℕ → M Bytes) (first : ℕ) :
     (height : ℕ) → List Bytes → M (List (List Bytes))
   | 0, leaves => pure [leaves]
   | height + 1, leaves => do
-      let levels ← merkle node first height leaves
+      let levels ← merkle node other first height leaves
       let low := levels.getLastD []
-      let high ← (List.range (low.length / 2)).mapM fun j ↦
-        node (height + 1) (first / 2 ^ (height + 1) + j) (low.getD (2 * j) [] ++ low.getD (2 * j + 1) [])
+      let lowBase := first / 2 ^ height
+      let highBase := first / 2 ^ (height + 1)
+      let highLast := (first + leaves.length - 1) / 2 ^ (height + 1)
+      let child (c : ℕ) : M Bytes :=
+        if lowBase ≤ c ∧ c < lowBase + low.length then pure (low.getD (c - lowBase) [])
+        else other height c
+      let high ← (List.range' highBase (highLast + 1 - highBase)).mapM fun j ↦ do
+        let l ← child (2 * j)
+        let r ← child (2 * j + 1)
+        node (height + 1) j (l ++ r)
       pure (levels ++ [high])
 
 def climb (node : ℕ → ℕ → Bytes → M Bytes) (value : Bytes) (e : ℕ) (path : List Bytes) :
@@ -78,22 +89,23 @@ def climb (node : ℕ → ℕ → Bytes → M Bytes) (value : Bytes) (e : ℕ) (
     node (z + 1) (e / 2 ^ (z + 1))
       (if e / 2 ^ z % 2 = 0 then value ++ sibling else sibling ++ value)) value
 
-/-- The input of the SHAKE256 call of the keys. -/
-def keysInput (S : Bytes) : Bytes :=
-  TAG ++ List.replicate 2 0 ++ be 4 0 ++ be 4 (2 ^ H - 1) ++ adrs KEYS ++ S
+/-- The input of the SHAKE256 call of the keys for leaf range `first..=last`. -/
+def keysInput (first last : ℕ) (S : Bytes) : Bytes :=
+  TAG ++ List.replicate 2 0 ++ be 4 first ++ be 4 last ++ adrs KEYS ++ S
 
-/-- Key generation over `n` one-time keys, a tree of height `h`, the levels from `c` up kept (the
-scheme's: `2^H`, `H`, `CACHED`). -/
-def keygenWith (n h c : ℕ) (S : Bytes) : M (Bytes × SecretKey) := do
-  let o ← sh (keysInput S) .keys
+/-- Key generation over leaf range `first..=last`, a tree of height `h`, the levels from `c` up
+kept (the scheme's: `r.first`, `r.last`, `H`, `CACHED`). -/
+def keygenWith (first last h c : ℕ) (S : Bytes) : M (Bytes × SecretKey) := do
+  let o ← sh (keysInput first last S) .keys
   let P := o.take N
   let prf := o.drop N
-  let leaves ← (List.range n).mapM fun e ↦ wotsPk kh sh P S e
-  let levels ← merkle (treeNode kh P) 0 h leaves
+  let leaves ← (List.range' first (last + 1 - first)).mapM fun e ↦ wotsPk kh sh P S e
+  let levels ← merkle (treeNode kh P) (surrogate sh P S) first h leaves
   let root := (levels.getD h []).getD 0 []
-  pure (root ++ P, ⟨S, P, prf, root, levels.drop c⟩)
+  pure (root ++ P, ⟨S, P, prf, root, first, last, levels.drop c⟩)
 
-def keygen (S : Bytes) : M (Bytes × SecretKey) := keygenWith kh sh (2 ^ H) H CACHED S
+def keygen (first last : ℕ) (S : Bytes) : M (Bytes × SecretKey) :=
+  keygenWith kh sh first last H CACHED S
 
 def randomizerTries (P root : Bytes) (e : ℕ) (m : Bytes) (R0 : ℕ) :
     (attempts c : ℕ) → M (Option (Bytes × List ℕ) × ℕ)
@@ -107,12 +119,18 @@ def randomizerTries (P root : Bytes) (e : ℕ) (m : Bytes) (R0 : ℕ) :
 /-- The path, the levels below `c` rebuilt, in a tree of height `h` (the scheme's: `CACHED`,
 `H`). -/
 def pathWith (c h : ℕ) (sk : SecretKey) (e : ℕ) : M (List Bytes) := do
-  let first := e / 2 ^ c * 2 ^ c
-  let leaves ← (List.range (2 ^ c)).mapM fun j ↦ wotsPk kh sh sk.P sk.S (first + j)
-  let lower ← merkle (treeNode kh sk.P) first c leaves
-  pure ((List.range h).map fun z ↦
-    if z < c then (lower.getD z []).getD ((e / 2 ^ z).xor 1 - first / 2 ^ z) []
-    else (sk.upper.getD (z - c) []).getD ((e / 2 ^ z).xor 1) [])
+  let block := e / 2 ^ c * 2 ^ c
+  let bFirst := max sk.first block
+  let bLast := min sk.last (block + 2 ^ c - 1)
+  let leaves ← (List.range' bFirst (bLast + 1 - bFirst)).mapM fun idx ↦ wotsPk kh sh sk.P sk.S idx
+  let lower ← merkle (treeNode kh sk.P) (surrogate sh sk.P sk.S) bFirst c leaves
+  (List.range h).mapM fun z ↦ do
+    let sib := (e / 2 ^ z).xor 1
+    if sk.first / 2 ^ z ≤ sib ∧ sib ≤ sk.last / 2 ^ z then
+      if z < c then pure ((lower.getD z []).getD (sib - bFirst / 2 ^ z) [])
+      else pure ((sk.upper.getD (z - c) []).getD (sib - sk.first / 2 ^ z) [])
+    else
+      surrogate sh sk.P sk.S z sib
 
 def path (sk : SecretKey) (e : ℕ) : M (List Bytes) := pathWith kh sh CACHED H sk e
 
@@ -120,10 +138,10 @@ def path (sk : SecretKey) (e : ℕ) : M (List Bytes) := pathWith kh sh CACHED H 
 def prfInput (sk : SecretKey) (e : ℕ) (m : Bytes) : Bytes :=
   sk.prf ++ sk.P ++ FRAME ++ m ++ be 4 e
 
-/-- The signer with `A` attempts, the path of `pathWith c h`, leaf indices below `B` (the scheme's:
-`ATTEMPTS`, `CACHED`, `H`, `2^H`). -/
+/-- The signer with `A` attempts, the path of `pathWith c h`, leaf indices in `sk.first..=sk.last`
+and below `B` (the scheme's: `ATTEMPTS`, `CACHED`, `H`, `2^H`). -/
 def signTriesWith (A c h B : ℕ) (sk : SecretKey) (e : ℕ) (m : Bytes) : M (Option Bytes × ℕ) := do
-  if m.length ≠ MSG_LEN ∨ B ≤ e then pure (none, 0) else do
+  if m.length ≠ MSG_LEN ∨ e < sk.first ∨ sk.last < e ∨ B ≤ e then pure (none, 0) else do
     let o ← kh (prfInput sk e m)
     let r ← randomizerTries kh sk.P sk.root e m (toNat (o.take N)) A 0
     match r with
@@ -154,12 +172,12 @@ end Algorithms
 /-- SHAKE256 over `π`, read to the length of a call. -/
 def shake (d : Bytes) (k : XofRead) : Perm Bytes := shake256 d k.bytes
 
-theorem merkle_eq (P : Bytes) (first : ℕ) :
-    ∀ height leaves, Spec.merkle (Spec.treeNode P) first height leaves =
-      merkle (treeNode keccak256 P) first height leaves
+theorem merkle_eq (P S : Bytes) (first : ℕ) :
+    ∀ height leaves, Spec.merkle (Spec.treeNode P) (Spec.surrogate P S) first height leaves =
+      merkle (treeNode keccak256 P) (surrogate shake P S) first height leaves
   | 0, _ => rfl
   | height + 1, leaves => by
-    rw [Spec.merkle, merkle, merkle_eq P first height leaves]
+    rw [Spec.merkle, merkle, merkle_eq P S first height leaves]
     rfl
 
 theorem randomizerTries_eq (P root : Bytes) (e : ℕ) (m : Bytes) (R0 : ℕ) :
@@ -171,7 +189,8 @@ theorem randomizerTries_eq (P root : Bytes) (e : ℕ) (m : Bytes) (R0 : ℕ) :
     simp only [randomizerTries_eq P root e m R0 attempts (c + 1)]
     rfl
 
-theorem keygen_eq (S : Bytes) : Spec.keygen S = keygen keccak256 shake S := by
+theorem keygen_eq (S : Bytes) (first last : ℕ) :
+    Spec.keygen S first last = keygen keccak256 shake first last S := by
   unfold Spec.keygen keygen keygenWith
   simp only [merkle_eq]
   rfl
@@ -254,28 +273,41 @@ theorem wotsPkFromSig (P root : Bytes) (e : ℕ) (m R values : Bytes) :
   simp only [Gen.wotsPkFromSig, φ.app_bind, digits, app_ite, φ.app_pure, app_mapM, chain, app_map,
     th]
 
-theorem merkle (node : ℕ → ℕ → Bytes → M Bytes) (first : ℕ) : ∀ height leaves,
-    φ.app (Gen.merkle node first height leaves) =
-      Gen.merkle (fun z j x ↦ φ.app (node z j x)) first height leaves
+theorem surrogate (P S : Bytes) (z j : ℕ) :
+    φ.app (Gen.surrogate sh P S z j) = Gen.surrogate (sh') P S z j := by
+  simp only [Gen.surrogate, app_map]
+
+theorem merkle (node : ℕ → ℕ → Bytes → M Bytes) (other : ℕ → ℕ → M Bytes) (first : ℕ) :
+    ∀ height leaves,
+    φ.app (Gen.merkle node other first height leaves) =
+      Gen.merkle (fun z j x ↦ φ.app (node z j x)) (fun z c ↦ φ.app (other z c)) first height leaves
   | 0, _ => by simp only [Gen.merkle, φ.app_pure]
   | height + 1, leaves => by
-    simp only [Gen.merkle, φ.app_bind, φ.app_pure, app_mapM, merkle node first height leaves]
+    simp only [Gen.merkle, φ.app_bind, φ.app_pure, app_mapM, app_ite,
+      merkle node other first height leaves]
 
 theorem treeNode (P : Bytes) :
     (fun z j x ↦ φ.app (Gen.treeNode kh P z j x)) = Gen.treeNode (kh') P := by
   funext z j x
   exact th φ kh _ _ _
 
+theorem surrogate_fn (P S : Bytes) :
+    (fun z c ↦ φ.app (Gen.surrogate sh P S z c)) = Gen.surrogate (sh') P S := by
+  funext z c
+  exact surrogate φ sh P S z c
+
 theorem climb (node : ℕ → ℕ → Bytes → M Bytes) (value : Bytes) (e : ℕ) (path : List Bytes) :
     φ.app (Gen.climb node value e path) = Gen.climb (fun z j x ↦ φ.app (node z j x)) value e path := by
   simp only [Gen.climb, app_foldlM]
 
-theorem keygenWith (n h c : ℕ) (S : Bytes) :
-    φ.app (Gen.keygenWith kh sh n h c S) = Gen.keygenWith (kh') (sh') n h c S := by
-  simp only [Gen.keygenWith, φ.app_bind, φ.app_pure, app_mapM, wotsPk, merkle, treeNode]
+theorem keygenWith (first last h c : ℕ) (S : Bytes) :
+    φ.app (Gen.keygenWith kh sh first last h c S) = Gen.keygenWith (kh') (sh') first last h c S := by
+  simp only [Gen.keygenWith, φ.app_bind, φ.app_pure, app_mapM, wotsPk, merkle, treeNode,
+    surrogate_fn]
 
-theorem keygen (S : Bytes) : φ.app (Gen.keygen kh sh S) = Gen.keygen (kh') (sh') S :=
-  keygenWith φ kh sh _ _ _ S
+theorem keygen (first last : ℕ) (S : Bytes) :
+    φ.app (Gen.keygen kh sh first last S) = Gen.keygen (kh') (sh') first last S :=
+  keygenWith φ kh sh first last _ _ S
 
 theorem randomizerTries (P root : Bytes) (e : ℕ) (m : Bytes) (R0 : ℕ) : ∀ attempts c,
     φ.app (Gen.randomizerTries kh P root e m R0 attempts c) =
@@ -287,7 +319,8 @@ theorem randomizerTries (P root : Bytes) (e : ℕ) (m : Bytes) (R0 : ℕ) : ∀ 
 
 theorem pathWith (c h : ℕ) (sk : SecretKey) (e : ℕ) :
     φ.app (Gen.pathWith kh sh c h sk e) = Gen.pathWith (kh') (sh') c h sk e := by
-  simp only [Gen.pathWith, φ.app_bind, φ.app_pure, app_mapM, wotsPk, merkle, treeNode]
+  simp only [Gen.pathWith, φ.app_bind, φ.app_pure, app_mapM, app_ite, wotsPk, merkle, treeNode,
+    surrogate]
 
 theorem signTriesWith (A c h B : ℕ) (sk : SecretKey) (e : ℕ) (m : Bytes) :
     φ.app (Gen.signTriesWith kh sh A c h B sk e m) =

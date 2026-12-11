@@ -20,11 +20,11 @@ namespace leanXMSS
 open Model
 open scoped ENNReal
 
-/-- Correctness: for a seed, a leaf index and a message that an adversary chooses after `q` calls of
-`π` and `π⁻¹`, the signer returns a signature that verifies, except with probability
-`(q + 2^41)² / 2^508`. -/
-theorem correctness :
-    Correct Spec.scheme fun q ↦ ((q : ℝ≥0∞) + 2 ^ 41) ^ 2 * (2 : ℝ≥0∞)⁻¹ ^ 508 :=
-  Spec.correct
+/-- Correctness: for any leaf range `r : Spec.LeafRange`, and for a seed, an active leaf index in
+`r` and a message that an adversary chooses after `q` calls of `π` and `π⁻¹`, the signer returns a
+signature that verifies, except with probability `(q + 2^41)² / 2^508`. -/
+theorem correctness (r : Spec.LeafRange) :
+    Correct (Spec.scheme r) fun q ↦ ((q : ℝ≥0∞) + 2 ^ 41) ^ 2 * (2 : ℝ≥0∞)⁻¹ ^ 508 :=
+  Spec.correct r
 
 end leanXMSS

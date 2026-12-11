@@ -2,7 +2,7 @@ module
 
 public import Proof.Spec.Decode
 public import Proof.Spec.Transport
-public import Proof.Generic.RpmScheme
+public import Proof.Pruned.Generic
 
 @[expose] public section
 
@@ -35,48 +35,159 @@ theorem verify_decode (σ : Equiv.Perm KeccakState) (pk : PublicKey) (m : Vector
   rw [← runFixed_verify_enc, encMessage_decMessage, hsig]
   exact h
 
-/-- **The byte encoding**: `Scheme/Spec.lean`'s leanXMSS is the proofs' leanXMSS, encoded. -/
-noncomputable def encoding : Encoding xmssScheme scheme where
+/-! ## Fixed-permutation execution of `Pruned.keygenRange` and `Pruned.signRange` -/
+
+theorem runFixed_deriveKeysRange (σ : Equiv.Perm KeccakState) (r : LeafRange) (s : MasterSeed) :
+    runFixed σ (Pruned.deriveKeysRange queryPermutation r s) =
+      Pruned.deriveKeysRange (m := Id) (idπ σ) r s := by
+  simp only [Pruned.deriveKeysRange, runFixed_bind, runFixed_pure, runFixed_xofHash]
+  rfl
+
+theorem runFixed_surrogateNode (σ : Equiv.Perm KeccakState) (P : PublicParameter) (z j : ℕ)
+    (s : MasterSeed) :
+    runFixed σ (Pruned.surrogateNode queryPermutation P z j s) =
+      Pruned.surrogateNode (m := Id) (idπ σ) P z j s := by
+  simp only [Pruned.surrogateNode, runFixed_bind, runFixed_pure, runFixed_xofHash]
+  rfl
+
+theorem runFixed_treeNodeRange (σ : Equiv.Perm KeccakState) (r : LeafRange) (P : PublicParameter)
+    (s : MasterSeed) :
+    ∀ z j, runFixed σ (Pruned.treeNodeRange queryPermutation r P s z j) =
+      Pruned.treeNodeRange (m := Id) (idπ σ) r P s z j
+  | 0, j => by
+      simp only [Pruned.treeNodeRange]
+      split_ifs
+      · simp only [runFixed_bind, runFixed_oneTimePublicKey, leafHash, tweakableHash, runFixed_th]
+        rfl
+      · exact runFixed_surrogateNode σ P 0 j s
+  | z + 1, j => by
+      simp only [Pruned.treeNodeRange]
+      split_ifs
+      · simp only [runFixed_bind, runFixed_treeNodeRange σ r P s z, tweakableHash, runFixed_th]
+        rfl
+      · exact runFixed_surrogateNode σ P (z + 1) j s
+
+theorem runFixed_treePathRange (σ : Equiv.Perm KeccakState) (r : LeafRange) (P : PublicParameter)
+    (s : MasterSeed) (key : LeafIndex) :
+    runFixed σ (Pruned.treePathRange queryPermutation r P s key) =
+      Pruned.treePathRange (m := Id) (idπ σ) r P s key := by
+  simp only [Pruned.treePathRange, runFixed_sequenceFin, runFixed_treeNodeRange]
+
+theorem runFixed_keygenRange (σ : Equiv.Perm KeccakState) (r : LeafRange) (s : MasterSeed) :
+    runFixed σ (Pruned.keygenRange queryPermutation r s) =
+      Pruned.keygenRange (m := Id) (idπ σ) r s := by
+  simp only [Pruned.keygenRange, runFixed_bind, runFixed_pure, runFixed_deriveKeysRange,
+    runFixed_treeNodeRange]
+  rfl
+
+theorem runFixed_signRange (σ : Equiv.Perm KeccakState) (r : LeafRange) (sk : Generic.SecretKey)
+    (key : LeafIndex) (m : Message) :
+    runFixed σ (Pruned.signRange queryPermutation r sk key m) =
+      Pruned.signRange (m := Id) (idπ σ) r sk key m := by
+  simp only [Pruned.signRange, runFixed_bind, runFixed_otsSign]
+  rcases otsSign (m := Id) (idπ σ) sk.parameter sk.prfKey sk.root key sk.seed m with _ | ⟨rv, vals⟩
+  · rfl
+  · simp only [runFixed_bind, runFixed_pure, runFixed_treePathRange]
+    rfl
+
+theorem fixed_deriveKeysRange {σ : Equiv.Perm KeccakState}
+    {impl : QueryImpl RandomPermutationOracles ProbComp} (h : Answers σ impl) (r : LeafRange)
+    (s : MasterSeed) :
+    Fixed σ impl (Pruned.deriveKeysRange queryPermutation r s) :=
+  .bind (fixed_xofHash h _ _) fun _ ↦ .pure _
+
+theorem fixed_surrogateNode {σ : Equiv.Perm KeccakState}
+    {impl : QueryImpl RandomPermutationOracles ProbComp} (h : Answers σ impl) (P : PublicParameter)
+    (z j : ℕ) (s : MasterSeed) :
+    Fixed σ impl (Pruned.surrogateNode queryPermutation P z j s) :=
+  .bind (fixed_xofHash h _ _) fun _ ↦ .pure _
+
+theorem fixed_treeNodeRange {σ : Equiv.Perm KeccakState}
+    {impl : QueryImpl RandomPermutationOracles ProbComp} (h : Answers σ impl) (r : LeafRange)
+    (P : PublicParameter) (s : MasterSeed) :
+    ∀ z j, Fixed σ impl (Pruned.treeNodeRange queryPermutation r P s z j)
+  | 0, j => by
+      simp only [Pruned.treeNodeRange]
+      split_ifs
+      · exact .bind (.bind (fixed_otsSecrets h _ _ _) fun _ ↦
+          .sequenceFin fun _ ↦ fixed_chainWalk h _ _ _ _ _ _) fun _ ↦ fixed_xth h _ _ _
+      · exact fixed_surrogateNode h P 0 j s
+  | z + 1, j => by
+      simp only [Pruned.treeNodeRange]
+      split_ifs
+      · exact .bind (fixed_treeNodeRange h r P s z _) fun _ ↦
+          .bind (fixed_treeNodeRange h r P s z _) fun _ ↦ fixed_xth h _ _ _
+      · exact fixed_surrogateNode h P (z + 1) j s
+
+theorem fixed_keygenRange {σ : Equiv.Perm KeccakState}
+    {impl : QueryImpl RandomPermutationOracles ProbComp} (h : Answers σ impl) (r : LeafRange)
+    (s : MasterSeed) :
+    Fixed σ impl (Pruned.keygenRange queryPermutation r s) :=
+  .bind (fixed_deriveKeysRange h r s) fun kp ↦
+    .bind (fixed_treeNodeRange h r kp.1 s _ _) fun _ ↦ .pure _
+
+theorem fixed_signRange {σ : Equiv.Perm KeccakState}
+    {impl : QueryImpl RandomPermutationOracles ProbComp} (h : Answers σ impl) (r : LeafRange)
+    (sk : Generic.SecretKey) (key : LeafIndex) (m : Message) :
+    Fixed σ impl (Pruned.signRange queryPermutation r sk key m) := by
+  refine .bind (.bind (.bind (fixed_keccakHash h _) fun _ ↦ .pure _) fun _ ↦
+    fixed_otsSignFrom h _ _ _ _ _ _ _ _) fun opt ↦ ?_
+  cases opt with
+  | none => exact .pure _
+  | some _ =>
+      exact .bind (.sequenceFin fun l ↦ fixed_treeNodeRange h r _ _ l.val _) fun _ ↦ .pure _
+
+/-- Active leaf index decoding from `Spec.ActiveIndex r` to `Pruned.ActiveLeafIndex r`. -/
+def decActiveIndex {r : LeafRange} (e : ActiveIndex r) : Pruned.ActiveLeafIndex r :=
+  ⟨decIndex e.val, e.property⟩
+
+theorem decActiveIndex_injective {r : LeafRange} : Function.Injective (decActiveIndex (r := r)) := by
+  intro a b h
+  exact Subtype.ext (decIndex_injective (congrArg Subtype.val h))
+
+/-- **The byte encoding**: for any leaf range `r`, `Scheme/Spec.lean`'s pruned leanXMSS is the
+proofs' pruned leanXMSS, encoded. -/
+noncomputable def encoding (r : LeafRange) : Encoding (Pruned.xmssScheme r) (scheme r) where
   seed := decSeed
   publicKey := encPublicKey
-  index := decIndex
+  index := decActiveIndex
   message := decMessage
   response := Option.map encSignature
   forgery f := (decMessage f.1, decSignature f.2)
-  index_injective := decIndex_injective
+  index_injective := decActiveIndex_injective
   seed_uniform := decSeed_uniform
-  keysOld σ s := keygenFromSeed (m := Id) (idπ σ) s
-  signOld σ sk i m := KeyGenerationAndSigning.sign (m := Id) (idπ σ) sk i m
+  keysOld σ s := Pruned.keygenRange (m := Id) (idπ σ) r s
+  signOld σ sk i m := Pruned.signRange (m := Id) (idπ σ) r sk i.val m
   verifyOld σ pk m s := Verification.verify (m := Id) (idπ σ) pk m s
-  keysNew σ s := runFixed σ (keygen s.toList)
-  signNew σ sk i m := runFixed σ (sign sk i m.toList)
+  keysNew σ s := runFixed σ (keygen s.toList r.first r.last)
+  signNew σ sk i m := runFixed σ (sign sk i.val.val m.toList)
   verifyNew σ pk m s := runFixed σ (verify pk m.toList s)
   keysOld_eq σ s := by
-    rw [← runFixed_keygenFromSeed]
-    exact fixed_keygenFromSeed (answers_permutationImpl σ) s
+    rw [← runFixed_keygenRange]
+    exact fixed_keygenRange (answers_permutationImpl σ) r s
   signOld_eq σ sk i m := by
-    rw [← runFixed_sign]
-    exact fixed_xsign (answers_permutationImpl σ) sk i m
+    rw [← runFixed_signRange]
+    exact fixed_signRange (answers_permutationImpl σ) r sk i.val m
   verifyOld_eq σ pk m s := by
     rw [← runFixed_verify]
     exact fixed_xverify (answers_permutationImpl σ) pk m s
-  keysNew_eq σ s := fixed_keygen (answers_permutationImpl σ) _
+  keysNew_eq σ s := fixed_keygen (answers_permutationImpl σ) _ _ _
   signNew_eq σ sk i m := fixed_sign (answers_permutationImpl σ) _ _ _
   verifyNew_eq σ pk m s := fixed_verify (answers_permutationImpl σ) _ _ _
   publicKey_eq σ s := by rw [runFixed_keygen]
   sign_eq σ s i m := by
     rw [runFixed_keygen, ← encMessage_decMessage m]
-    exact runFixed_sign_enc σ _ (decIndex i) (decMessage m)
+    exact runFixed_sign_enc σ r _ (decActiveIndex i) (decMessage m)
   forgery_wins σ pk f h := by
     obtain ⟨hv, hsig⟩ := verify_decode σ pk f.1 f.2 h
     refine ⟨hv, fun m hm ↦ ⟨decMessage_injective hm, ?_⟩⟩
     rw [Option.map_some, hsig]
 
-/-- **Security transport**: a bound on the proofs' scheme is a bound on the scheme of
+/-- **Security transport**: a bound on the proofs' pruned scheme is a bound on the scheme of
 `Scheme/Spec.lean`. -/
-theorem stronglyUnforgeableOnPaths_of_xmss {slack securityBits : ℕ}
-    (h : StronglyUnforgeableOnPaths xmssScheme slack securityBits) :
-    StronglyUnforgeableOnPaths scheme slack securityBits :=
-  encoding.stronglyUnforgeableOnPaths h
+theorem stronglyUnforgeableOnPaths_of_xmss (r : LeafRange) {slack securityBits : ℕ}
+    (h : StronglyUnforgeableOnPaths (Pruned.xmssScheme r) slack securityBits) :
+    StronglyUnforgeableOnPaths (scheme r) slack securityBits :=
+  (encoding r).stronglyUnforgeableOnPaths h
 
 end leanXMSS.Spec

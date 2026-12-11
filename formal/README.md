@@ -16,16 +16,18 @@ Reviewing `Statements/` and `Model/` shows that there is a scheme with the prope
 ### Security and correctness
 
 - `security` (`Statements/Security.lean`): proof of strong unforgeability (SUF-CMA) in the random permutation
-  model, at 143 bits. The adversary chooses the leaf index of each signing request; a run that requests one leaf
+  model, at 143 bits, for any contiguous leaf range `r : Spec.LeafRange` (full `2^32`-leaf keys and pruned keys
+  alike). The adversary chooses the active leaf index of each signing request; a run that requests one leaf
   index twice is a loss. See below for nuances on the bit-security notion.
-- `correctness` (`Statements/Correctness.lean`): for a seed, a leaf index and a message, the signer returns a valid
-  signature, except with negligible probability.
+- `correctness` (`Statements/Correctness.lean`): for any leaf range `r : Spec.LeafRange`, and for a seed, an active
+  leaf index and a message, the signer returns a valid signature, except with negligible probability.
 
 ### Performance
 
-- `fixedCosts` (`Statements/Costs.lean`): worst-case costs of key generation and of verification.
-- `signingCost` (`Statements/Costs.lean`): worst-case cost of signing a message at a leaf index that an adversary
-  chooses, except with negligible probability.
+- `fixedCosts` (`Statements/Costs.lean`): worst-case costs of key generation (`Spec.keygenCalls r`) and of
+  verification (112) for any leaf range `r : Spec.LeafRange`.
+- `signingCost` (`Statements/Costs.lean`): worst-case cost of signing a message at an active leaf index that an
+  adversary chooses (13,214,408 calls of `π`), except with negligible probability.
 
 ### Modeling
 

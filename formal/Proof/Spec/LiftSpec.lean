@@ -43,19 +43,26 @@ theorem fixed_wotsPk (P S : Bytes) (e : ℕ) : Fixed σ impl (wotsPk P S e) :=
   .bind (fixed_secrets h _ _ _ _) fun _ ↦ .bind (.mapM fun _ _ ↦ fixed_chain h _ _ _ _ _ _)
     fun _ ↦ fixed_th h _ _ _
 
-theorem fixed_merkle (P : Bytes) (first : ℕ) :
-    ∀ (height : ℕ) (leaves : List Bytes), Fixed σ impl (merkle (treeNode P) first height leaves)
+theorem fixed_surrogate (P S : Bytes) (z j : ℕ) : Fixed σ impl (surrogate P S z j) :=
+  .map _ (fixed_secrets h _ _ _ _)
+
+theorem fixed_merkle (P S : Bytes) (first : ℕ) :
+    ∀ (height : ℕ) (leaves : List Bytes),
+      Fixed σ impl (merkle (treeNode P) (surrogate P S) first height leaves)
   | 0, _ => .pure _
-  | height + 1, leaves => .bind (fixed_merkle P first height leaves) fun _ ↦
-      .bind (.mapM fun _ _ ↦ fixed_th h _ _ _) fun _ ↦ .pure _
+  | height + 1, leaves => .bind (fixed_merkle P S first height leaves) fun _ ↦
+      .bind (.mapM fun _ _ ↦
+        .bind (.ite _ (fun _ ↦ .pure _) fun _ ↦ fixed_surrogate h _ _ _ _) fun _ ↦
+          .bind (.ite _ (fun _ ↦ .pure _) fun _ ↦ fixed_surrogate h _ _ _ _) fun _ ↦
+            fixed_th h _ _ _) fun _ ↦ .pure _
 
 theorem fixed_climb (P value : Bytes) (e : ℕ) (path : List Bytes) :
     Fixed σ impl (climb (treeNode P) value e path) :=
   .foldlM _ fun _ _ _ ↦ fixed_th h _ _ _
 
-theorem fixed_keygen (seed : Bytes) : Fixed σ impl (keygen seed) :=
+theorem fixed_keygen (seed : Bytes) (first last : ℕ) : Fixed σ impl (keygen seed first last) :=
   .bind (fixed_shake256 h _ _) fun _ ↦
-    .bind (.mapM fun _ _ ↦ fixed_wotsPk h _ _ _) fun _ ↦ .bind (fixed_merkle h _ _ _ _)
+    .bind (.mapM fun _ _ ↦ fixed_wotsPk h _ _ _) fun _ ↦ .bind (fixed_merkle h _ _ _ _ _)
       fun _ ↦ .pure _
 
 theorem fixed_digits (P root : Bytes) (e : ℕ) (m R : Bytes) : Fixed σ impl (digits P root e m R) :=
@@ -68,8 +75,9 @@ theorem fixed_randomizer (P root : Bytes) (e : ℕ) (m : Bytes) (R0 : ℕ) :
       .ite _ (fun _ ↦ .pure _) fun _ ↦ fixed_randomizer P root e m R0 attempts (c + 1)
 
 theorem fixed_path (sk : SecretKey) (e : ℕ) : Fixed σ impl (path sk e) :=
-  .bind (.mapM fun _ _ ↦ fixed_wotsPk h _ _ _) fun _ ↦ .bind (fixed_merkle h _ _ _ _)
-    fun _ ↦ .pure _
+  .bind (.mapM fun _ _ ↦ fixed_wotsPk h _ _ _) fun _ ↦ .bind (fixed_merkle h _ _ _ _ _)
+    fun _ ↦ .mapM fun _ _ ↦
+      .ite _ (fun _ ↦ .ite _ (fun _ ↦ .pure _) fun _ ↦ .pure _) fun _ ↦ fixed_surrogate h _ _ _ _
 
 theorem fixed_sign (sk : SecretKey) (e : ℕ) (m : Bytes) : Fixed σ impl (sign sk e m) := by
   refine .ite _ (fun _ ↦ .pure _) fun _ ↦ .bind (fixed_keccak256 h _) fun _ ↦

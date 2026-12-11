@@ -67,41 +67,190 @@ theorem sibling_high (e z : ℕ) (he : e < 2 ^ H) (hz : z < H) :
 theorem getD_drop {α : Type} (l : List α) (n i : ℕ) (d : α) : (l.drop n).getD i d = l.getD (n + i) d := by
   simp [List.getD_eq_getElem?_getD]
 
-theorem treePath_id (P : PublicParameter) (s : MasterSeed) (key : LeafIndex) :
-    treePath (m := Id) (idπ σ) P s key =
-      fun z ↦ treeAt σ P s z.val (Nat.xor (key.val / 2 ^ z.val) 1) := by
-  simp only [treePath, sequenceFin_id]
+theorem treePathRange_id (r : LeafRange) (P : PublicParameter) (s : MasterSeed) (key : LeafIndex) :
+    Pruned.treePathRange (m := Id) (idπ σ) r P s key =
+      fun z ↦ treeAt σ r P s z.val (Nat.xor (key.val / 2 ^ z.val) 1) := by
+  simp only [Pruned.treePathRange, sequenceFin_id]
 
-theorem runFixed_path (sk : Generic.SecretKey) (key : LeafIndex) :
-    runFixed σ (path (encSecretKey σ sk) key.val) =
-      (List.ofFn (treePath (m := Id) (idπ σ) sk.parameter sk.seed key)).map encDigest := by
+private theorem div_max_eq {a b d : ℕ} : max a b / d = max (a / d) (b / d) := by
+  rcases le_total a b with h | h
+  · rw [max_eq_right h, max_eq_right (Nat.div_le_div_right h)]
+  · rw [max_eq_left h, max_eq_left (Nat.div_le_div_right h)]
+
+private theorem div_min_eq {a b d : ℕ} : min a b / d = min (a / d) (b / d) := by
+  rcases le_total a b with h | h
+  · rw [min_eq_left h, min_eq_left (Nat.div_le_div_right h)]
+  · rw [min_eq_right h, min_eq_right (Nat.div_le_div_right h)]
+
+/-- On any aligned `2^CACHED`-leaf block, `treeAt` restricted to the block agrees with `treeAt r`
+at every node inside the block at level `z ≤ CACHED`. -/
+theorem treeAt_block_eq (r : LeafRange) (P : PublicParameter) (s : MasterSeed)
+    {block : ℕ} (hd : 2 ^ CACHED ∣ block) (hrb : max r.first block ≤ min r.last (block + 2 ^ CACHED - 1)) :
+    let rb : LeafRange :=
+      ⟨max r.first block, min r.last (block + 2 ^ CACHED - 1), hrb,
+        lt_of_le_of_lt (min_le_left _ _) r.last_lt⟩
+    ∀ z ≤ CACHED, ∀ j, block / 2 ^ z ≤ j → j ≤ (block + 2 ^ CACHED - 1) / 2 ^ z →
+      treeAt σ rb P s z j = treeAt σ r P s z j := by
+  intro rb z
+  induction z with
+  | zero =>
+    intro _ j hlo hhi
+    simp only [Nat.pow_zero, Nat.div_one] at hlo hhi
+    have hiff : Pruned.ActiveNode rb 0 j ↔ Pruned.ActiveNode r 0 j := by
+      simp only [Pruned.ActiveNode, Nat.pow_zero, Nat.div_one, rb]
+      omega
+    show (if Pruned.ActiveNode rb 0 j then _ else _) = (if Pruned.ActiveNode r 0 j then _ else _)
+    simp only [hiff]
+  | succ z ih =>
+    intro hzc j hlo hhi
+    have hiff : Pruned.ActiveNode rb (z + 1) j ↔ Pruned.ActiveNode r (z + 1) j := by
+      simp only [Pruned.ActiveNode, rb, div_max_eq, div_min_eq]
+      omega
+    obtain ⟨q, rfl⟩ := hd
+    have hpow : 2 ^ CACHED = 2 ^ (CACHED - (z + 1)) * 2 ^ (z + 1) := by
+      rw [← pow_add, Nat.sub_add_cancel hzc]
+    have hpow0 : 2 ^ CACHED = (2 * 2 ^ (CACHED - (z + 1))) * 2 ^ z := by
+      rw [Nat.mul_assoc, ← pow_add, show CACHED - (z + 1) + z = CACHED - 1 by omega, ← Nat.pow_succ',
+        show (CACHED - 1).succ = CACHED by omega]
+    have hlo_eq : 2 ^ CACHED * q / 2 ^ (z + 1) = q * 2 ^ (CACHED - (z + 1)) := by
+      rw [hpow, show 2 ^ (CACHED - (z + 1)) * 2 ^ (z + 1) * q = (q * 2 ^ (CACHED - (z + 1))) * 2 ^ (z + 1) by
+        ring, Nat.mul_div_cancel _ (by positivity)]
+    have hlo0_eq : 2 ^ CACHED * q / 2 ^ z = 2 * (q * 2 ^ (CACHED - (z + 1))) := by
+      rw [hpow0, show 2 * 2 ^ (CACHED - (z + 1)) * 2 ^ z * q =
+        (2 * (q * 2 ^ (CACHED - (z + 1)))) * 2 ^ z by ring, Nat.mul_div_cancel _ (by positivity)]
+    have hhi_eq : (2 ^ CACHED * q + 2 ^ CACHED - 1) / 2 ^ (z + 1) =
+        q * 2 ^ (CACHED - (z + 1)) + 2 ^ (CACHED - (z + 1)) - 1 := by
+      have h1 : 1 ≤ 2 ^ (CACHED - (z + 1)) := Nat.one_le_two_pow
+      have h2 : 1 ≤ 2 ^ (z + 1) := Nat.one_le_two_pow
+      have hmul : (q * 2 ^ (CACHED - (z + 1)) + 2 ^ (CACHED - (z + 1)) - 1) * 2 ^ (z + 1) =
+          2 ^ CACHED * q + 2 ^ CACHED - 2 ^ (z + 1) := by
+        rw [Nat.sub_mul, Nat.add_mul, Nat.one_mul, Nat.mul_assoc, ← hpow, Nat.mul_comm q]
+      have hle : 2 ^ (z + 1) ≤ 2 ^ CACHED * q + 2 ^ CACHED := by
+        have : 2 ^ (z + 1) ≤ 2 ^ CACHED := Nat.pow_le_pow_right (by decide) hzc
+        omega
+      have hrew : 2 ^ CACHED * q + 2 ^ CACHED - 1 =
+          (2 ^ (z + 1) - 1) + (q * 2 ^ (CACHED - (z + 1)) + 2 ^ (CACHED - (z + 1)) - 1) * 2 ^ (z + 1) := by
+        omega
+      rw [hrew, Nat.add_mul_div_right _ _ (by positivity), Nat.div_eq_of_lt (by omega), Nat.zero_add]
+    have hhi0_eq : (2 ^ CACHED * q + 2 ^ CACHED - 1) / 2 ^ z =
+        2 * (q * 2 ^ (CACHED - (z + 1)) + 2 ^ (CACHED - (z + 1))) - 1 := by
+      have h1 : 1 ≤ 2 ^ (CACHED - (z + 1)) := Nat.one_le_two_pow
+      have h2 : 1 ≤ 2 ^ z := Nat.one_le_two_pow
+      have hmul : (2 * (q * 2 ^ (CACHED - (z + 1)) + 2 ^ (CACHED - (z + 1))) - 1) * 2 ^ z =
+          2 ^ CACHED * q + 2 ^ CACHED - 2 ^ z := by
+        rw [Nat.sub_mul, Nat.one_mul,
+          show 2 * (q * 2 ^ (CACHED - (z + 1)) + 2 ^ (CACHED - (z + 1))) * 2 ^ z =
+            (2 * 2 ^ (CACHED - (z + 1))) * 2 ^ z * q + (2 * 2 ^ (CACHED - (z + 1))) * 2 ^ z by ring,
+          ← hpow0]
+      have hle : 2 ^ z ≤ 2 ^ CACHED * q + 2 ^ CACHED := by
+        have : 2 ^ z ≤ 2 ^ CACHED := Nat.pow_le_pow_right (by decide) (by omega)
+        omega
+      have hrew : 2 ^ CACHED * q + 2 ^ CACHED - 1 =
+          (2 ^ z - 1) + (2 * (q * 2 ^ (CACHED - (z + 1)) + 2 ^ (CACHED - (z + 1))) - 1) * 2 ^ z := by
+        omega
+      rw [hrew, Nat.add_mul_div_right _ _ (by positivity), Nat.div_eq_of_lt (by omega), Nat.zero_add]
+    show (if Pruned.ActiveNode rb (z + 1) j then _ else _) =
+      (if Pruned.ActiveNode r (z + 1) j then _ else _)
+    simp only [hiff]
+    split_ifs with hact
+    · have h1 : 1 ≤ 2 ^ (CACHED - (z + 1)) := Nat.one_le_two_pow
+      have hL := ih (by omega) (2 * j) (by omega) (by omega)
+      have hR := ih (by omega) (2 * j + 1) (by omega) (by omega)
+      show tweakableHash (idπ σ) P (.node (z + 1) j) (nodePayload (treeAt σ rb P s z (2 * j))
+            (treeAt σ rb P s z (2 * j + 1))) =
+          tweakableHash (idπ σ) P (.node (z + 1) j) (nodePayload (treeAt σ r P s z (2 * j))
+            (treeAt σ r P s z (2 * j + 1)))
+      rw [hL, hR]
+    · rfl
+
+theorem runFixed_path (r : LeafRange) (sk : Generic.SecretKey) (key : Pruned.ActiveLeafIndex r) :
+    runFixed σ (path (encSecretKey σ r sk) key.val.val) =
+      (List.ofFn (Pruned.treePathRange (m := Id) (idπ σ) r sk.parameter sk.seed key.val)).map
+        encDigest := by
   set s := sk.seed
   set P := sk.parameter
-  have hkey : key.val < 2 ^ H := key.isLt
-  have hfirst : key.val / 2 ^ CACHED * 2 ^ CACHED + 2 ^ CACHED ≤ 2 ^ H := by
-    show key.val / 1024 * 1024 + 1024 ≤ 2 ^ 32
-    have : key.val < 2 ^ 32 := hkey
+  set e := key.val.val
+  set block := e / 2 ^ CACHED * 2 ^ CACHED
+  set bFirst := max r.first block
+  set bLast := min r.last (block + 2 ^ CACHED - 1)
+  have hbe_lo : block ≤ e := Nat.div_mul_le_self e _
+  have hbe_hi : e ≤ block + 2 ^ CACHED - 1 := by
+    have hpos : 0 < 2 ^ CACHED := by positivity
+    have hdm := Nat.div_add_mod e (2 ^ CACHED)
+    rw [Nat.mul_comm] at hdm
+    have := Nat.mod_lt e hpos
+    dsimp only [block]
     omega
-  simp only [path, runFixed_bind, runFixed_pure, runFixed_mapM]
-  rw [show (encSecretKey σ sk).P = encDigest P from rfl,
-    show (encSecretKey σ sk).S = le 32 s.toNat from rfl,
-    runFixed_leaves σ P s _ _ hfirst,
-    runFixed_merkle σ P (treeAt σ P s) (treeAt_succ σ P s) _ (2 ^ CACHED) CACHED
-      (Dvd.intro_left _ rfl) _ rfl,
-    List.map_ofFn, treePath_id]
+  have hlo_e : r.first ≤ e := key.property.1
+  have hhi_e : e ≤ r.last := key.property.2
+  have hbfl : bFirst ≤ bLast := by omega
+  let rb : LeafRange := ⟨bFirst, bLast, hbfl, lt_of_le_of_lt (min_le_left _ _) r.last_lt⟩
+  simp only [path, runFixed_bind, runFixed_mapM]
+  rw [show (encSecretKey σ r sk).P = encDigest P from rfl,
+    show (encSecretKey σ r sk).S = le 32 s.toNat from rfl,
+    show (encSecretKey σ r sk).first = r.first from rfl,
+    show (encSecretKey σ r sk).last = r.last from rfl,
+    runFixed_leaves σ rb P s le_rfl le_rfl,
+    runFixed_merkle σ P (surrogate (encDigest P) (le 32 s.toNat)) (treeAt σ rb P s) hbfl
+      (fun z j hlo hhi ↦ treeAt_succ_active σ rb P s z j ⟨hlo, hhi⟩)
+      (fun z c hnot ↦ by rw [treeAt_inactive σ rb P s z c hnot]; exact runFixed_surrogate σ P s z c)
+      CACHED _ rfl,
+    List.map_ofFn, treePathRange_id]
   refine map_range_eq_ofFn (n := logLifetime) _ _ fun z ↦ ?_
   have hz : z.val < H := z.isLt
-  split
-  · next hlow =>
-    obtain ⟨h1, h2⟩ := sibling_low key.val z.val hlow
-    have h1' : key.val / 2 ^ CACHED * 2 ^ CACHED / 2 ^ z.val ≤ key.val / 2 ^ z.val ^^^ 1 := h1
-    have h2' : (key.val / 2 ^ z.val ^^^ 1) - key.val / 2 ^ CACHED * 2 ^ CACHED / 2 ^ z.val <
-      2 ^ CACHED / 2 ^ z.val := h2
-    simp [List.getD_eq_getElem?_getD, show z.val < CACHED + 1 by omega, h2', Nat.add_sub_cancel' h1']
-  · next hhigh =>
-    have hx := sibling_high key.val z.val hkey hz
-    rw [show (encSecretKey σ sk).upper = (levelsOf σ P s).drop CACHED from rfl, getD_drop,
-      show CACHED + (z.val - CACHED) = z.val by omega, levelsOf_getD σ P s (by omega) hx]
+  split_ifs with hact hlow
+  · rw [runFixed_pure]
+    have hblk_lo : block / 2 ^ z.val ≤ Nat.xor (e / 2 ^ z.val) 1 := (sibling_low e z.val hlow).1
+    have hblk_hi : Nat.xor (e / 2 ^ z.val) 1 ≤ (block + 2 ^ CACHED - 1) / 2 ^ z.val := by
+      have h2 := (sibling_low e z.val hlow).2
+      have hpow : 2 ^ CACHED = 2 ^ (CACHED - z.val) * 2 ^ z.val := by
+        rw [← pow_add, Nat.sub_add_cancel (by omega)]
+      have h2c : 2 ^ CACHED / 2 ^ z.val = 2 ^ (CACHED - z.val) :=
+        Nat.pow_div (by omega) (by norm_num)
+      have hq_lo : block / 2 ^ z.val = e / 2 ^ CACHED * 2 ^ (CACHED - z.val) := by
+        dsimp only [block]
+        rw [hpow, ← Nat.mul_assoc, Nat.mul_div_cancel _ (by positivity)]
+      have hq_hi : (block + 2 ^ CACHED - 1) / 2 ^ z.val =
+          e / 2 ^ CACHED * 2 ^ (CACHED - z.val) + 2 ^ (CACHED - z.val) - 1 := by
+        dsimp only [block]
+        have h1 : 1 ≤ 2 ^ (CACHED - z.val) := Nat.one_le_two_pow
+        have h2' : 1 ≤ 2 ^ z.val := Nat.one_le_two_pow
+        have hmul : (e / 2 ^ CACHED * 2 ^ (CACHED - z.val) + 2 ^ (CACHED - z.val) - 1) * 2 ^ z.val =
+            e / 2 ^ CACHED * 2 ^ CACHED + 2 ^ CACHED - 2 ^ z.val := by
+          rw [Nat.sub_mul, Nat.add_mul, Nat.one_mul, Nat.mul_assoc, ← hpow]
+        have hle : 2 ^ z.val ≤ e / 2 ^ CACHED * 2 ^ CACHED + 2 ^ CACHED := by
+          have : 2 ^ z.val ≤ 2 ^ CACHED := Nat.pow_le_pow_right (by decide) (by omega)
+          omega
+        have hrew : e / 2 ^ CACHED * 2 ^ CACHED + 2 ^ CACHED - 1 =
+            (2 ^ z.val - 1) + (e / 2 ^ CACHED * 2 ^ (CACHED - z.val) + 2 ^ (CACHED - z.val) - 1) * 2 ^ z.val := by
+          omega
+        rw [hrew, Nat.add_mul_div_right _ _ (by positivity), Nat.div_eq_of_lt (by omega), Nat.zero_add]
+      have h2' : (e / 2 ^ z.val).xor 1 - block / 2 ^ z.val < 2 ^ CACHED / 2 ^ z.val := h2
+      rw [hq_hi]
+      rw [hq_lo, h2c] at h2'
+      rw [hq_lo] at hblk_lo
+      omega
+    have hbf_le : bFirst / 2 ^ z.val ≤ Nat.xor (e / 2 ^ z.val) 1 := by
+      rw [show bFirst = max r.first block from rfl, div_max_eq]
+      exact max_le hact.1 hblk_lo
+    have hbl_ge : Nat.xor (e / 2 ^ z.val) 1 ≤ bLast / 2 ^ z.val := by
+      rw [show bLast = min r.last (block + 2 ^ CACHED - 1) from rfl, div_min_eq]
+      exact le_min hact.2 hblk_hi
+    have hidx : Nat.xor (e / 2 ^ z.val) 1 - bFirst / 2 ^ z.val <
+        bLast / 2 ^ z.val + 1 - bFirst / 2 ^ z.val := by omega
+    simp only [List.getD_eq_getElem?_getD, List.getElem?_map,
+      List.getElem?_range (show z.val < CACHED + 1 by omega), Option.map_some, Option.getD_some]
+    rw [show max r.first (e / 2 ^ CACHED * 2 ^ CACHED) = bFirst from rfl,
+      List.getElem?_range' hidx, Option.map_some, Option.getD_some, Nat.one_mul,
+      show bFirst / 2 ^ z.val + (Nat.xor (e / 2 ^ z.val) 1 - bFirst / 2 ^ z.val) =
+        Nat.xor (e / 2 ^ z.val) 1 by omega]
+    exact congrArg encDigest (treeAt_block_eq σ r P s (Nat.dvd_mul_left _ _) hbfl z.val
+      (by omega) _ hblk_lo hblk_hi)
+  · rw [runFixed_pure, show (encSecretKey σ r sk).upper = (levelsOf σ r P s).drop CACHED from rfl,
+      getD_drop, show CACHED + (z.val - CACHED) = z.val by omega,
+      levelsOf_getD σ r P s (by omega) hact.1 hact.2]
+    rfl
+  · rw [runFixed_surrogate, ← treeAt_inactive σ r P s z.val _ hact]
     rfl
 
 /-! ## Signing -/
@@ -146,25 +295,29 @@ theorem runFixed_values (P : PublicParameter) (s : MasterSeed) (key : LeafIndex)
     (fun ci ↦ by rw [getD_digitList]; simp) (fun ci ↦ by rw [getD_digitList]; exact hd ci)
   exact h
 
-/-- **Signing**: under a fixed permutation the spec's signer, with the spec's key of a proofs' key,
-returns the encoding of the proofs' signature. -/
-theorem runFixed_sign_enc (sk : Generic.SecretKey) (key : LeafIndex) (msg : Message) :
-    runFixed σ (sign (encSecretKey σ sk) key.val (encMessage msg)) =
-      Option.map encSignature (KeyGenerationAndSigning.sign (m := Id) (idπ σ) sk key msg) := by
-  have hcond : ¬((encMessage msg).length ≠ MSG_LEN ∨ 2 ^ H ≤ key.val) := by
-    have : key.val < 2 ^ H := key.isLt
-    simp only [encMessage, le_length, MSG_LEN]
+/-- **Signing**: under a fixed permutation the spec's signer, with the spec's key of a proofs' key
+for range `r`, returns the encoding of the proofs' pruned signature. -/
+theorem runFixed_sign_enc (r : LeafRange) (sk : Generic.SecretKey) (key : Pruned.ActiveLeafIndex r)
+    (msg : Message) :
+    runFixed σ (sign (encSecretKey σ r sk) key.val.val (encMessage msg)) =
+      Option.map encSignature (Pruned.signRange (m := Id) (idπ σ) r sk key.val msg) := by
+  have hcond : ¬((encMessage msg).length ≠ MSG_LEN ∨ key.val.val < (encSecretKey σ r sk).first ∨
+      (encSecretKey σ r sk).last < key.val.val ∨ 2 ^ H ≤ key.val.val) := by
+    have : key.val.val < 2 ^ H := key.val.isLt
+    have hlo : r.first ≤ key.val.val := key.property.1
+    have hhi : key.val.val ≤ r.last := key.property.2
+    simp only [encMessage, encSecretKey, le_length, MSG_LEN]
     omega
   rw [sign, ite_eq_right hcond]
   simp only [runFixed_bind]
-  rw [show (encSecretKey σ sk).P = encDigest sk.parameter from rfl,
-    show (encSecretKey σ sk).S = le 32 sk.seed.toNat from rfl,
-    show (encSecretKey σ sk).prf = le 32 sk.prfKey.toNat from rfl,
-    show (encSecretKey σ sk).root = encDigest sk.root from rfl, runFixed_randomizerBase,
+  rw [show (encSecretKey σ r sk).P = encDigest sk.parameter from rfl,
+    show (encSecretKey σ r sk).S = le 32 sk.seed.toNat from rfl,
+    show (encSecretKey σ r sk).prf = le 32 sk.prfKey.toNat from rfl,
+    show (encSecretKey σ r sk).root = encDigest sk.root from rfl, runFixed_randomizerBase,
     show ATTEMPTS = randomizerAttemptLimit from rfl, runFixed_randomizer]
-  simp only [KeyGenerationAndSigning.sign, id_bind]
+  simp only [Pruned.signRange, id_bind]
   rw [otsSign_id]
-  rcases firstCodeword σ sk.parameter sk.root key msg _ randomizerAttemptLimit 0 with _ | ⟨r, d⟩
+  rcases firstCodeword σ sk.parameter sk.root key.val msg _ randomizerAttemptLimit 0 with _ | ⟨r0, d⟩
   · simp only [Option.map_none, runFixed_pure]
     rfl
   · simp only [Option.map_some, runFixed_bind, runFixed_pure]

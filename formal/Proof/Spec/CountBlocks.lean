@@ -50,6 +50,15 @@ theorem runs_wotsSecrets {P S : Bytes} (e : ℕ) (hP : P.length = N) (hS : S.len
     Runs (wotsSecrets P S e) fun v n ↦ v.length = V ∧ (∀ x ∈ v, x.length = N) ∧ n = 10 :=
   (runs_secrets V hP hS (adrs_length _ _ _ _)).mono fun _ _ h ↦ ⟨h.1, h.2.1, by rw [h.2.2]; rfl⟩
 
+/-- A surrogate node: one SHAKE256 call of 18 bytes. -/
+theorem runs_surrogate {P S : Bytes} (z j : ℕ) (hP : P.length = N) (hS : S.length = 32) :
+    Runs (surrogate P S z j) fun v n ↦ v.length = N ∧ n = 1 :=
+  Runs.map <| (runs_secrets 1 hP hS (adrs_length _ _ _ _)).mono fun v n h ↦ by
+    refine ⟨?_, by rw [h.2.2]; rfl⟩
+    cases v with
+    | nil => simp at h
+    | cons a l => exact h.2.1 a List.mem_cons_self
+
 /-- A chain from `start` to `stop`: one call per step. -/
 theorem runs_chain {P : Bytes} (e i : ℕ) {value : Bytes} (start stop : ℕ) (hP : P.length = N)
     (hv : value.length = N) :
@@ -151,10 +160,27 @@ theorem runs_wotsPkFromSig {P root m R values : Bytes} (e : ℕ) (hP : P.length 
 
 /-! ### Trees -/
 
-/-- The nodes of the levels `1` to `height` above `L` leaves. -/
-def merkleCalls (L : ℕ) : ℕ → ℕ
+/-- The active internal nodes plus left/right surrogate calls for levels `0` to `height - 1`
+over leaf range `first..=last`. -/
+def merkleCallsRange (first last : ℕ) : ℕ → ℕ
   | 0 => 0
-  | height + 1 => merkleCalls L height + L / 2 ^ (height + 1)
+  | height + 1 =>
+      merkleCallsRange first last height +
+        (last / 2 ^ (height + 1) + 1 - first / 2 ^ (height + 1)) +
+        (if first / 2 ^ height % 2 = 1 then 1 else 0) +
+        (if last / 2 ^ height % 2 = 0 then 1 else 0)
+
+theorem merkleCallsRange_eq_sum (first last : ℕ) : ∀ height : ℕ,
+    merkleCallsRange first last height =
+      ((List.range height).map fun z ↦
+        (last / 2 ^ (z + 1) + 1 - first / 2 ^ (z + 1)) +
+        (if first / 2 ^ z % 2 = 1 then 1 else 0) +
+        (if last / 2 ^ z % 2 = 0 then 1 else 0)).sum
+  | 0 => rfl
+  | height + 1 => by
+    rw [merkleCallsRange, merkleCallsRange_eq_sum first last height, List.range_succ, List.map_append,
+      List.sum_append, List.map_singleton, List.sum_singleton]
+    omega
 
 theorem getLastD_mem_or {α : Type} (l : List α) (d : α) : l.getLastD d ∈ l ∨ l.getLastD d = d := by
   cases l with
@@ -178,17 +204,65 @@ theorem runs_treeNode {P x : Bytes} (z j : ℕ) (hP : P.length = N) (hx : x.leng
     Runs (treeNode P z j x) fun v n ↦ v.length = N ∧ n = 1 :=
   runs_th_short hP (adrs_length _ _ _ _) hx
 
-/-- The levels `0` to `height` above `L` leaves: `L / 2^z` nodes on level `z`, one call each. -/
-theorem runs_merkle {P : Bytes} (first : ℕ) (hP : P.length = N) :
-    ∀ (height : ℕ) (leaves : List Bytes), (∀ v ∈ leaves, v.length ≤ N) →
-      Runs (merkle (treeNode P) first height leaves) fun levels n ↦
+private theorem sum_range'_ite_eq (a b : ℕ) (hab : a ≤ b) (p : ℕ → Prop) [DecidablePred p]
+    (x : ℕ) (hx : a ≤ x ∧ x ≤ b) (huniq : ∀ j, a ≤ j → j ≤ b → (p j ↔ j = x)) :
+    ((List.range' a (b + 1 - a)).map fun j ↦ if p j then 1 else 0).sum = 1 := by
+  have h1 : ((List.range' a (b + 1 - a)).map fun j ↦ if p j then 1 else 0) =
+      (List.range' a (b + 1 - a)).map fun j ↦ if j = x then 1 else 0 := by
+    refine List.map_congr_left fun j hj ↦ ?_
+    rw [List.mem_range'] at hj
+    have hj' : a ≤ j ∧ j ≤ b := by omega
+    simp only [huniq j hj'.1 hj'.2]
+  rw [h1]
+  have hsplit : List.range' a (b + 1 - a) =
+      List.range' a (x - a) ++ [x] ++ List.range' (x + 1) (b - x) := by
+    have hA := List.range'_append (s := a) (m := x - a) (n := 1) (step := 1)
+    have hB := List.range'_append (s := a) (m := x - a + 1) (n := b - x) (step := 1)
+    simp only [Nat.one_mul, List.range'_one] at hA hB
+    rw [show a + (x - a) = x by omega] at hA
+    rw [show a + (x - a + 1) = x + 1 by omega, show x - a + 1 + (b - x) = b + 1 - a by omega] at hB
+    rw [← hB, ← hA]
+  rw [hsplit, List.map_append, List.map_append, List.sum_append, List.sum_append]
+  have hL : ((List.range' a (x - a)).map fun j ↦ if j = x then 1 else 0).sum = 0 := by
+    rw [List.sum_eq_zero_iff]
+    intro v hv
+    rw [List.mem_map] at hv
+    obtain ⟨j, hj, rfl⟩ := hv
+    rw [List.mem_range'] at hj
+    simp [show j ≠ x by omega]
+  have hR : ((List.range' (x + 1) (b - x)).map fun j ↦ if j = x then 1 else 0).sum = 0 := by
+    rw [List.sum_eq_zero_iff]
+    intro v hv
+    rw [List.mem_map] at hv
+    obtain ⟨j, hj, rfl⟩ := hv
+    rw [List.mem_range'] at hj
+    simp [show j ≠ x by omega]
+  simp [hL, hR]
+
+private theorem sum_range'_zero (a b : ℕ) (p : ℕ → Prop) [DecidablePred p]
+    (hnone : ∀ j, a ≤ j → j ≤ b → ¬p j) :
+    ((List.range' a (b + 1 - a)).map fun j ↦ if p j then 1 else 0).sum = 0 := by
+  rw [List.sum_eq_zero_iff]
+  intro v hv
+  rw [List.mem_map] at hv
+  obtain ⟨j, hj, rfl⟩ := hv
+  rw [List.mem_range'] at hj
+  simp [hnone j (by omega) (by omega)]
+
+/-- The levels `0` to `height` above `leaves` covering `first..=last`: exact call count
+`merkleCallsRange first last height` and exact level widths. -/
+theorem runs_merkle {P S : Bytes} {first last : ℕ} (hfl : first ≤ last)
+    (hP : P.length = N) (hS : S.length = 32) :
+    ∀ (height : ℕ) (leaves : List Bytes),
+      leaves.length = last + 1 - first → (∀ v ∈ leaves, v.length ≤ N) →
+      Runs (merkle (treeNode P) (surrogate P S) first height leaves) fun levels n ↦
         (∀ lvl ∈ levels, ∀ v ∈ lvl, v.length ≤ N) ∧
-          (levels.getLastD []).length = leaves.length / 2 ^ height ∧
-          n = merkleCalls leaves.length height
-  | 0, leaves, h => Runs.pure _ ⟨by simpa using h, by simp, rfl⟩
-  | height + 1, leaves, h => by
+          (levels.getLastD []).length = last / 2 ^ height + 1 - first / 2 ^ height ∧
+          n = merkleCallsRange first last height
+  | 0, leaves, hlen, h => Runs.pure _ ⟨by simpa using h, by simpa using hlen, rfl⟩
+  | height + 1, leaves, hlen, h => by
     rw [merkle]
-    refine (runs_merkle first hP height leaves h).bind fun levels n hl ↦ ?_
+    refine (runs_merkle hfl hP hS height leaves hlen h).bind fun levels n hl ↦ ?_
     have hlow : ∀ k, (levels.getLastD [] |>.getD k []).length ≤ N := fun k ↦ by
       rcases getD_mem_or (levels.getLastD []) k [] with hk | hk
       · rcases getLastD_mem_or levels [] with hm | hm
@@ -197,21 +271,105 @@ theorem runs_merkle {P : Bytes} (first : ℕ) (hP : P.length = N) :
           cases hk
       · rw [hk]
         exact Nat.zero_le _
-    refine (Runs.mapM (Q := fun _ b ↦ b.length = N) (fun _ ↦ 1) _ fun j _ ↦
-      runs_treeNode _ _ hP (by
-        rw [List.length_append]
-        have := hlow (2 * j)
-        have := hlow (2 * j + 1)
-        omega)).bind fun high m hh ↦ Runs.pure _ ⟨?_, ?_, ?_⟩
+    set low := levels.getLastD []
+    set lowBase := first / 2 ^ height
+    set lowLast := last / 2 ^ height
+    set highBase := first / 2 ^ (height + 1)
+    set highLast := last / 2 ^ (height + 1)
+    have hflLow : lowBase ≤ lowLast := Nat.div_le_div_right hfl
+    have hflHigh : highBase ≤ highLast := Nat.div_le_div_right hfl
+    have hlast_eq : first + leaves.length - 1 = last := by omega
+    have hlow_end : lowBase + low.length = lowLast + 1 := by
+      have := hl.2.1
+      omega
+    have hdiv_step : ∀ x : ℕ, x / 2 ^ (height + 1) = (x / 2 ^ height) / 2 := fun x ↦ by
+      rw [Nat.pow_succ, ← Nat.div_div_eq_div_mul]
+    have hhighBase : highBase = lowBase / 2 := hdiv_step first
+    have hhighLast : highLast = lowLast / 2 := hdiv_step last
+    let childCost (c : ℕ) : ℕ := if lowBase ≤ c ∧ c < lowBase + low.length then 0 else 1
+    let stepCost (j : ℕ) : ℕ := childCost (2 * j) + childCost (2 * j + 1) + 1
+    have hchild : ∀ c : ℕ,
+        Runs (if lowBase ≤ c ∧ c < lowBase + low.length then pure (low.getD (c - lowBase) [])
+              else surrogate P S height c) fun v k ↦ v.length ≤ N ∧ k = childCost c := by
+      intro c
+      dsimp only [childCost]
+      split
+      · exact Runs.pure _ ⟨hlow _, rfl⟩
+      · exact (runs_surrogate height c hP hS).mono fun v k hk ↦ ⟨hk.1.le, hk.2⟩
+    refine (Runs.mapM (Q := fun _ b ↦ b.length = N) stepCost _ fun j _ ↦ ?_).bind
+      fun high m hh ↦ Runs.pure _ ⟨?_, ?_, ?_⟩
+    · refine (hchild (2 * j)).bind fun l kl hl' ↦
+        (hchild (2 * j + 1)).bind fun r kr hr' ↦
+          (runs_treeNode (height + 1) j hP (by rw [List.length_append]; omega)).mono fun v kn hkn ↦
+            ⟨hkn.1, by simp only [stepCost, hl'.2, hr'.2, hkn.2, Nat.add_assoc]⟩
     · intro lvl hlvl v hv
       rcases List.mem_append.mp hlvl with hlvl | hlvl
       · exact hl.1 lvl hlvl v hv
       · rw [List.mem_singleton.mp hlvl] at hv
         exact (Forall₂.mem hh.1 v hv).le
-    · rw [List.getLastD_concat, ← hh.1.length_eq, List.length_range, hl.2.1, Nat.div_div_eq_div_mul,
-        Nat.pow_succ]
-    · rw [hh.2, merkleCalls, hl.2.2, hl.2.1, sum_map_const, List.length_range, Nat.mul_one,
-        Nat.add_zero, Nat.div_div_eq_div_mul, Nat.pow_succ]
+    · rw [List.getLastD_concat, ← hh.1.length_eq, List.length_range', hlast_eq]
+    · rw [hl.2.2, hh.2, merkleCallsRange, hlast_eq, Nat.add_zero]
+      have hsum_step :
+          ((List.range' highBase (highLast + 1 - highBase)).map stepCost).sum =
+            ((List.range' highBase (highLast + 1 - highBase)).map fun j ↦ childCost (2 * j)).sum +
+            ((List.range' highBase (highLast + 1 - highBase)).map fun j ↦ childCost (2 * j + 1)).sum +
+            (highLast + 1 - highBase) := by
+        have h1 : ∀ (l : List ℕ) (f g : ℕ → ℕ),
+            (l.map fun j ↦ f j + g j).sum = (l.map f).sum + (l.map g).sum := by
+          intro l f g
+          induction l with
+          | nil => simp
+          | cons a l ih => simp [ih]; omega
+        rw [h1, h1, sum_map_const, List.length_range', Nat.mul_one]
+      have hleft :
+          ((List.range' highBase (highLast + 1 - highBase)).map fun j ↦ childCost (2 * j)).sum =
+            if lowBase % 2 = 1 then 1 else 0 := by
+        have hcond : ∀ j, highBase ≤ j → j ≤ highLast →
+            (¬(lowBase ≤ 2 * j ∧ 2 * j < lowBase + low.length) ↔ j = highBase ∧ lowBase % 2 = 1) := by
+          intro j h1 h2
+          omega
+        by_cases hodd : lowBase % 2 = 1
+        · rw [ite_eq_left hodd]
+          have : ((List.range' highBase (highLast + 1 - highBase)).map fun j ↦ childCost (2 * j)) =
+              (List.range' highBase (highLast + 1 - highBase)).map fun j ↦
+                if ¬(lowBase ≤ 2 * j ∧ 2 * j < lowBase + low.length) then 1 else 0 := by
+            refine List.map_congr_left fun j _ ↦ by simp only [childCost]; split <;> simp_all
+          rw [this]
+          exact sum_range'_ite_eq highBase highLast hflHigh _ highBase ⟨le_rfl, hflHigh⟩
+            fun j h1 h2 ↦ by simp [hcond j h1 h2, hodd]
+        · rw [ite_eq_right hodd]
+          have : ((List.range' highBase (highLast + 1 - highBase)).map fun j ↦ childCost (2 * j)) =
+              (List.range' highBase (highLast + 1 - highBase)).map fun j ↦
+                if ¬(lowBase ≤ 2 * j ∧ 2 * j < lowBase + low.length) then 1 else 0 := by
+            refine List.map_congr_left fun j _ ↦ by simp only [childCost]; split <;> simp_all
+          rw [this]
+          exact sum_range'_zero highBase highLast _ fun j h1 h2 h ↦ hodd ((hcond j h1 h2).mp h).2
+      have hright :
+          ((List.range' highBase (highLast + 1 - highBase)).map fun j ↦ childCost (2 * j + 1)).sum =
+            if lowLast % 2 = 0 then 1 else 0 := by
+        have hcond : ∀ j, highBase ≤ j → j ≤ highLast →
+            (¬(lowBase ≤ 2 * j + 1 ∧ 2 * j + 1 < lowBase + low.length) ↔ j = highLast ∧ lowLast % 2 = 0) := by
+          intro j h1 h2
+          omega
+        by_cases heven : lowLast % 2 = 0
+        · rw [ite_eq_left heven]
+          have : ((List.range' highBase (highLast + 1 - highBase)).map fun j ↦ childCost (2 * j + 1)) =
+              (List.range' highBase (highLast + 1 - highBase)).map fun j ↦
+                if ¬(lowBase ≤ 2 * j + 1 ∧ 2 * j + 1 < lowBase + low.length) then 1 else 0 := by
+            refine List.map_congr_left fun j _ ↦ by simp only [childCost]; split <;> simp_all
+          rw [this]
+          exact sum_range'_ite_eq highBase highLast hflHigh _ highLast ⟨hflHigh, le_rfl⟩
+            fun j h1 h2 ↦ by simp [hcond j h1 h2, heven]
+        · rw [ite_eq_right heven]
+          have : ((List.range' highBase (highLast + 1 - highBase)).map fun j ↦ childCost (2 * j + 1)) =
+              (List.range' highBase (highLast + 1 - highBase)).map fun j ↦
+                if ¬(lowBase ≤ 2 * j + 1 ∧ 2 * j + 1 < lowBase + low.length) then 1 else 0 := by
+            refine List.map_congr_left fun j _ ↦ by simp only [childCost]; split <;> simp_all
+          rw [this]
+          exact sum_range'_zero highBase highLast _ fun j h1 h2 h ↦ heven ((hcond j h1 h2).mp h).2
+      rw [hsum_step, hleft, hright]
+      dsimp only [lowBase, lowLast, highBase, highLast]
+      omega
 
 /-- A climb along a path of siblings of at most `N` bytes: one call per sibling. -/
 theorem runs_climb {P value : Bytes} (e : ℕ) (path : List Bytes) (hP : P.length = N)

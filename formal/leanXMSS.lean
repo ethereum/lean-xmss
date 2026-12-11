@@ -122,6 +122,12 @@ public import Proof.Own.FirstLane
 public import Proof.Own.Model
 public import Proof.Own.SecondLane
 public import Proof.Own.Total
+public import Proof.Pruned.FirstLaneHit
+public import Proof.Pruned.Generic
+public import Proof.Pruned.KeygenSplit
+public import Proof.Pruned.Range
+public import Proof.Pruned.Security
+public import Proof.Pruned.SeedGame
 public import Proof.Reduction.FreshRequests
 public import Proof.Reduction.LoggedSigning
 public import Proof.Reduction.MemoErasure

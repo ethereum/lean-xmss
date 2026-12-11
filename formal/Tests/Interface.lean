@@ -161,18 +161,19 @@ example (a b : List UInt8) (ha : a.length = 122) (hb : b.length = 72) :
       isWeightBound_pure _ _ 0).mono ?_
   simp [hashPermutationCost, xofReadingOf, XofRead.bytes, xofBytes, ha, hb]
 
-/-- The honest parties of `Scheme/Spec.lean`: key generation and a verification make at most
-`237 · 2^32` and 112 calls of `π`. -/
-example : CostsAtMost leanXMSS.Spec.scheme 1_017_907_249_152 112 :=
-  leanXMSS.Spec.costsAtMost
+/-- The honest parties of `Scheme/Spec.lean`: for any leaf range `r`, key generation and a
+verification make at most `Spec.keygenCalls r` and 112 calls of `π`. -/
+example (r : leanXMSS.Spec.LeafRange) :
+    CostsAtMost (leanXMSS.Spec.scheme r) (leanXMSS.Spec.keygenCalls r) 112 :=
+  leanXMSS.Spec.costsAtMost r
 
 /-- An accepting verification of `Scheme/Spec.lean` makes at least 112 calls of `π`, so security on
 every path with a slack of at most 112 is security in the mode `{direct, verifier}`. -/
-example {slack bits : ℕ} (h : StronglyUnforgeableOnPaths leanXMSS.Spec.scheme slack bits)
-    (hslack : slack ≤ 112) :
-    StronglyUnforgeable leanXMSS.Spec.scheme {.direct, .verifier} bits :=
+example (r : leanXMSS.Spec.LeafRange) {slack bits : ℕ}
+    (h : StronglyUnforgeableOnPaths (leanXMSS.Spec.scheme r) slack bits) (hslack : slack ≤ 112) :
+    StronglyUnforgeable (leanXMSS.Spec.scheme r) {.direct, .verifier} bits :=
   stronglyUnforgeable_directVerifier h
-    (fun σ pk m s ↦ leanXMSS.Spec.verify_accept_calls (permutationImpl σ) pk m s) hslack
+    (fun σ pk m s ↦ leanXMSS.Spec.verify_accept_calls r (permutationImpl σ) pk m s) hslack
 
 end LeanXMSS
 

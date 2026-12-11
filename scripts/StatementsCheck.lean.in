@@ -9,27 +9,32 @@ is not the one written here.
 /-! ## The headline theorems -/
 
 /--
-info: leanXMSS.security : leanXMSS.Model.StronglyUnforgeable leanXMSS.Spec.scheme
-  {leanXMSS.Model.QueryKind.direct, leanXMSS.Model.QueryKind.verifier} @BITS@
+info: leanXMSS.security : ∀ (r : leanXMSS.Spec.LeafRange),
+  leanXMSS.Model.StronglyUnforgeable (leanXMSS.Spec.scheme r)
+    {leanXMSS.Model.QueryKind.direct, leanXMSS.Model.QueryKind.verifier} @BITS@
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXMSS.security
 
 /--
-info: leanXMSS.fixedCosts : leanXMSS.Model.CostsAtMost leanXMSS.Spec.scheme @KEYGEN@ @VERIFY@
+info: leanXMSS.fixedCosts : ∀ (r : leanXMSS.Spec.LeafRange),
+  leanXMSS.Model.CostsAtMost (leanXMSS.Spec.scheme r) (leanXMSS.Spec.keygenCalls r) @VERIFY@
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXMSS.fixedCosts
 
+example : leanXMSS.Spec.keygenCalls leanXMSS.Spec.LeafRange.full = @KEYGEN@ := rfl
+
 /--
-info: leanXMSS.signingCost : leanXMSS.Model.SignsWithin leanXMSS.Spec.scheme @SIGN_WITHIN@ fun q =>
-  (↑q + 1) * 2⁻¹ ^ 144
+info: leanXMSS.signingCost : ∀ (r : leanXMSS.Spec.LeafRange),
+  leanXMSS.Model.SignsWithin (leanXMSS.Spec.scheme r) @SIGN_WITHIN@ fun q => (↑q + 1) * 2⁻¹ ^ 144
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXMSS.signingCost
 
 /--
-info: leanXMSS.correctness : leanXMSS.Model.Correct leanXMSS.Spec.scheme fun q => (↑q + 2 ^ 41) ^ 2 * 2⁻¹ ^ 508
+info: leanXMSS.correctness : ∀ (r : leanXMSS.Spec.LeafRange),
+  leanXMSS.Model.Correct (leanXMSS.Spec.scheme r) fun q => (↑q + 2 ^ 41) ^ 2 * 2⁻¹ ^ 508
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXMSS.correctness
@@ -59,20 +64,25 @@ info: @leanXMSS.randomPermutationModelEquiv_prEvent : ∀ {α : Type}
 /-! ## The scheme of the theorems is the one of `Scheme/Spec.lean` -/
 
 /--
-info: def leanXMSS.Spec.scheme : leanXMSS.Model.SignatureScheme (Vector UInt8 32) leanXMSS.Spec.Bytes leanXMSS.Spec.SecretKey
-  (Fin (2 ^ leanXMSS.Spec.H)) (Vector UInt8 leanXMSS.Spec.MSG_LEN) leanXMSS.Spec.Bytes :=
-{ sampleSeed := $ᵗ Vector UInt8 32, generateKeys := fun seed => leanXMSS.Spec.keygen seed.toList,
-  sign := fun secretKey e message => leanXMSS.Spec.sign secretKey (↑e) message.toList,
-  verify := fun publicKey message signature => leanXMSS.Spec.verify publicKey message.toList signature }
+info: def leanXMSS.Spec.scheme : (r : leanXMSS.Spec.LeafRange) →
+  leanXMSS.Model.SignatureScheme (Vector UInt8 32) leanXMSS.Spec.Bytes leanXMSS.Spec.SecretKey
+    (leanXMSS.Spec.ActiveIndex r) (Vector UInt8 leanXMSS.Spec.MSG_LEN) leanXMSS.Spec.Bytes :=
+fun r =>
+  { sampleSeed := $ᵗ Vector UInt8 32, generateKeys := fun seed => leanXMSS.Spec.keygen seed.toList r.first r.last,
+    sign := fun secretKey e message => leanXMSS.Spec.sign secretKey (↑↑e) message.toList,
+    verify := fun publicKey message signature => leanXMSS.Spec.verify publicKey message.toList signature }
 -/
 #guard_msgs (whitespace := lax) in
 #print leanXMSS.Spec.scheme
 
-example : leanXMSS.Spec.scheme.generateKeys = fun seed ↦ leanXMSS.Spec.keygen seed.toList := rfl
-example : leanXMSS.Spec.scheme.sign =
-    fun sk (e : Fin (2 ^ leanXMSS.Spec.H)) (m : Vector UInt8 leanXMSS.Spec.MSG_LEN) ↦ leanXMSS.Spec.sign sk e m.toList :=
+example (r : leanXMSS.Spec.LeafRange) :
+    (leanXMSS.Spec.scheme r).generateKeys = fun seed ↦ leanXMSS.Spec.keygen seed.toList r.first r.last := rfl
+example (r : leanXMSS.Spec.LeafRange) : (leanXMSS.Spec.scheme r).sign =
+    fun sk (e : leanXMSS.Spec.ActiveIndex r) (m : Vector UInt8 leanXMSS.Spec.MSG_LEN) ↦
+      leanXMSS.Spec.sign sk e.val.val m.toList :=
   rfl
-example : leanXMSS.Spec.scheme.verify = fun pk m signature ↦ leanXMSS.Spec.verify pk m.toList signature := rfl
+example (r : leanXMSS.Spec.LeafRange) :
+    (leanXMSS.Spec.scheme r).verify = fun pk m signature ↦ leanXMSS.Spec.verify pk m.toList signature := rfl
 
 /-! ## The parameters (`Scheme/Spec.lean`) -/
 

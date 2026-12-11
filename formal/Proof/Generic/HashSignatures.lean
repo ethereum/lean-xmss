@@ -56,16 +56,19 @@ def xofBytes : Nat := 18 * 72
 /-- An answer of SHAKE256 as a random oracle: `xofBytes` bytes, byte `i` its bits `8 i .. 8 i + 7`. -/
 abbrev XofOutput := BitVec (8 * xofBytes)
 
-/-- What a SHAKE256 call is read to: `P` and `SK.prf`, or the chain starts of a one-time key. -/
+/-- What a SHAKE256 call is read to: `P` and `SK.prf`, the chain starts of a one-time key, or one
+surrogate node of a pruned tree. -/
 inductive XofRead where
   | keys
   | chains
+  | surrogate
 deriving DecidableEq
 
-/-- The bytes read: `18 + 32` and `18 · 72`. -/
+/-- The bytes read: `18 + 32`, `18 · 72`, and `18`. -/
 def XofRead.bytes : XofRead → Nat
   | .keys => 50
   | .chains => xofBytes
+  | .surrogate => 18
 
 theorem XofRead.bytes_le (read : XofRead) : read.bytes ≤ xofBytes := by
   cases read <;> simp [XofRead.bytes, xofBytes]

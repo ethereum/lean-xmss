@@ -1,6 +1,7 @@
 module
 
 public import Proof.Spec.BridgeOts
+public import Proof.Pruned.Generic
 
 @[expose] public section
 
@@ -26,39 +27,83 @@ theorem runFixed_node (P a b : Digest) (z j : ℕ) :
   rw [Spec.treeNode, adrs_eq, encDigest_eq a, encDigest_eq b, runFixed_th_enc]
   rfl
 
-/-- The spec's levels `0` to `height` above the leaves `first + j`, `j < len`, of a tree `T` whose
-nodes hash their children as the proofs' tree. -/
-theorem runFixed_merkle (P : Digest) (T : ℕ → ℕ → Digest)
-    (hT : ∀ z j, T (z + 1) j =
-      tweakableHash (idπ σ) P (.node (z + 1) j) (nodePayload (T z (2 * j)) (T z (2 * j + 1))))
-    (first len : ℕ) : ∀ height : ℕ, 2 ^ height ∣ first → ∀ leaves : List Bytes,
-      leaves = (List.range len).map (fun j ↦ encDigest (T 0 (first + j))) →
-      runFixed σ (merkle (treeNode (encDigest P)) first height leaves) =
+theorem runFixed_surrogate (P : PublicParameter) (s : MasterSeed) (z j : ℕ) :
+    runFixed σ (surrogate (encDigest P) (le 32 s.toNat) z j) =
+      encDigest (Pruned.surrogateNode (m := Id) (idπ σ) P z j s) := by
+  have hin : Pruned.surrogateInput P z j s =
+      encDigest P ++ adrs SURROGATE 0 z j ++ le 32 s.toNat := by
+    rw [Pruned.surrogateInput, thInput, hasherInput, encDigest_eq, adrs_eq, littleEndianBytes_eq]
+    rfl
+  set o := runFixed σ (shake256 (Pruned.surrogateInput P z j s) XofRead.surrogate.bytes) with ho
+  have hlen : o.length = N := shake256_length σ _ _
+  have h1 : (chunks o N).getD 0 [] = o := by
+    have hne : o ≠ [] := by intro h; rw [h] at hlen; cases hlen
+    rw [chunks, Calls.toChunks_eq_cons N (by decide) o hne, List.getD_cons_zero,
+      List.take_of_length_le hlen.le]
+  have h2 : encDigest (secretOf 0 (xofReading o)) = o := by
+    have hlt : ofLe o < 2 ^ (8 * N) := by
+      have := ofLe_lt o
+      rw [hlen] at this
+      exact this.trans_eq (by decide)
+    have hlt_xof : ofLe o < 2 ^ (8 * xofBytes) :=
+      lt_of_lt_of_le hlt (Nat.pow_le_pow_right (by decide) (by decide))
+    rw [encDigest, secretOf, xofReading, BitVec.extractLsb'_toNat, Nat.mul_zero, Nat.shiftRight_zero,
+      show o.foldr (fun b acc ↦ b.toNat + 256 * acc) 0 = ofLe o from rfl,
+      BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt_xof,
+      show digestBits = 8 * N from rfl, Nat.mod_eq_of_lt hlt]
+    exact le_ofLe_of_length hlen
+  simp only [surrogate, secrets, runFixed_map]
+  rw [← hin, show 1 * N = XofRead.surrogate.bytes from rfl, ← ho, h1]
+  simp only [Pruned.surrogateNode, id_bind, id_pure, xofHash_id, ← ho]
+  exact h2.symm
+
+/-- The spec's levels `0` to `height` above the active leaves `first..=last` of a pruned tree `T`
+whose active internal nodes hash their children and whose inactive boundary children come from
+`other`. -/
+theorem runFixed_merkle (P : Digest) (other : ℕ → ℕ → Perm Bytes) (T : ℕ → ℕ → Digest)
+    {first last : ℕ} (hfl : first ≤ last)
+    (hT : ∀ z j, first / 2 ^ (z + 1) ≤ j → j ≤ last / 2 ^ (z + 1) →
+      T (z + 1) j =
+        tweakableHash (idπ σ) P (.node (z + 1) j) (nodePayload (T z (2 * j)) (T z (2 * j + 1))))
+    (hOther : ∀ z c, ¬(first / 2 ^ z ≤ c ∧ c ≤ last / 2 ^ z) →
+      runFixed σ (other z c) = encDigest (T z c)) :
+    ∀ height : ℕ, ∀ leaves : List Bytes,
+      leaves = (List.range' first (last + 1 - first)).map (fun j ↦ encDigest (T 0 j)) →
+      runFixed σ (merkle (treeNode (encDigest P)) other first height leaves) =
         (List.range (height + 1)).map fun z ↦
-          (List.range (len / 2 ^ z)).map fun j ↦ encDigest (T z (first / 2 ^ z + j))
-  | 0, _, leaves, hl => by simp [merkle, hl]
-  | h + 1, hdvd, leaves, hl => by
-    have ih := runFixed_merkle P T hT first len h (Nat.pow_dvd_of_le_of_pow_dvd (by omega) hdvd)
-      leaves hl
+          (List.range' (first / 2 ^ z) (last / 2 ^ z + 1 - first / 2 ^ z)).map fun j ↦
+            encDigest (T z j)
+  | 0, leaves, hl => by
+    simp [merkle, hl]
+  | h + 1, leaves, hl => by
+    have ih := runFixed_merkle P other T hfl hT hOther h leaves hl
     simp only [merkle, runFixed_bind, runFixed_pure, runFixed_mapM, ih]
     rw [List.range_succ (n := h + 1), List.map_append, List.map_singleton]
     congr 2
     rw [List.range_succ, List.map_append, List.map_singleton, List.getLastD_concat,
-      List.length_map, List.length_range, Nat.div_div_eq_div_mul, ← pow_succ]
+      List.length_map, List.length_range', hl, List.length_map, List.length_range']
+    have hlast_eq : first + (last + 1 - first) - 1 = last := by omega
+    rw [hlast_eq]
+    have hlow_le : first / 2 ^ h ≤ last / 2 ^ h := Nat.div_le_div_right hfl
+    have hchild : ∀ c : ℕ,
+        runFixed σ (if first / 2 ^ h ≤ c ∧ c < first / 2 ^ h + (last / 2 ^ h + 1 - first / 2 ^ h) then
+          pure (((List.range' (first / 2 ^ h) (last / 2 ^ h + 1 - first / 2 ^ h)).map
+            fun j ↦ encDigest (T h j)).getD (c - first / 2 ^ h) [])
+         else other h c) = encDigest (T h c) := by
+      intro c
+      split_ifs with hc
+      · rw [runFixed_pure, List.getD_eq_getElem?_getD, List.getElem?_map,
+          List.getElem?_range' (by omega)]
+        simp only [Option.map_some, Option.getD_some, Nat.one_mul]
+        congr 2
+        omega
+      · exact hOther h c (by omega)
     refine List.map_congr_left fun j hj ↦ ?_
-    have hj' : j < len / 2 ^ (h + 1) := List.mem_range.mp hj
-    obtain ⟨k, hk⟩ := hdvd
-    have hlen : 2 * j + 1 < len / 2 ^ h := by
-      rw [pow_succ, ← Nat.div_div_eq_div_mul] at hj'
-      omega
-    have hfh : first / 2 ^ h = 2 * k := by
-      rw [hk, pow_succ, mul_assoc, Nat.mul_div_cancel_left _ (by positivity)]
-    have hfh1 : first / 2 ^ (h + 1) = k := by
-      rw [hk, Nat.mul_div_cancel_left _ (by positivity)]
-    rw [getD_eq_getElem' (by simp; omega), getD_eq_getElem' (by simp; omega)]
-    simp only [List.getElem_map, List.getElem_range]
-    rw [runFixed_node, hT, hfh, hfh1, show 2 * k + 2 * j = 2 * (k + j) by ring,
-      show 2 * k + (2 * j + 1) = 2 * (k + j) + 1 by ring]
+    rw [List.mem_range'] at hj
+    obtain ⟨k, hk, rfl⟩ := hj
+    simp only [hchild, runFixed_node]
+    have hhi_le : first / 2 ^ (h + 1) ≤ last / 2 ^ (h + 1) := Nat.div_le_div_right hfl
+    rw [hT h _ (by omega) (by omega)]
 
 /-- The spec's climb from a leaf along `k` siblings is the proofs' fold of the path. -/
 theorem runFixed_climb (P : Digest) (e : ℕ) (sib : ℕ → Digest) (v : Digest) : ∀ k : ℕ,

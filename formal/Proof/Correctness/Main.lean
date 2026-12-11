@@ -21,12 +21,12 @@ namespace leanXMSS.Spec
 
 open Model
 
-/-- **Correctness**: for a seed, a leaf index and a message that an adversary chooses after `q` calls
-of `π` and `π⁻¹`, the signer returns a signature that verifies, except with probability
-`(q + 2^41)² / 2^508`. -/
-theorem correct :
-    Correct scheme fun q ↦ ((q : ℝ≥0∞) + 2 ^ 41) ^ 2 * (2 : ℝ≥0∞)⁻¹ ^ 508 :=
-  fun q A hA ↦ (Correctness.correct_of_delta _ Correctness.rho_pow_le q A hA).trans
-    (Correctness.bound_le q)
+/-- **Correctness**: for any leaf range `r`, and for a seed, an active leaf index and a message
+that an adversary chooses after `q` calls of `π` and `π⁻¹`, the signer returns a signature that
+verifies, except with probability `(q + 2^41)² / 2^508`. -/
+theorem correct (r : LeafRange) :
+    Correct (scheme r) fun q ↦ ((q : ℝ≥0∞) + 2 ^ 41) ^ 2 * (2 : ℝ≥0∞)⁻¹ ^ 508 :=
+  fun q A hA ↦ (Correctness.correct_of_delta r _ Correctness.rho_pow_le q A hA).trans
+    (Correctness.bound_le r q)
 
 end leanXMSS.Spec

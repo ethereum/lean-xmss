@@ -77,12 +77,13 @@ def n_sum(v, q, s):
 
 KEYS = cost(TAG + 2 + 4 + 4 + ADRS + SEED)  # P and SK.prf: SHAKE256(tag || 0^2 || first || last || ADRS || S), 50 bytes
 SECRETS = derive(CHAINS)                   # the chain starts of a one-time key: one SHAKE256 call, 1,296 bytes
+SURROGATE = derive(1)                      # one surrogate node: one SHAKE256 call, 18 bytes
 STEP = call(N)                             # a chain step
 LEAF = call(CHAINS * N)                    # a one-time public key, from its chain ends
 NODE = call(2 * N)                         # a node, from its two children
 RANDOMIZER = cost(32 + N + FRAME + MESSAGE + 4)    # R0: Keccak-256(SK.prf || P || FRAME || M || e), 118 bytes
 DIGEST = cost(3 * N + FRAME + MESSAGE + 4)         # the digest: Keccak-256(R || P || root || FRAME || M || e), 122 bytes
-assert (KEYS, SECRETS, STEP, LEAF, NODE, RANDOMIZER, DIGEST) == (1, 10, 1, 10, 1, 1, 1)
+assert (KEYS, SECRETS, SURROGATE, STEP, LEAF, NODE, RANDOMIZER, DIGEST) == (1, 10, 1, 1, 10, 1, 1, 1)
 
 WOTS_KEY = SECRETS + CHAINS * (CHAIN_LENGTH - 1) * STEP + LEAF   # one leaf: 236 permutations
 WOTS_KEY_CALLS = 1 + CHAINS * (CHAIN_LENGTH - 1) + 1
@@ -105,9 +106,11 @@ def keygen_calls():
     return 1 + 2**H * WOTS_KEY_CALLS + 2**H - 1
 
 
-# What a signature costs besides its search: R0, the chains opened at the digits (the starts and T steps), the
-# 2^CACHED one-time keys under the signed leaf and the nodes up to the cached level.
-SIGN_FIXED = RANDOMIZER + SECRETS + TARGET_SUM * STEP + 2**CACHED * WOTS_KEY + (2**CACHED - 1) * NODE
+# What a signature costs besides its search (worst case over any leaf range): R0, the chains opened at the digits
+# (the starts and T steps), at most 2^CACHED one-time keys and 2^CACHED - 1 nodes below the cached level, and at most
+# H - CACHED surrogate siblings from the cached level up.
+SIGN_FIXED = (RANDOMIZER + SECRETS + TARGET_SUM * STEP + 2**CACHED * WOTS_KEY + (2**CACHED - 1) * NODE
+              + (H - CACHED) * SURROGATE)
 
 
 def sign_worst():
@@ -134,7 +137,7 @@ def sign_within(bits):
 
 VERIFY = DIGEST + VERIFY_STEPS * STEP + LEAF + H * NODE        # 112 permutations, those of an accepting verification
 VERIFY_CALLS = 1 + VERIFY_STEPS + 1 + H                        # 103 hash calls
-assert (keygen(), SIGN_FIXED, VERIFY) == (237 * 2**32, 242_845, 112)
+assert (keygen(), SIGN_FIXED, VERIFY) == (237 * 2**32, 242_867, 112)
 
 # ---------------------------------------------------------------- the EVM
 

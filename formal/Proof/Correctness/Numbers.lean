@@ -50,18 +50,20 @@ theorem rho_pow_le : rho ^ 2 ^ 31 ≤ (2 : ℝ≥0∞)⁻¹ ^ 509 := by
   rw [hr, ← ENNReal.ofReal_pow (by norm_num [codeWords]), htarget]
   exact ENNReal.ofReal_le_ofReal real_rho_pow
 
-theorem Vc_le : Vc ≤ 2 ^ 41 := by
-  rw [Vc, keygenCalls_eq, signCalls_eq]
-  decide
+theorem Vc_le (r : LeafRange) : Vc r ≤ 2 ^ 41 := by
+  rw [Vc, signCalls_eq]
+  have := Calls.keygenCalls_le_full r
+  omega
 
 /-- The bound in the adversary's calls. -/
-theorem bound_le (q : ℕ) :
-    ((q + Vc : ℕ) : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 509 + ((0 + (q + 0 * 0) + Vc : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509 ≤
+theorem bound_le (r : LeafRange) (q : ℕ) :
+    ((q + Vc r : ℕ) : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 509 +
+        ((0 + (q + 0 * 0) + Vc r : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509 ≤
       ((q : ℝ≥0∞) + 2 ^ 41) ^ 2 * (2 : ℝ≥0∞)⁻¹ ^ 508 := by
-  rw [show 0 + (q + 0 * 0) + Vc = q + Vc by ring]
-  have hN : ((q + Vc : ℕ) : ℝ≥0∞) ≤ (q : ℝ≥0∞) + 2 ^ 41 := by
-    have : ((q + Vc : ℕ) : ℝ≥0∞) ≤ ((q + 2 ^ 41 : ℕ) : ℝ≥0∞) := by
-      exact_mod_cast Nat.add_le_add_left Vc_le q
+  rw [show 0 + (q + 0 * 0) + Vc r = q + Vc r by ring]
+  have hN : ((q + Vc r : ℕ) : ℝ≥0∞) ≤ (q : ℝ≥0∞) + 2 ^ 41 := by
+    have : ((q + Vc r : ℕ) : ℝ≥0∞) ≤ ((q + 2 ^ 41 : ℕ) : ℝ≥0∞) := by
+      exact_mod_cast Nat.add_le_add_left (Vc_le r) q
     push_cast at this ⊢
     exact this.trans_eq (by norm_num)
   have h1 : (1 : ℝ≥0∞) ≤ (q : ℝ≥0∞) + 2 ^ 41 :=
@@ -72,7 +74,7 @@ theorem bound_le (q : ℕ) :
   have hhalf : (2 : ℝ≥0∞)⁻¹ ^ 508 = (2 : ℝ≥0∞)⁻¹ ^ 509 + (2 : ℝ≥0∞)⁻¹ ^ 509 := by
     rw [pow_succ _ 508, ← mul_add, ENNReal.inv_two_add_inv_two, mul_one]
   rw [hhalf, mul_add, ENNReal.div_eq_inv_mul, ← ENNReal.inv_pow,
-    mul_comm ((2 ^ 509 : ℝ≥0∞)⁻¹) (((q + Vc : ℕ) : ℝ≥0∞) ^ 2)]
+    mul_comm ((2 ^ 509 : ℝ≥0∞)⁻¹) (((q + Vc r : ℕ) : ℝ≥0∞) ^ 2)]
   exact add_le_add (mul_le_mul' (hN.trans hsq) le_rfl)
     (mul_le_mul' (pow_le_pow_left' hN 2) le_rfl)
 

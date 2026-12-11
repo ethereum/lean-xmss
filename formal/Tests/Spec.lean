@@ -407,9 +407,9 @@ def wotsPk1 : Bytes := hex "7f87d07ce2f3143b0bc9814963f4ed3c5da3"
 def level10 : Bytes := hex "bd4b031769cf2ca1f627c87c93fc7f7ef357"
 
 /-- The pruned key's surrogates at index `1` of the levels 10 to 31: SHAKE256 of the seed under the
-address type `SURROGATE`, which the specification does not use. -/
-def surrogates : List Bytes := run ((List.range (H - CACHED)).mapM fun k ↦ do
-  pure ((← secrets lowP seed 1 (adrs SURROGATE 0 (CACHED + k) 1)).getD 0 []))
+address type `SURROGATE`. -/
+def surrogates : List Bytes := run ((List.range (H - CACHED)).mapM fun k ↦
+  surrogate lowP seed (CACHED + k) 1)
 
 /-- The pruned key's nodes at index `0` of the levels 10 to 32: each the parent of the one below and
 of its surrogate. -/
@@ -417,12 +417,20 @@ def lowNodes : List Bytes := run ((List.range (H - CACHED)).foldlM (fun nodes k 
   pure (nodes ++ [← treeNode lowP (CACHED + k + 1) 0 (nodes.getLastD [] ++ surrogates.getD k [])]))
   [level10])
 
-/-- The pruned key as a secret key of the specification: level `10 + k` holds its nodes at `0` and
-`1`, the top level the root. -/
+/-- The pruned key over `0..=1023` as a secret key of the specification: level `10 + k` holds its
+active node at `0`. -/
 def lowSecretKey : SecretKey :=
-  ⟨seed, lowP, lowPrf, lowPublicKey.take N,
-    (List.range (H - CACHED)).map (fun k ↦ [lowNodes.getD k [], surrogates.getD k []]) ++
-      [[lowNodes.getD (H - CACHED) []]]⟩
+  ⟨seed, lowP, lowPrf, lowPublicKey.take N, 0, 1023,
+    (List.range (H - CACHED + 1)).map fun k ↦ [lowNodes.getD k []]⟩
+
+-- Direct end-to-end check of `keygen` and `path` on the 3-leaf pruned range `2^H - 3..=2^H - 1`.
+def highKey : Bytes × SecretKey := run (keygen seed (2 ^ H - 3) (2 ^ H - 1))
+
+#guard highKey.1 = highPublicKey
+
+#guard (run (path highKey.2 (2 ^ H - 1))).flatten = highSignature.drop (4 + N + V * N)
+
+#guard run (sign highKey.2 (2 ^ H - 4) message) = none
 
 -- The nodes reach the root, and the surrogates are the signature's path from level 10 up.
 #guard lowNodes.length = H - CACHED + 1 ∧ lowNodes.getLastD [] = lowPublicKey.take N

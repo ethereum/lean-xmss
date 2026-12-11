@@ -80,10 +80,10 @@ theorem simulate_kh : (fun d ↦ simulateQ overPi (khH d)) = keccak256 :=
 theorem simulate_sh : (fun d k ↦ simulateQ overPi (shH d k)) = shake :=
   funext fun d ↦ funext (simulate_shH d)
 
-theorem simulate_keygen (S : Bytes) :
-    simulateQ overPi (keygen khH shH S) = Spec.keygen S := by
+theorem simulate_keygen (S : Bytes) (first last : ℕ) :
+    simulateQ overPi (keygen khH shH first last S) = Spec.keygen S first last := by
   rw [keygen_eq, ← simulate_kh, ← simulate_sh]
-  exact (simulateMap overPi).keygen khH shH S
+  exact (simulateMap overPi).keygen khH shH first last S
 
 theorem simulate_signTries (sk : SecretKey) (e : ℕ) (m : Bytes) :
     simulateQ overPi (signTries khH shH sk e m) = Spec.signTries sk e m := by
@@ -306,39 +306,83 @@ theorem allQ_wotsPk (S : Bytes) (e : ℕ) :
   obtain ⟨starts, hst, ends, hen, hv⟩ := hv
   exact (hleaf ends ((hends starts hst).2 ends hen)).2 v hv
 
-theorem allQ_merkle (first : ℕ) : ∀ h leaves, (∀ v ∈ leaves, v.length = N) →
-    NoSearch (merkle (treeNode khH P) first h leaves) ∧
-      ∀ levels ∈ support (merkle (treeNode khH P) first h leaves), ∀ lvl ∈ levels, ∀ v ∈ lvl,
-        v.length = N
+theorem allQ_surrogate (S : Bytes) (z j : ℕ) :
+    NoSearch (surrogate shH P S z j) ∧ ∀ v ∈ support (surrogate shH P S z j), v.length = N := by
+  refine ⟨allQ_map _ (allQ_map _ (allQ_shH _ _)), fun v hv ↦ ?_⟩
+  rw [surrogate, support_map] at hv
+  obtain ⟨cs, hcs, rfl⟩ := hv
+  rw [support_map] at hcs
+  obtain ⟨o, ho, rfl⟩ := hcs
+  have ho' : o.length = 1 * N := by
+    simpa [XofRead.bytes, N] using length_of_mem_support_shH ho
+  have hlen : (chunks o N).length = 1 := chunks_length 1 N (by decide) o ho'
+  have h0 : 0 < (chunks o N).length := by omega
+  dsimp only
+  rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h0, Option.getD_some]
+  exact chunks_mem_length 1 N (by decide) o ho' _ (List.getElem_mem h0)
+
+theorem allQ_merkle (S : Bytes) (first : ℕ) : ∀ h leaves, (∀ v ∈ leaves, v.length = N) →
+    NoSearch (merkle (treeNode khH P) (surrogate shH P S) first h leaves) ∧
+      ∀ levels ∈ support (merkle (treeNode khH P) (surrogate shH P S) first h leaves),
+        ∀ lvl ∈ levels, ∀ v ∈ lvl, v.length = N
   | 0, leaves, hl => ⟨allQueriesSatisfy_pure _ _, fun levels h ↦ by
       rw [merkle, support_pure, Set.mem_singleton_iff] at h
       subst h
       simpa using hl⟩
   | h + 1, leaves, hl => by
-    have ih := allQ_merkle first h leaves hl
-    have hhigh : ∀ levels ∈ support (merkle (treeNode khH P) first h leaves),
-        NoSearch ((List.range ((levels.getLastD []).length / 2)).mapM fun j ↦
-          treeNode khH P (h + 1) (first / 2 ^ (h + 1) + j)
-            ((levels.getLastD []).getD (2 * j) [] ++ (levels.getLastD []).getD (2 * j + 1) [])) ∧
-          ∀ high ∈ support ((List.range ((levels.getLastD []).length / 2)).mapM fun j ↦
-            treeNode khH P (h + 1) (first / 2 ^ (h + 1) + j)
-              ((levels.getLastD []).getD (2 * j) [] ++ (levels.getLastD []).getD (2 * j + 1) [])),
-            ∀ v ∈ high, v.length = N := by
+    have ih := allQ_merkle S first h leaves hl
+    have hchild : ∀ levels ∈ support (merkle (treeNode khH P) (surrogate shH P S) first h leaves),
+        ∀ c : ℕ,
+          let low := levels.getLastD []
+          let lowBase := first / 2 ^ h
+          let ch : OracleComp Hashes Bytes :=
+            if lowBase ≤ c ∧ c < lowBase + low.length then pure (low.getD (c - lowBase) [])
+            else surrogate shH P S h c
+          NoSearch ch ∧ ∀ v ∈ support ch, v.length = N := by
+      intro levels hlev c
+      dsimp only
+      split_ifs with hc
+      · refine ⟨allQueriesSatisfy_pure _ _, fun v hv ↦ ?_⟩
+        rw [support_pure, Set.mem_singleton_iff] at hv
+        subst hv
+        have hidx : c - first / 2 ^ h < (levels.getLastD []).length := by omega
+        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hidx, Option.getD_some]
+        rcases getLastD_mem_or levels [] with hm | hm
+        · exact ih.2 levels hlev _ hm _ (List.getElem_mem hidx)
+        · exfalso; rw [hm] at hidx; cases hidx
+      · exact allQ_surrogate hP S h c
+    have hhigh : ∀ levels ∈ support (merkle (treeNode khH P) (surrogate shH P S) first h leaves),
+        let low := levels.getLastD []
+        let lowBase := first / 2 ^ h
+        let highBase := first / 2 ^ (h + 1)
+        let highLast := (first + leaves.length - 1) / 2 ^ (h + 1)
+        let child (c : ℕ) : OracleComp Hashes Bytes :=
+          if lowBase ≤ c ∧ c < lowBase + low.length then pure (low.getD (c - lowBase) [])
+          else surrogate shH P S h c
+        let comp := (List.range' highBase (highLast + 1 - highBase)).mapM fun j ↦ do
+          let l ← child (2 * j)
+          let r ← child (2 * j + 1)
+          treeNode khH P (h + 1) j (l ++ r)
+        NoSearch comp ∧ ∀ high ∈ support comp, ∀ v ∈ high, v.length = N := by
       intro levels hlev
-      have hlow : ∀ k, ((levels.getLastD []).getD k []).length ≤ N := fun k ↦ by
-        rcases getD_mem_or (levels.getLastD []) k [] with hk | hk
-        · rcases getLastD_mem_or levels [] with hm | hm
-          · exact (ih.2 levels hlev _ hm _ hk).le
-          · rw [hm] at hk
-            cases hk
-        · rw [hk]
-          exact Nat.zero_le _
-      refine allQ_mapM _ fun j _ ↦ allQ_th hP (adrs_length _ _ _ _) ?_
-      rw [List.length_append]
-      have := hlow (2 * j)
-      have := hlow (2 * j + 1)
-      simp only [N] at *
-      omega
+      refine allQ_mapM _ fun j _ ↦ ?_
+      have hl' := hchild levels hlev (2 * j)
+      have hr' := hchild levels hlev (2 * j + 1)
+      have hth : ∀ l ∈ support (if first / 2 ^ h ≤ 2 * j ∧ 2 * j < first / 2 ^ h + (levels.getLastD []).length
+            then pure ((levels.getLastD []).getD (2 * j - first / 2 ^ h) []) else surrogate shH P S h (2 * j)),
+          ∀ r ∈ support (if first / 2 ^ h ≤ 2 * j + 1 ∧ 2 * j + 1 < first / 2 ^ h + (levels.getLastD []).length
+            then pure ((levels.getLastD []).getD (2 * j + 1 - first / 2 ^ h) []) else surrogate shH P S h (2 * j + 1)),
+          NoSearch (treeNode khH P (h + 1) j (l ++ r)) ∧
+            ∀ v ∈ support (treeNode khH P (h + 1) j (l ++ r)), v.length = N := fun l hl'' r hr'' ↦ by
+        refine allQ_th hP (adrs_length _ _ _ _) ?_
+        rw [List.length_append, hl'.2 l hl'', hr'.2 r hr'']
+        simp only [N]
+        omega
+      refine ⟨allQ_bind_support hl'.1 fun l hl'' ↦ allQ_bind_support hr'.1 fun r hr'' ↦
+        (hth l hl'' r hr'').1, fun v hv ↦ ?_⟩
+      simp only [mem_support_bind_iff] at hv
+      obtain ⟨l, hl'', r, hr'', hv⟩ := hv
+      exact (hth l hl'' r hr'').2 v hv
     rw [merkle]
     refine ⟨allQ_bind_support ih.1 fun levels hlev ↦ allQueriesSatisfy_bind (hhigh levels hlev).1
       fun _ ↦ allQueriesSatisfy_pure _ _, fun levels' hl' lvl hlvl v hv ↦ ?_⟩
@@ -353,26 +397,27 @@ end Blocks
 
 /-- Key generation hashes no search input, and its secret key has a parameter of `N` bytes, a
 randomizer's secret of 32 and a root of none or `N`. -/
-theorem allQ_keygenWith (n h c : ℕ) (S : Bytes) :
-    NoSearch (keygenWith khH shH n h c S) ∧ ∀ keys ∈ support (keygenWith khH shH n h c S),
-      keys.2.P.length = N ∧ keys.2.prf.length = 32 ∧
-        (keys.2.root.length = 0 ∨ keys.2.root.length = N) := by
-  have hP : ∀ o ∈ support (shH (keysInput S) .keys), (o.take N).length = N := fun o ho ↦ by
+theorem allQ_keygenWith (first last h c : ℕ) (S : Bytes) :
+    NoSearch (keygenWith khH shH first last h c S) ∧
+      ∀ keys ∈ support (keygenWith khH shH first last h c S),
+        keys.2.P.length = N ∧ keys.2.prf.length = 32 ∧
+          (keys.2.root.length = 0 ∨ keys.2.root.length = N) := by
+  have hP : ∀ o ∈ support (shH (keysInput first last S) .keys), (o.take N).length = N := fun o ho ↦ by
     rw [List.length_take, length_of_mem_support_shH ho]
     rfl
-  have hleaves : ∀ o ∈ support (shH (keysInput S) .keys),
-      NoSearch ((List.range n).mapM fun e ↦ wotsPk khH shH (o.take N) S e) ∧
-        ∀ leaves ∈ support ((List.range n).mapM fun e ↦ wotsPk khH shH (o.take N) S e),
+  have hleaves : ∀ o ∈ support (shH (keysInput first last S) .keys),
+      NoSearch ((List.range' first (last + 1 - first)).mapM fun e ↦ wotsPk khH shH (o.take N) S e) ∧
+        ∀ leaves ∈ support ((List.range' first (last + 1 - first)).mapM fun e ↦ wotsPk khH shH (o.take N) S e),
           ∀ v ∈ leaves, v.length = N := fun o ho ↦
     allQ_mapM _ fun e _ ↦ allQ_wotsPk (hP o ho) S e
   unfold keygenWith
   refine ⟨allQ_bind_support (allQ_shH _ _) fun o ho ↦ allQ_bind_support (hleaves o ho).1
     fun leaves hl ↦ allQueriesSatisfy_bind
-      (allQ_merkle (hP o ho) 0 h leaves ((hleaves o ho).2 leaves hl)).1 fun _ ↦
+      (allQ_merkle (hP o ho) S first h leaves ((hleaves o ho).2 leaves hl)).1 fun _ ↦
         allQueriesSatisfy_pure _ _, fun keys hk ↦ ?_⟩
   simp only [mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hk
   obtain ⟨o, ho, leaves, hl, levels, hlev, rfl⟩ := hk
-  have hm := (allQ_merkle (hP o ho) 0 h leaves ((hleaves o ho).2 leaves hl)).2 levels hlev
+  have hm := (allQ_merkle (hP o ho) S first h leaves ((hleaves o ho).2 leaves hl)).2 levels hlev
   refine ⟨hP o ho, ?_, ?_⟩
   · rw [List.length_drop, length_of_mem_support_shH ho]
     rfl
@@ -529,7 +574,8 @@ theorem not_isSearchInput_prfInput {sk : SecretKey} (hP : sk.P.length = N)
 `dIn` of its parameter, root, leaf index and message, the signer fails or makes more than `X`
 attempts with probability at most `rho ^ X`. -/
 theorem signTriesWith_rom (sk : SecretKey) (hP : sk.P.length = N) (hprf : sk.prf.length = 32)
-    (hroot : sk.root.length = 0 ∨ sk.root.length = N) {A c h B e : ℕ} (he : e < B)
+    (hroot : sk.root.length = 0 ∨ sk.root.length = N) {A c h B e : ℕ}
+    (hlo : sk.first ≤ e) (hhi : e ≤ sk.last) (he : e < B)
     {m : Bytes} (hm : m.length = MSG_LEN) (hA : A ≤ 2 ^ (8 * N)) {X : ℕ} (hX : X ≤ A) (σ : Cache)
     (hσ : ∀ R0 j, σ (.inl (dIn sk.P sk.root e m R0 j)) = none) :
     Pr{let o ← roRun (signTriesWith khH shH A c h B sk e m) σ}[o.1.1 = none ∨ X < o.1.2] ≤
