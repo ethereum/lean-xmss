@@ -1,6 +1,6 @@
 module
 
-public import Proof.SeedGame.Model
+public import Proof.SeedGame.Shape
 public import Proof.Own.SecondLane
 
 section
@@ -115,40 +115,52 @@ theorem tsum_mul_eq_of_evalDistEq {β : Type} {mx my : ProbComp β} (h : mx =ᵈ
 
 /-! ## No signer and no verification makes a seed-shaped query -/
 
-theorem precomputedSignAttempt_seed_zero (secretKey : SecretKey) (leafIndex : LeafIndex)
-    (message : Message) (randomness : Randomness) :
-    IsQueryBoundP (Concrete.precomputedSignAttempt secretKey leafIndex message randomness :
-      OracleComp HashSpec (Option Signature)) (fun x => hashBad SeedShape (.inr x)) 0 := by
-  unfold Concrete.precomputedSignAttempt Concrete.encodingHash Concrete.oracleHash
-  rw [HasQuery.instOfMonadLift_query, bind_assoc, isQueryBoundP_query_bind_iff]
-  refine ⟨Or.inl (not_seedShape_encodingHashInput _ _ _ _ _), fun u => ?_⟩
-  simp only [pure_bind]
-  split <;> exact isQueryBoundP_pure _ _ _
+theorem tableSign_zero_of_not_encoding (Q : HashInput → Prop) [DecidablePred Q]
+    (hQ : ∀ P root e m rnd, ¬Q (Concrete.encodingHashInput P root e m rnd))
+    (randomizers : RandomizerOutputs) (secretKey : SecretKey) (request : SignRequest) :
+    IsQueryBoundP (liftM (tableSign randomizers secretKey request.leafIndex request.message :
+      OracleComp HashSpec (Option Signature)) : OracleComp OracleWorld _) (hashBad Q) 0 := by
+  have hattempt : ∀ (e : LeafIndex) (m : Message) (r0 : Randomness),
+      IsQueryBoundP (Concrete.precomputedSignAttempt secretKey e m r0 :
+        OracleComp HashSpec (Option Signature)) (fun x => hashBad Q (.inr x)) 0 := by
+    intro e m r0
+    unfold Concrete.precomputedSignAttempt Concrete.encodingHash Concrete.oracleHash
+    rw [HasQuery.instOfMonadLift_query, bind_assoc, isQueryBoundP_query_bind_iff]
+    refine ⟨Or.inl (hQ _ _ _ _ _), fun _ => ?_⟩
+    simp only [pure_bind]
+    split <;> exact isQueryBoundP_pure _ _ _
+  have hfrom : ∀ (base : Randomness) (e : LeafIndex) (m : Message) (attempts trial : ℕ),
+      IsQueryBoundP (tableSignFrom base secretKey e m attempts trial :
+        OracleComp HashSpec (Option Signature)) (fun x => hashBad Q (.inr x)) 0 := by
+    intro base e m attempts
+    induction attempts with
+    | zero => intro _; exact isQueryBoundP_pure _ _ _
+    | succ a ih =>
+        intro trial
+        rw [tableSignFrom]
+        refine isQueryBoundP_bind_zero _ _ (hattempt _ _ _) fun res => ?_
+        split
+        · exact isQueryBoundP_pure _ _ _
+        · exact ih (trial + 1)
+  exact IsQueryBoundP.liftComp_subSpec (q := hashBad Q) (fun _ => Iff.rfl)
+    (hfrom _ _ _ _ _)
 
-theorem tableSignFrom_seed_zero (base : Randomness) (secretKey : SecretKey) (leafIndex : LeafIndex)
-    (message : Message) :
-    ∀ attempts trial, IsQueryBoundP (tableSignFrom base secretKey leafIndex message attempts trial :
-      OracleComp HashSpec (Option Signature)) (fun x => hashBad SeedShape (.inr x)) 0
-  | 0, _ => isQueryBoundP_pure _ _ _
-  | attempts + 1, trial => by
-      rw [tableSignFrom]
-      refine isQueryBoundP_bind_zero _ _ (precomputedSignAttempt_seed_zero _ _ _ _) fun result => ?_
-      split
-      · exact isQueryBoundP_pure _ _ _
-      · exact tableSignFrom_seed_zero base secretKey leafIndex message attempts (trial + 1)
+theorem modelSign_zero_of_not_encoding (Q : HashInput → Prop) [DecidablePred Q]
+    (hQ : ∀ P root e m rnd, ¬Q (Concrete.encodingHashInput P root e m rnd))
+    (secretKey : SecretKey) (request : SignRequest) :
+    IsQueryBoundP (Concrete.scheme.sign secretKey request.leafIndex request.message) (hashBad Q) 0 :=
+  precomputedCappedSign_zero secretKey _ _ _ (fun _ => id) fun _ => hQ _ _ _ _ _
 
 theorem tableSign_seed_zero (randomizers : RandomizerOutputs) (secretKey : SecretKey)
     (request : SignRequest) :
     IsQueryBoundP (liftM (tableSign randomizers secretKey request.leafIndex request.message :
       OracleComp HashSpec (Option Signature)) : OracleComp OracleWorld _) (hashBad SeedShape) 0 :=
-  IsQueryBoundP.liftComp_subSpec (q := hashBad SeedShape) (fun _ => Iff.rfl)
-    (tableSignFrom_seed_zero _ _ _ _ _ _)
+  tableSign_zero_of_not_encoding SeedShape not_seedShape_encodingHashInput randomizers secretKey request
 
 theorem modelSign_seed_zero (secretKey : SecretKey) (request : SignRequest) :
     IsQueryBoundP (Concrete.scheme.sign secretKey request.leafIndex request.message)
       (hashBad SeedShape) 0 :=
-  precomputedCappedSign_zero secretKey _ _ _ (fun _ => id) fun _ =>
-    not_seedShape_encodingHashInput _ _ _ _ _
+  modelSign_zero_of_not_encoding SeedShape not_seedShape_encodingHashInput secretKey request
 
 theorem finishGame_seed_le (publicKey : PublicKey) (result : Forgery × QueryLog SigningSpec) :
     IsQueryBoundP (finishGame publicKey result) (hashBad SeedShape) verifyHashCalls := by
@@ -237,57 +249,46 @@ theorem tableSeedQueries_le (adversary : Adversary) (publicKey : PublicKey) (sec
         rw [hmodel, ← OracleComp.tsum_prEvent_bind_mul]
         exact tsum_mul_eq_of_evalDistEq hdist _
 
-theorem tsum_drawDerivations (F : Derivations → ℝ≥0∞) :
-    ∑' d, Pr{let x ← drawDerivations}[x = d] * F d =
-      ∑' param, Pr{let x ← ($ᵗ HashOutput : ProbComp HashOutput)}[x = param] *
-        ∑' ots, Pr{let x ← sampleOts}[x = ots] *
-          ∑' randomizers, Pr{let x ← sampleRandomizerOutputs}[x = randomizers] *
-            F ⟨param, ots, randomizers⟩ := by
-  simp only [drawDerivations, OracleComp.tsum_prEvent_bind_mul, OracleComp.tsum_prEvent_pure_mul]
+/-! ## Own-count and signing helpers -/
 
-theorem tsum_swap_le {R P : Type} (sample : ProbComp R) (run : ProbComp P) (f : R → P → ℝ≥0∞)
-    (g : P → ℝ≥0∞) (V : ℝ≥0∞) (h : ∀ p, ∑' r, Pr{let x ← sample}[x = r] * f r p ≤ g p + V) :
-    ∑' r, Pr{let x ← sample}[x = r] * ∑' p, Pr{let x ← run}[x = p] * f r p ≤
-      ∑' r, Pr{let x ← sample}[x = r] * ∑' p, Pr{let x ← run}[x = p] * g p + V := by
-  calc _ = ∑' p, Pr{let x ← run}[x = p] * ∑' r, Pr{let x ← sample}[x = r] * f r p := by
-        simp only [← ENNReal.tsum_mul_left]
-        rw [tsum_comm]
-        exact tsum_congr fun p => tsum_congr fun r => mul_left_comm _ _ _
-    _ ≤ ∑' p, Pr{let x ← run}[x = p] * (g p + V) :=
-        tsum_le_tsum fun p => mul_le_mul' le_rfl (h p)
-    _ = _ := by
-        simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, OracleComp.tsum_prEvent_eq_one, one_mul]
+/-- Memoization forwards each base query once and adds none. -/
+theorem memoize_own {ι : Type} {base : OracleSpec ι} {Request Answer : Type} [DecidableEq Request]
+    (p : ι → Prop) [DecidablePred p] {α : Type}
+    (computation : OracleComp (base + (Request →ₒ Answer)) α) :
+    ∀ (n : ℕ) (cache : QueryCache (Request →ₒ Answer)), IsQueryBoundP computation (OnWorld p) n →
+      IsQueryBoundP (memoize computation cache) (OnWorld p) n := by
+  induction computation using OracleComp.inductionOn with
+  | pure value => intro n cache _; exact isQueryBoundP_pure _ _ _
+  | query_bind input next ih =>
+      intro n cache h
+      rw [isQueryBoundP_query_bind_iff] at h
+      cases input with
+      | inl input =>
+          rw [memoize_base, isQueryBoundP_query_bind_iff]
+          exact ⟨h.1, fun answer => ih answer _ cache (h.2 answer)⟩
+      | inr request =>
+          rw [memoize_request]
+          have hnext := fun answer => h.2 answer
+          rw [ite_eq_right (not_onWorld_inr p request)] at hnext
+          split
+          · exact ih _ n cache (hnext _)
+          · rw [isQueryBoundP_query_bind_iff, ite_eq_right (not_onWorld_inr p request)]
+            exact ⟨Or.inl (not_onWorld_inr p request), fun answer => ih answer n _ (hnext answer)⟩
 
-/-- **The clean game's expected seed-shaped queries are at most the model adversary's, key by key,
-and the verification's.** -/
-theorem cleanSeedQueries_le (adversary : leanXMSS.Generic.Security.Adversary) :
-    cleanSeedQueries adversary ≤
-      ∑' keyResult, Pr{let x ← (simulateQ romImpl Concrete.scheme.keygen).run ∅}[x = keyResult] *
-        modelSeedQueries (modelAdversary adversary) keyResult + verifyHashCalls := by
-  have hkeygen := tsum_mul_eq_of_evalDistEq (evalDist_keygen fun publicKey secretKey cache =>
-    (pure (modelSeedQueries (modelAdversary adversary) ((publicKey, secretKey), cache)) :
-      ProbComp ℝ≥0∞)) id
-  simp only [OracleComp.tsum_prEvent_bind_mul, OracleComp.tsum_prEvent_pure_mul, id] at hkeygen
-  change _ ≤ ∑' keyResult, Pr{let x ← (simulateQ romImpl Concrete.precomputedKeygen).run ∅}[x = keyResult] *
-    modelSeedQueries (modelAdversary adversary) (keyResult.1, keyResult.2) + _
-  rw [← hkeygen, cleanSeedQueries, tsum_drawDerivations, tsum_drawDerivations]
-  calc _ ≤ ∑' param, Pr{let x ← ($ᵗ HashOutput : ProbComp HashOutput)}[x = param] *
-        ∑' ots, Pr{let x ← sampleOts}[x = ots] *
-          (∑' randomizers, Pr{let x ← sampleRandomizerOutputs}[x = randomizers] *
-            ∑' p, Pr{let x ← (simulateQ randomOracle
-              (honestRun ⟨param, ots, randomizers⟩).withQueryLog).run ∅}[x = p] *
-                modelSeedQueries (modelAdversary adversary)
-                  ((modelPublicKey ⟨param, ots, randomizers⟩ p.1,
-                    modelSecretKey ⟨param, ots, randomizers⟩ p.1), p.2) + verifyHashCalls) :=
-      tsum_le_tsum fun param => mul_le_mul' le_rfl <| tsum_le_tsum fun ots => mul_le_mul' le_rfl <|
-        tsum_swap_le sampleRandomizerOutputs
-          ((simulateQ randomOracle (honestRun ⟨param, ots, fun _ => 0⟩).withQueryLog).run ∅) _
-          (fun p => modelSeedQueries (modelAdversary adversary)
-            ((modelPublicKey ⟨param, ots, fun _ => 0⟩ p.1, modelSecretKey ⟨param, ots, fun _ => 0⟩ p.1),
-              p.2)) _ fun p =>
-          tableSeedQueries_le (toModelAdversary adversary) _ _ p.2
-    _ = _ := by
-        simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, OracleComp.tsum_prEvent_eq_one, one_mul]
+/-- The model's signer, run on a request, is the unlogged source adversary's. -/
+theorem runWorldSigning_eq_source (publicKey : PublicKey) (secretKey : SecretKey) {α : Type}
+    (computation : OracleComp (OracleWorld + SigningSpec) α) :
+    runWorldSigning (fun request => Concrete.scheme.sign secretKey request.leafIndex request.message)
+        computation =
+      simulateQ (cappedSourceUnloggedMappedAdversaryImpl publicKey secretKey) computation := by
+  unfold runWorldSigning
+  congr 1
+  funext input
+  rcases input with _ | _ <;> rfl
+
+/-- The seed-shaped queries are off the model's tweakable and digest inputs. -/
+theorem offTweakable_seedShape : OffTweakable (hashBad SeedShape) :=
+  ⟨fun _ => id, not_seedShape_tweakableHashInput, not_seedShape_encodingHashInput⟩
 
 end leanXMSS.Security.Bridge
 end

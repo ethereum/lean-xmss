@@ -9,10 +9,11 @@ them, and a call to SHAKE256 absorbs the same way and then one more permutation 
 after the first. Every tweakable hash is P || ADRS || payload (18 + 22 bytes before its payload), truncated to 18
 bytes; the secrets are read from SHAKE256(P || ADRS || S), the seed S last.
 
-The scheme is stateful: a key signs once at each of its 2^H leaf indices. Key generation hashes all 2^H one-time
-keys; a signature grinds its randomizer until the digits of the digest sum to the target (CODEWORD is the chance of
-one attempt, exact), opens the chains and rebuilds the 2^CACHED one-time keys under the signed leaf for the lower
-levels of its path (the key keeps the levels from CACHED up).
+The scheme is stateful: a key signs once at each leaf index in its range `first..=last` (up to 2^H leaves). Key
+generation hashes all active one-time keys and derives surrogate nodes for pruned subtrees; a signature grinds its
+randomizer until the digits of the digest sum to the target (CODEWORD is the chance of one attempt, exact), opens
+the chains and rebuilds the active one-time keys in the 2^CACHED-leaf block under the signed leaf for the lower
+levels of its path (the key keeps the active levels from CACHED up).
 """
 
 import json

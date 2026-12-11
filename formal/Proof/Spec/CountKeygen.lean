@@ -30,33 +30,12 @@ structure SecretKey.WellFormed (sk : SecretKey) : Prop where
 
 namespace Calls
 
-theorem merkleCallsRange_le_of_bound {a b h : ℕ} (hab : a ≤ b) (hb : b < a / 2 ^ h * 2 ^ h + 2 ^ h) :
+theorem merkleCallsRange_le_of_bound {a b h : ℕ} (_hab : a ≤ b) (hb : b < a / 2 ^ h * 2 ^ h + 2 ^ h) :
     merkleCallsRange a b h ≤ (2 ^ h - 1) + 2 * h := by
-  induction h with
+  cases h with
   | zero => simp [merkleCallsRange]
-  | succ h ih =>
+  | succ h =>
     have ha_div : a / 2 ^ (h + 1) * 2 ^ (h + 1) ≤ a := Nat.div_mul_le_self a _
-    have hdiv_step : ∀ x : ℕ, x / 2 ^ (h + 1) = (x / 2 ^ h) / 2 := fun x ↦ by
-      rw [Nat.pow_succ, ← Nat.div_div_eq_div_mul]
-    have hwidth : b / 2 ^ (h + 1) + 1 - a / 2 ^ (h + 1) ≤ 1 := by
-      have : b / 2 ^ (h + 1) ≤ a / 2 ^ (h + 1) := by
-        have hpos : 0 < 2 ^ (h + 1) := by positivity
-        have hlt : b < (a / 2 ^ (h + 1) + 1) * 2 ^ (h + 1) := by
-          rw [Nat.add_mul, Nat.one_mul]
-          exact hb
-        exact Nat.lt_succ_iff.mp ((Nat.div_lt_iff_lt_mul hpos).mpr hlt)
-      omega
-    have hb' : b < a / 2 ^ h * 2 ^ h + 2 ^ h ∨ a / 2 ^ h < b / 2 ^ h := by
-      by_cases hlt : b < a / 2 ^ h * 2 ^ h + 2 ^ h
-      · exact Or.inl hlt
-      · right
-        have hpos : 0 < 2 ^ h := by positivity
-        have : a / 2 ^ h + 1 ≤ b / 2 ^ h := by
-          rw [Nat.le_div_iff_mul_le hpos, Nat.add_mul, Nat.one_mul]
-          omega
-        omega
-    -- Direct non-inductive bound via `merkleCallsRange_eq_sum` is even simpler; prove directly below.
-    clear ih hb'
     rw [merkleCallsRange_eq_sum]
     have hterm : ∀ z ∈ List.range (h + 1),
         (b / 2 ^ (z + 1) + 1 - a / 2 ^ (z + 1)) +
@@ -66,61 +45,23 @@ theorem merkleCallsRange_le_of_bound {a b h : ℕ} (hab : a ≤ b) (hb : b < a /
       rw [List.mem_range] at hz
       have hpow : 2 ^ (h + 1) = 2 ^ (h - z) * 2 ^ (z + 1) := by
         rw [← Nat.pow_add, show h - z + (z + 1) = h + 1 by omega]
-      have hbd : b - a < 2 ^ (h + 1) := by omega
-      have hdiff : b / 2 ^ (z + 1) - a / 2 ^ (z + 1) ≤ 2 ^ (h - z) - 1 := by
-        have hpos : 0 < 2 ^ (z + 1) := by positivity
-        have ha1 : a / 2 ^ (h + 1) * 2 ^ (h - z) ≤ a / 2 ^ (z + 1) := by
-          rw [Nat.le_div_iff_mul_le hpos, Nat.mul_assoc, ← hpow]
-          exact ha_div
-        have hb1 : b / 2 ^ (z + 1) < (a / 2 ^ (h + 1) + 1) * 2 ^ (h - z) := by
-          rw [Nat.div_lt_iff_lt_mul hpos, Nat.mul_assoc, ← hpow, Nat.add_mul, Nat.one_mul]
-          exact hb
-        have : 1 ≤ 2 ^ (h - z) := Nat.one_le_two_pow
-        rw [Nat.add_mul, Nat.one_mul] at hb1
-        omega
+      have hpos : 0 < 2 ^ (z + 1) := by positivity
+      have ha1 : a / 2 ^ (h + 1) * 2 ^ (h - z) ≤ a / 2 ^ (z + 1) := by
+        rw [Nat.le_div_iff_mul_le hpos, Nat.mul_assoc, ← hpow]
+        exact ha_div
+      have hb1 : b / 2 ^ (z + 1) < (a / 2 ^ (h + 1) + 1) * 2 ^ (h - z) := by
+        rw [Nat.div_lt_iff_lt_mul hpos, Nat.mul_assoc, ← hpow, Nat.add_mul, Nat.one_mul]
+        exact hb
       have : 1 ≤ 2 ^ (h - z) := Nat.one_le_two_pow
+      rw [Nat.add_mul, Nat.one_mul] at hb1
       have h1 : (if a / 2 ^ z % 2 = 1 then 1 else 0) ≤ 1 := by split <;> omega
       have h2 : (if b / 2 ^ z % 2 = 0 then 1 else 0) ≤ 1 := by split <;> omega
       omega
-    have hsum_le : ∀ (l : List ℕ) (f g : ℕ → ℕ), (∀ z ∈ l, f z ≤ g z) → (l.map f).sum ≤ (l.map g).sum := by
-      intro l f g hfg
-      induction l with
-      | nil => simp
-      | cons x l ihl =>
-        simp only [List.map_cons, List.sum_cons]
-        exact Nat.add_le_add (hfg x List.mem_cons_self) (ihl fun z hz ↦ hfg z (List.mem_cons_of_mem _ hz))
-    have hpow_sum : ∀ m : ℕ, ((List.range (m + 1)).map fun z ↦ 2 ^ (m - z)).sum = 2 ^ (m + 1) - 1 := by
-      intro m
-      induction m with
-      | zero => simp
-      | succ k ihn =>
-        rw [List.range_succ, List.map_append, List.sum_append, List.map_singleton, List.sum_singleton]
-        have hshift : ((List.range (k + 1)).map fun z ↦ 2 ^ (k + 1 - z)) =
-            ((List.range (k + 1)).map fun z ↦ 2 * 2 ^ (k - z)) := by
-          refine List.map_congr_left fun z hz ↦ ?_
-          rw [List.mem_range] at hz
-          rw [show k + 1 - z = (k - z) + 1 by omega, Nat.pow_succ, Nat.mul_comm]
-        have hmul : ∀ (l : List ℕ) (f : ℕ → ℕ), (l.map fun z ↦ 2 * f z).sum = 2 * (l.map f).sum := by
-          intro l f
-          induction l with
-          | nil => simp
-          | cons x l ihl => simp [ihl, Nat.mul_add]
-        rw [hshift, hmul, ihn]
-        have : 1 ≤ 2 ^ (k + 1) := Nat.one_le_two_pow
-        rw [Nat.sub_self, Nat.pow_zero, Nat.pow_succ]
-        omega
-    calc _ ≤ ((List.range (h + 1)).map fun z ↦ 2 ^ (h - z) + 2).sum := hsum_le _ _ _ hterm
+    calc _ ≤ ((List.range (h + 1)).map fun z ↦ 2 ^ (h - z) + 2).sum := sum_map_le _ _ _ hterm
       _ = ((List.range (h + 1)).map fun z ↦ 2 ^ (h - z)).sum +
-            ((List.range (h + 1)).map fun _ ↦ 2).sum := by
-          have hadd : ∀ (l : List ℕ) (f g : ℕ → ℕ),
-              (l.map fun z ↦ f z + g z).sum = (l.map f).sum + (l.map g).sum := by
-            intro l f g
-            induction l with
-            | nil => simp
-            | cons x l ihl => simp [ihl]; omega
-          exact hadd _ _ _
+            ((List.range (h + 1)).map fun _ ↦ 2).sum := sum_map_add _ _ _
       _ = (2 ^ (h + 1) - 1) + 2 * (h + 1) := by
-          rw [hpow_sum h, sum_map_const, List.length_range, Nat.mul_comm]
+          rw [sum_range_pow_sub h, sum_map_const, List.length_range, Nat.mul_comm]
 
 theorem keygenCalls_le_full (r : LeafRange) : keygenCalls r ≤ 1_017_907_249_152 := by
   by_cases hfull : r = LeafRange.full

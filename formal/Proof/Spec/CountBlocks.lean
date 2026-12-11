@@ -371,6 +371,57 @@ theorem runs_merkle {P S : Bytes} {first last : ℕ} (hfl : first ≤ last)
       dsimp only [lowBase, lowLast, highBase, highLast]
       omega
 
+theorem sum_map_le (l : List ℕ) (f g : ℕ → ℕ) (h : ∀ z ∈ l, f z ≤ g z) :
+    (l.map f).sum ≤ (l.map g).sum := by
+  induction l with
+  | nil => simp
+  | cons x l ih =>
+    simp only [List.map_cons, List.sum_cons]
+    exact Nat.add_le_add (h x List.mem_cons_self) (ih fun z hz ↦ h z (List.mem_cons_of_mem _ hz))
+
+theorem sum_map_add (l : List ℕ) (f g : ℕ → ℕ) :
+    (l.map fun z ↦ f z + g z).sum = (l.map f).sum + (l.map g).sum := by
+  induction l with
+  | nil => simp
+  | cons x l ih => simp [ih]; omega
+
+theorem sum_map_two_mul (l : List ℕ) (f : ℕ → ℕ) :
+    (l.map fun z ↦ 2 * f z).sum = 2 * (l.map f).sum := by
+  induction l with
+  | nil => simp
+  | cons x l ih => simp [ih, Nat.mul_add]
+
+theorem sum_range_pow_sub (m : ℕ) :
+    ((List.range (m + 1)).map fun z ↦ 2 ^ (m - z)).sum = 2 ^ (m + 1) - 1 := by
+  induction m with
+  | zero => simp
+  | succ k ih =>
+    rw [List.range_succ, List.map_append, List.sum_append, List.map_singleton, List.sum_singleton]
+    have hshift : ((List.range (k + 1)).map fun z ↦ 2 ^ (k + 1 - z)) =
+        ((List.range (k + 1)).map fun z ↦ 2 * 2 ^ (k - z)) :=
+      List.map_congr_left fun z hz ↦ by
+        rw [List.mem_range] at hz
+        rw [show k + 1 - z = (k - z) + 1 by omega, Nat.pow_succ, Nat.mul_comm]
+    rw [hshift, sum_map_two_mul, ih]
+    have : 1 ≤ 2 ^ (k + 1) := Nat.one_le_two_pow
+    rw [Nat.sub_self, Nat.pow_zero, Nat.pow_succ]
+    omega
+
+/-- Division of the top endpoint of an aligned `2^H`-block by `2^k` (`k ≤ H`). -/
+theorem aligned_block_hi_div (q H k : ℕ) (hk : k ≤ H) :
+    (q * 2 ^ H + 2 ^ H - 1) / 2 ^ k = q * 2 ^ (H - k) + 2 ^ (H - k) - 1 := by
+  have hpow : 2 ^ H = 2 ^ (H - k) * 2 ^ k := by rw [← Nat.pow_add, Nat.sub_add_cancel hk]
+  have h1 : 1 ≤ 2 ^ (H - k) := Nat.one_le_two_pow
+  have h2 : 1 ≤ 2 ^ k := Nat.one_le_two_pow
+  have hmul : (q * 2 ^ (H - k) + 2 ^ (H - k) - 1) * 2 ^ k = q * 2 ^ H + 2 ^ H - 2 ^ k := by
+    rw [Nat.sub_mul, Nat.add_mul, Nat.one_mul, Nat.mul_assoc, ← hpow]
+  have hle : 2 ^ k ≤ q * 2 ^ H + 2 ^ H := by
+    have : 2 ^ k ≤ 2 ^ H := Nat.pow_le_pow_right (by decide) hk
+    omega
+  have hrew : q * 2 ^ H + 2 ^ H - 1 =
+      (2 ^ k - 1) + (q * 2 ^ (H - k) + 2 ^ (H - k) - 1) * 2 ^ k := by omega
+  rw [hrew, Nat.add_mul_div_right _ _ (by positivity), Nat.div_eq_of_lt (by omega), Nat.zero_add]
+
 /-- A climb along a path of siblings of at most `N` bytes: one call per sibling. -/
 theorem runs_climb {P value : Bytes} (e : ℕ) (path : List Bytes) (hP : P.length = N)
     (hv : value.length = N) (hpath : ∀ s ∈ path, s.length ≤ N) :

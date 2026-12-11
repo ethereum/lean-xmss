@@ -1,7 +1,7 @@
 module
 
 public import Proof.Pruned.Generic
-public import Proof.Rom.Security
+public import Proof.SeedGame.Count
 
 set_option linter.constructorNameAsVariable false
 

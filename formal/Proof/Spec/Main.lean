@@ -9,9 +9,9 @@ public import Proof.Pruned.Generic
 /-!
 # The spec is the proofs' scheme in the byte encoding
 
-The scheme of `Scheme/Spec.lean` is the proofs' scheme `Rpm.xmssScheme` in the byte encoding
-(`encoding`): under every fixed permutation key generation, signing and verification compute the
-same values, encoded. So security carries over (`stronglyUnforgeableOnPaths_of_xmss`).
+The scheme of `Scheme/Spec.lean` is the proofs' pruned scheme `Pruned.xmssScheme r` in the byte
+encoding (`encoding`): under every fixed permutation key generation, signing and verification
+compute the same values, encoded. So security carries over (`Rpm.stronglyUnforgeable_of_scaled`).
 -/
 
 open OracleComp OracleSpec

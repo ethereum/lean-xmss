@@ -6,12 +6,12 @@ import Scheme.Spec
 
 The scheme of `Scheme/Spec.lean`, run over Keccak-f[1600], on vectors of the Python signer
 `evm/xmss.py`: the seed `80 81 … 9f` and the message `21 22 … 44`, whose search at the leaf index
-`7` stops after 79 attempts (the fewest over the leaf indices `0..=1023`). `xmss.py` signs with
-pruned keys (`keygen_range`), keys over a range of leaf indices whose `P` and randomizer's secret
-bind the range and whose tree holds surrogate nodes outside it; the specification's verifier takes
-them as any other key. The vectors: signatures of pruned keys over the leaf indices `0..=1023` and
+`7` stops after 79 attempts (the fewest over the leaf indices `0..=1023`). Both `Spec.lean` and
+`xmss.py` support pruned keys over any leaf range (`keygen`), whose `P` and randomizer's secret
+bind the range and whose tree holds surrogate nodes outside it; the verifier takes them as any other
+key. The vectors: signatures of pruned keys over the leaf indices `0..=1023` and
 `2^32 - 3..=2^32 - 1`, signatures that only the sum check or only the root comparison rejects, parts
-of the specification's key generation, and a signature of `sign`.
+of full key generation, and `keygen`/`path`/`sign` checks.
 
 `#guard` evaluates the interpreted code of the scheme: one Keccak-f[1600] call costs about 1.6 ms,
 and the one evaluation of `sign` (`2^10` one-time keys rebuilt and 79 attempts, about 243,000
@@ -36,8 +36,8 @@ def seed : Bytes := (ramp 32).map (· + 0x80)
 
 def message : Bytes := (ramp 36).map (· + 0x21)
 
-/-- The SHAKE256 call of a key over the leaf indices `first..=last`: its `P ‖ SK.prf`. The
-specification's key is the one over every leaf index, `0..=2^32 - 1`. -/
+/-- The SHAKE256 call of a key over the leaf indices `first..=last`: its `P ‖ SK.prf`. The full key
+is the one over every leaf index, `0..=2^32 - 1`. -/
 def keys (first last : ℕ) : Perm Bytes :=
   shake256 (TAG ++ List.replicate 2 0 ++ be 4 first ++ be 4 last ++ adrs KEYS ++ seed) (N + 32)
 
@@ -105,7 +105,7 @@ def lowPrf : Bytes := hex "f0ad07c603483f543b1e3b6c5f7fb7e943edace45535ce7241bdd
 
 #guard SIG = 1894 ∧ lowSignature.length = SIG ∧ lowPublicKey.length = 2 * N
 
--- The pruned key's `P ‖ SK.prf` binds its range: the specification's SHAKE256 call with `1023` for `2^32 - 1`.
+-- The pruned key's `P ‖ SK.prf` binds its range `0..=1023`.
 #guard run (keys 0 1023) = lowP ++ lowPrf
 
 #guard ofLe (lowSignature.take 4) = 7
@@ -381,7 +381,7 @@ def rootBitSignature : Bytes := hex (
 
 /-! ### Parts of the specification's key generation -/
 
-/-- `P` of the specification's key, over every leaf index. -/
+/-- `P` of the full key, over every leaf index `0..=2^32 - 1`. -/
 def P : Bytes := hex "0bb62b087b76e58b4cd6da255c4bca5c44a5"
 
 def wotsPk0 : Bytes := hex "eb362fb9fbc2848b6af9d593dd29a987b0e7"

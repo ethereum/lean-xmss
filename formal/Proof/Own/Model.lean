@@ -28,25 +28,6 @@ theorem ownModelSlack_eq : ownModelSlack = 223 := by
   rw [ownModelSlack, verifyHashCalls_eq, CappedChain.verifierHazardCalls_eq]
   simp [CappedChain.forgeryProbeCount, targetSum, chainLength, winternitzBits]
 
-/-- **The model at the adversary's own count**, below `2^143` own calls: `(2q + 223) / 2^144`, with
-the adversary's expected `extra` queries after key generation paid at `2^-256` each inside lane 2. -/
-theorem concreteScheme_security (q : Nat) (adversary : Adversary) (hown : OwnHashBound adversary q)
-    (hq : q < 2 ^ 143) (extra : OracleWorld.Domain → Prop) [DecidablePred extra]
-    (hextra : OffTweakable extra) :
-    forgeAdvantage Concrete.scheme adversary +
-        (∑' keyResult, Pr{let x ← (simulateQ romImpl Concrete.scheme.keygen).run ∅}[x = keyResult] *
-          extraTerm extra adversary keyResult) / ((2 ^ 256 : Nat) : ℝ≥0∞) ≤
-      ((2 * q + ownModelSlack : Nat) : ℝ≥0∞) / ((2 ^ 144 : Nat) : ℝ≥0∞) := by
-  refine (add_le_add (capped_forgeAdvantage_le_exactFirstLane_add_secondLane adversary) le_rfl).trans ?_
-  rw [add_assoc]
-  refine (add_le_add (CappedChain.exactFirstLane_probability_le q adversary hown)
-    (secondLane_add_extra_le q adversary hown hq hextra)).trans ?_
-  rw [← ENNReal.add_div, show digestBits = 144 from rfl]
-  refine ENNReal.div_le_div ?_ le_rfl
-  exact_mod_cast (show q + CappedChain.verifierHazardCalls + CappedChain.forgeryProbeCount +
-      (q + verifyHashCalls) ≤
-    2 * q + ownModelSlack by simp only [ownModelSlack]; omega)
-
 end leanXMSS.Security
 end
 

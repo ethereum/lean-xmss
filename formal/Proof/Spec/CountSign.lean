@@ -121,42 +121,15 @@ private theorem merkleCallsRange_aligned_block (q h : ℕ) :
       have h1 : (q * 2 ^ (h + 1)) / 2 ^ (z + 1) = q * 2 ^ (h - z) := by
         rw [hsplit, ← Nat.mul_assoc, Nat.mul_div_cancel _ (by positivity)]
       have h2 : (q * 2 ^ (h + 1) + 2 ^ (h + 1) - 1) / 2 ^ (z + 1) = q * 2 ^ (h - z) + 2 ^ (h - z) - 1 := by
-        have hlt : 2 ^ (z + 1) - 1 < 2 ^ (z + 1) := by
-          have : 0 < 2 ^ (z + 1) := by positivity
-          omega
-        have hrew : q * 2 ^ (h + 1) + 2 ^ (h + 1) - 1 =
-            (2 ^ (z + 1) - 1) + (q * 2 ^ (h - z) + 2 ^ (h - z) - 1) * 2 ^ (z + 1) := by
-          have h1' : 1 ≤ 2 ^ (h - z) := Nat.one_le_two_pow
-          have h2' : 1 ≤ 2 ^ (z + 1) := Nat.one_le_two_pow
-          have hmul1 : (q * 2 ^ (h - z) + 2 ^ (h - z) - 1) * 2 ^ (z + 1) =
-              q * 2 ^ (h + 1) + 2 ^ (h + 1) - 2 ^ (z + 1) := by
-            rw [Nat.sub_mul, Nat.add_mul, Nat.one_mul, Nat.mul_assoc, ← hsplit]
-          have hle1 : 2 ^ (z + 1) ≤ q * 2 ^ (h + 1) + 2 ^ (h + 1) := by
-            have : 2 ^ (z + 1) ≤ 2 ^ (h + 1) := Nat.pow_le_pow_right (by decide) (by omega)
-            omega
-          omega
-        rw [hrew, Nat.add_mul_div_right _ _ (by positivity), Nat.div_eq_of_lt hlt, Nat.zero_add]
+        simpa [show h + 1 - (z + 1) = h - z by omega] using aligned_block_hi_div q (h + 1) (z + 1) (by omega)
       have h3 : (q * 2 ^ (h + 1)) / 2 ^ z % 2 = 0 := by
         rw [hsplit0, ← Nat.mul_assoc, Nat.mul_div_cancel _ (by positivity)]
         have : q * (2 * 2 ^ (h - z)) = 2 * (q * 2 ^ (h - z)) := by ring
         rw [this]
         omega
       have h4 : (q * 2 ^ (h + 1) + 2 ^ (h + 1) - 1) / 2 ^ z % 2 = 1 := by
-        have hlt : 2 ^ z - 1 < 2 ^ z := by
-          have : 0 < 2 ^ z := by positivity
-          omega
-        have hrew : q * 2 ^ (h + 1) + 2 ^ (h + 1) - 1 =
-            (2 ^ z - 1) + (q * (2 * 2 ^ (h - z)) + 2 * 2 ^ (h - z) - 1) * 2 ^ z := by
-          have h1' : 1 ≤ 2 ^ (h - z) := Nat.one_le_two_pow
-          have h2' : 1 ≤ 2 ^ z := Nat.one_le_two_pow
-          have hmul1 : (q * (2 * 2 ^ (h - z)) + 2 * 2 ^ (h - z) - 1) * 2 ^ z =
-              q * 2 ^ (h + 1) + 2 ^ (h + 1) - 2 ^ z := by
-            rw [Nat.sub_mul, Nat.add_mul, Nat.one_mul, Nat.mul_assoc, ← hsplit0]
-          have hle1 : 2 ^ z ≤ q * 2 ^ (h + 1) + 2 ^ (h + 1) := by
-            have : 2 ^ z ≤ 2 ^ (h + 1) := Nat.pow_le_pow_right (by decide) (by omega)
-            omega
-          omega
-        rw [hrew, Nat.add_mul_div_right _ _ (by positivity), Nat.div_eq_of_lt hlt, Nat.zero_add]
+        rw [aligned_block_hi_div q (h + 1) z (by omega), show h + 1 - z = (h - z) + 1 by omega,
+          Nat.pow_succ']
         have h1' : 1 ≤ 2 ^ (h - z) := Nat.one_le_two_pow
         have hfac : q * (2 * 2 ^ (h - z)) + 2 * 2 ^ (h - z) = 2 * ((q + 1) * 2 ^ (h - z)) := by ring
         have hposK : 1 ≤ (q + 1) * 2 ^ (h - z) := Nat.mul_pos (Nat.succ_pos q) h1'
@@ -167,27 +140,7 @@ private theorem merkleCallsRange_aligned_block (q h : ℕ) :
       simp only [show (0 : ℕ) ≠ 1 by decide, show (1 : ℕ) ≠ 0 by decide, ↓reduceIte]
       omega
     rw [List.map_congr_left hterm]
-    have hpow_sum : ∀ m : ℕ, ((List.range (m + 1)).map fun z ↦ 2 ^ (m - z)).sum = 2 ^ (m + 1) - 1 := by
-      intro m
-      induction m with
-      | zero => simp
-      | succ k ihn =>
-        rw [List.range_succ, List.map_append, List.sum_append, List.map_singleton, List.sum_singleton]
-        have hshift : ((List.range (k + 1)).map fun z ↦ 2 ^ (k + 1 - z)) =
-            ((List.range (k + 1)).map fun z ↦ 2 * 2 ^ (k - z)) := by
-          refine List.map_congr_left fun z hz ↦ ?_
-          rw [List.mem_range] at hz
-          rw [show k + 1 - z = (k - z) + 1 by omega, Nat.pow_succ, Nat.mul_comm]
-        have hmul : ∀ (l : List ℕ) (f : ℕ → ℕ), (l.map fun z ↦ 2 * f z).sum = 2 * (l.map f).sum := by
-          intro l f
-          induction l with
-          | nil => simp
-          | cons x l ihl => simp [ihl, Nat.mul_add]
-        rw [hshift, hmul, ihn]
-        have : 1 ≤ 2 ^ (k + 1) := Nat.one_le_two_pow
-        rw [Nat.sub_self, Nat.pow_zero, Nat.pow_succ]
-        omega
-    exact hpow_sum h
+    exact sum_range_pow_sub h
 
 /-- The path: at most `2^CACHED * 236 + (2^CACHED - 1) + (H - CACHED) = 242,709` calls. -/
 theorem runs_path (sk : SecretKey) (hsk : sk.WellFormed) {e : ℕ}
@@ -235,13 +188,7 @@ theorem runs_path (sk : SecretKey) (hsk : sk.WellFormed) {e : ℕ}
             · exact (runs_surrogate z _ hsk.P hsk.S).mono fun _ _ h ↦ ⟨trivial, h.2⟩).mono
             fun _ s hs ↦ ?_
   rw [hl.2, hk.2.2, hs.2, sum_map_const, List.length_range']
-  have hsum_le : ∀ (l : List ℕ) (f g : ℕ → ℕ), (∀ z ∈ l, f z ≤ g z) → (l.map f).sum ≤ (l.map g).sum := by
-    intro l f g hfg
-    induction l with
-    | nil => simp
-    | cons x l ihl =>
-      simp only [List.map_cons, List.sum_cons]
-      exact Nat.add_le_add (hfg x List.mem_cons_self) (ihl fun z hz ↦ hfg z (List.mem_cons_of_mem _ hz))
+  let hsum_le := sum_map_le
   by_cases hfull : bLast + 1 - bFirst = 2 ^ CACHED
   · have hbf : bFirst = block := by omega
     have hbl : bLast = block + 2 ^ CACHED - 1 := by omega

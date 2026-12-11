@@ -64,6 +64,41 @@ info: @leanXMSS.randomPermutationModelEquiv_prEvent : ∀ {α : Type}
 /-! ## The scheme of the theorems is the one of `Scheme/Spec.lean` -/
 
 /--
+info: structure leanXMSS.Spec.LeafRange : Type
+number of parameters: 0
+fields:
+  leanXMSS.Spec.LeafRange.first : ℕ
+  leanXMSS.Spec.LeafRange.last : ℕ
+  leanXMSS.Spec.LeafRange.first_le_last : self.first ≤ self.last
+  leanXMSS.Spec.LeafRange.last_lt : self.last < 2 ^ leanXMSS.Spec.H
+constructor:
+  leanXMSS.Spec.LeafRange.mk (first last : ℕ) (first_le_last : first ≤ last) (last_lt : last < 2 ^ leanXMSS.Spec.H) :
+    leanXMSS.Spec.LeafRange
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.LeafRange
+
+/--
+info: @[reducible] def leanXMSS.Spec.ActiveIndex : leanXMSS.Spec.LeafRange → Type :=
+fun r => { e // r.first ≤ ↑e ∧ ↑e ≤ r.last }
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.ActiveIndex
+
+/--
+info: def leanXMSS.Spec.keygenCalls : leanXMSS.Spec.LeafRange → ℕ :=
+fun r =>
+  1 + (r.last + 1 - r.first) * 236 +
+    (List.map
+        (fun z =>
+          (r.last / 2 ^ (z + 1) + 1 - r.first / 2 ^ (z + 1) + if r.first / 2 ^ z % 2 = 1 then 1 else 0) +
+            if r.last / 2 ^ z % 2 = 0 then 1 else 0)
+        (List.range leanXMSS.Spec.H)).sum
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.keygenCalls
+
+/--
 info: def leanXMSS.Spec.scheme : (r : leanXMSS.Spec.LeafRange) →
   leanXMSS.Model.SignatureScheme (Vector UInt8 32) leanXMSS.Spec.Bytes leanXMSS.Spec.SecretKey
     (leanXMSS.Spec.ActiveIndex r) (Vector UInt8 leanXMSS.Spec.MSG_LEN) leanXMSS.Spec.Bytes :=

@@ -893,84 +893,103 @@ structure BelowInv (r : LeafRange) (P : PublicParameter) (level j : ℕ)
   cache_inSubtree : ∀ x, ¬InSubtree level j P x → c x = none
   cache_pruned : ∀ x, ¬PrunedTweakable r P x → c x = none
 
+private theorem child_left_lt {level j : ℕ} (hlevel : level + 1 ≤ 32) (hj : j < 2 ^ (32 - (level + 1))) :
+    2 * j < 2 ^ (32 - level) := by
+  rw [show 32 - level = (32 - (level + 1)) + 1 by omega, Nat.pow_succ']; omega
+
+private theorem child_right_lt {level j : ℕ} (hlevel : level + 1 ≤ 32) (hj : j < 2 ^ (32 - (level + 1))) :
+    2 * j + 1 < 2 ^ (32 - level) := by
+  rw [show 32 - level = (32 - (level + 1)) + 1 by omega, Nat.pow_succ']; omega
+
+private theorem node_lt_lifetime {level j : ℕ} (hj : j < 2 ^ (32 - level)) : j < lifetime :=
+  lt_of_lt_of_le hj (by
+    show 2 ^ (32 - level) ≤ 2 ^ 32
+    exact Nat.pow_le_pow_right (by decide) (by omega))
+
+private theorem child_left_or {r : LeafRange} {level j : ℕ} (hlevel : level + 1 ≤ 32)
+    (hact : ActiveNode r (level + 1) j) :
+    ActiveNode r level (2 * j) ∨ MaximalPruned r level (2 * j) := by
+  by_cases h : ActiveNode r level (2 * j)
+  · exact Or.inl h
+  · exact Or.inr ⟨by show level < 32; omega, h, by rw [Nat.mul_div_right _ (by decide)]; exact hact⟩
+
+private theorem child_right_or {r : LeafRange} {level j : ℕ} (hlevel : level + 1 ≤ 32)
+    (hact : ActiveNode r (level + 1) j) :
+    ActiveNode r level (2 * j + 1) ∨ MaximalPruned r level (2 * j + 1) := by
+  by_cases h : ActiveNode r level (2 * j + 1)
+  · exact Or.inl h
+  · exact Or.inr ⟨by show level < 32; omega, h, by rw [show (2 * j + 1) / 2 = j by omega]; exact hact⟩
+
+private theorem belowInv_empty (r : LeafRange) (P : PublicParameter) (level j : ℕ) :
+    BelowInv r P level j (fun _ ↦ none) ∅ :=
+  ⟨(fun _ _ h ↦ nomatch h), (fun _ _ h ↦ nomatch h), (fun _ _ h ↦ nomatch h),
+    (fun _ _ h ↦ nomatch h), (fun _ _ _ h ↦ nomatch h), (fun _ _ ↦ rfl), (fun _ _ ↦ rfl)⟩
+
+private theorem belowInv_slot {r : LeafRange} {P : PublicParameter}
+    {secret : LeafIndex → ChainIndex → Digest} {level j : ℕ} (hlevel : level ≤ 32)
+    (hj : j < 2 ^ (32 - level)) (hact : ¬ActiveNode r level j) {slot : SurrogateSlot}
+    (hs : surrogateSlot? r level j = some slot)
+    {res : HashInput × QueryCache HashSpec}
+    (hres : res ∈ support ((simulateQ randomOracle (treeNodeTopInput P secret level j)).run ∅)) :
+    BelowInv r P level j
+      (Function.update (fun _ ↦ none) ⟨slot, ((surrogateSlot?_eq_some_iff r level j slot).1 hs).1⟩
+        (some res.1)) res.2 := by
+  have ⟨hsa, hlv, hnd⟩ := (surrogateSlot?_eq_some_iff r level j slot).1 hs
+  have ⟨hIn, hNotStrict, hNone⟩ := treeNodeTopInput_support P secret hlevel hj hres
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · intro s x hx; by_cases hseq : s = ⟨slot, hsa⟩
+    · subst hseq; exact ⟨by simp [hlv], by simp [hlv, hnd]⟩
+    · simp [Function.update, hseq] at hx
+  · intro s x hx; by_cases hseq : s = ⟨slot, hsa⟩
+    · subst hseq; simp at hx; rwa [← hx]
+    · simp [Function.update, hseq] at hx
+  · intro s x hx; by_cases hseq : s = ⟨slot, hsa⟩
+    · subst hseq; simp at hx; rw [← hx]; exact inSubtree_of_not_active hact hIn
+    · simp [Function.update, hseq] at hx
+  · intro s x hx; by_cases hseq : s = ⟨slot, hsa⟩
+    · subst hseq; simp at hx; rw [← hx]; exact hNone _ hNotStrict
+    · simp [Function.update, hseq] at hx
+  · intro s₁ s₂ x h₁ h₂
+    by_cases hs1 : s₁ = ⟨slot, hsa⟩ <;> by_cases hs2 : s₂ = ⟨slot, hsa⟩
+    · exact hs1.trans hs2.symm
+    · simp [Function.update, hs2] at h₂
+    · simp [Function.update, hs1] at h₁
+    · simp [Function.update, hs1] at h₁
+  · intro x hx; exact hNone x fun hs' ↦ hx (strictInSubtree_imp_inSubtree hs')
+  · intro x hx; exact hNone x fun hs' ↦ hx (inSubtree_of_not_active hact (strictInSubtree_imp_inSubtree hs'))
+
 theorem prunedSubtreesBelow_inv (r : LeafRange) (P : PublicParameter)
     (secret : LeafIndex → ChainIndex → Digest) :
     ∀ (level : ℕ), level ≤ 32 → ∀ (j : ℕ), j < 2 ^ (32 - level) →
       (ActiveNode r level j ∨ MaximalPruned r level j) →
       ∀ p ∈ support (prunedSubtreesBelow r P secret level j), BelowInv r P level j p.1 p.2
-  | 0, _, j, hj, hor, p, hp => by
+  | 0, _, j, hj, _, p, hp => by
       unfold prunedSubtreesBelow at hp
       by_cases hact : ActiveNode r 0 j
-      · rw [ite_eq_left hact, support_pure, Set.mem_singleton_iff] at hp
-        subst hp
-        exact ⟨(fun _ _ h ↦ nomatch h), (fun _ _ h ↦ nomatch h), (fun _ _ h ↦ nomatch h),
-          (fun _ _ h ↦ nomatch h), (fun _ _ _ h ↦ nomatch h), (fun _ _ ↦ rfl), (fun _ _ ↦ rfl)⟩
+      · rw [ite_eq_left hact, support_pure, Set.mem_singleton_iff] at hp; subst hp
+        exact belowInv_empty r P 0 j
       · rw [ite_eq_right hact] at hp
         split at hp
         · next slot hs =>
-          have ⟨hsa, hlv, hnd⟩ := (surrogateSlot?_eq_some_iff r 0 j slot).1 hs
           rw [mem_support_bind_iff] at hp
           obtain ⟨res, hres, hpure⟩ := hp
-          simp only [support_pure, Set.mem_singleton_iff] at hpure
-          subst hpure
-          have ⟨hIn, hNotStrict, hNone⟩ := treeNodeTopInput_support P secret (by omega) hj hres
-          refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-          · intro s x hx
-            by_cases hseq : s = ⟨slot, hsa⟩
-            · subst hseq; exact ⟨by simp [hlv], by simp [hlv, hnd]⟩
-            · simp [Function.update, hseq] at hx
-          · intro s x hx
-            by_cases hseq : s = ⟨slot, hsa⟩
-            · subst hseq; simp at hx; rwa [← hx]
-            · simp [Function.update, hseq] at hx
-          · intro s x hx
-            by_cases hseq : s = ⟨slot, hsa⟩
-            · subst hseq; simp at hx; rw [← hx]; exact inSubtree_of_not_active hact hIn
-            · simp [Function.update, hseq] at hx
-          · intro s x hx
-            by_cases hseq : s = ⟨slot, hsa⟩
-            · subst hseq; simp at hx; rw [← hx]; exact hNone _ hNotStrict
-            · simp [Function.update, hseq] at hx
-          · intro s₁ s₂ x h₁ h₂
-            by_cases hs1 : s₁ = ⟨slot, hsa⟩ <;> by_cases hs2 : s₂ = ⟨slot, hsa⟩
-            · exact hs1.trans hs2.symm
-            · simp [Function.update, hs2] at h₂
-            · simp [Function.update, hs1] at h₁
-            · simp [Function.update, hs1] at h₁
-          · intro x hx
-            exact hNone x (fun hs' ↦ hx (strictInSubtree_imp_inSubtree hs'))
-          · intro x hx
-            exact hNone x (fun hs' ↦ hx (inSubtree_of_not_active hact (strictInSubtree_imp_inSubtree hs')))
-        · next hs =>
-          rw [support_pure, Set.mem_singleton_iff] at hp
-          subst hp
-          exact ⟨(fun _ _ h ↦ nomatch h), (fun _ _ h ↦ nomatch h), (fun _ _ h ↦ nomatch h),
-            (fun _ _ h ↦ nomatch h), (fun _ _ _ h ↦ nomatch h), (fun _ _ ↦ rfl), (fun _ _ ↦ rfl)⟩
-  | level + 1, hlevel, j, hj, hor, p, hp => by
+          simp only [support_pure, Set.mem_singleton_iff] at hpure; subst hpure
+          exact belowInv_slot (by omega) hj hact hs hres
+        · rw [support_pure, Set.mem_singleton_iff] at hp; subst hp
+          exact belowInv_empty r P 0 j
+  | level + 1, hlevel, j, hj, _, p, hp => by
       unfold prunedSubtreesBelow at hp
       by_cases hact : ActiveNode r (level + 1) j
       · rw [ite_eq_left hact, mem_support_bind_iff] at hp
         obtain ⟨L, hL, hp⟩ := hp
         rw [mem_support_bind_iff] at hp
         obtain ⟨R, hR, hpure⟩ := hp
-        simp only [support_pure, Set.mem_singleton_iff] at hpure
-        subst hpure
-        have h2j : 2 * j < 2 ^ (32 - level) := by
-          rw [show 32 - level = (32 - (level + 1)) + 1 by omega, Nat.pow_succ']; omega
-        have h2j1 : 2 * j + 1 < 2 ^ (32 - level) := by
-          rw [show 32 - level = (32 - (level + 1)) + 1 by omega, Nat.pow_succ']; omega
-        have hLor : ActiveNode r level (2 * j) ∨ MaximalPruned r level (2 * j) := by
-          by_cases h : ActiveNode r level (2 * j)
-          · exact Or.inl h
-          · exact Or.inr ⟨by show level < 32; omega, h, by rw [Nat.mul_div_right _ (by decide)]; exact hact⟩
-        have hRor : ActiveNode r level (2 * j + 1) ∨ MaximalPruned r level (2 * j + 1) := by
-          by_cases h : ActiveNode r level (2 * j + 1)
-          · exact Or.inl h
-          · exact Or.inr ⟨by show level < 32; omega, h, by rw [show (2 * j + 1) / 2 = j by omega]; exact hact⟩
-        have invL := prunedSubtreesBelow_inv r P secret level (by omega) (2 * j) h2j hLor L hL
-        have invR := prunedSubtreesBelow_inv r P secret level (by omega) (2 * j + 1) h2j1 hRor R hR
-        have hdisjS : ∀ s, L.1 s = none ∨ R.1 s = none := by
-          intro s
+        simp only [support_pure, Set.mem_singleton_iff] at hpure; subst hpure
+        have invL := prunedSubtreesBelow_inv r P secret level (by omega) (2 * j)
+          (child_left_lt hlevel hj) (child_left_or hlevel hact) L hL
+        have invR := prunedSubtreesBelow_inv r P secret level (by omega) (2 * j + 1)
+          (child_right_lt hlevel hj) (child_right_or hlevel hact) R hR
+        have hdisjS : ∀ s, L.1 s = none ∨ R.1 s = none := fun s ↦ by
           cases hLs : L.1 s with
           | none => exact Or.inl rfl
           | some x =>
@@ -1019,44 +1038,12 @@ theorem prunedSubtreesBelow_inv (r : LeafRange) (P : PublicParameter)
       · rw [ite_eq_right hact] at hp
         split at hp
         · next slot hs =>
-          have ⟨hsa, hlv, hnd⟩ := (surrogateSlot?_eq_some_iff r (level + 1) j slot).1 hs
           rw [mem_support_bind_iff] at hp
           obtain ⟨res, hres, hpure⟩ := hp
-          simp only [support_pure, Set.mem_singleton_iff] at hpure
-          subst hpure
-          have ⟨hIn, hNotStrict, hNone⟩ := treeNodeTopInput_support P secret hlevel hj hres
-          refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-          · intro s x hx
-            by_cases hseq : s = ⟨slot, hsa⟩
-            · subst hseq; exact ⟨by simp [hlv], by simp [hlv, hnd]⟩
-            · simp [Function.update, hseq] at hx
-          · intro s x hx
-            by_cases hseq : s = ⟨slot, hsa⟩
-            · subst hseq; simp at hx; rwa [← hx]
-            · simp [Function.update, hseq] at hx
-          · intro s x hx
-            by_cases hseq : s = ⟨slot, hsa⟩
-            · subst hseq; simp at hx; rw [← hx]; exact inSubtree_of_not_active hact hIn
-            · simp [Function.update, hseq] at hx
-          · intro s x hx
-            by_cases hseq : s = ⟨slot, hsa⟩
-            · subst hseq; simp at hx; rw [← hx]; exact hNone _ hNotStrict
-            · simp [Function.update, hseq] at hx
-          · intro s₁ s₂ x h₁ h₂
-            by_cases hs1 : s₁ = ⟨slot, hsa⟩ <;> by_cases hs2 : s₂ = ⟨slot, hsa⟩
-            · exact hs1.trans hs2.symm
-            · simp [Function.update, hs2] at h₂
-            · simp [Function.update, hs1] at h₁
-            · simp [Function.update, hs1] at h₁
-          · intro x hx
-            exact hNone x (fun hs' ↦ hx (strictInSubtree_imp_inSubtree hs'))
-          · intro x hx
-            exact hNone x (fun hs' ↦ hx (inSubtree_of_not_active hact (strictInSubtree_imp_inSubtree hs')))
-        · next hs =>
-          rw [support_pure, Set.mem_singleton_iff] at hp
-          subst hp
-          exact ⟨(fun _ _ h ↦ nomatch h), (fun _ _ h ↦ nomatch h), (fun _ _ h ↦ nomatch h),
-            (fun _ _ h ↦ nomatch h), (fun _ _ _ h ↦ nomatch h), (fun _ _ ↦ rfl), (fun _ _ ↦ rfl)⟩
+          simp only [support_pure, Set.mem_singleton_iff] at hpure; subst hpure
+          exact belowInv_slot hlevel hj hact hs hres
+        · rw [support_pure, Set.mem_singleton_iff] at hp; subst hp
+          exact belowInv_empty r P (level + 1) j
 
 /-- `prunedTreeNode` depends on `surr` only at slots in `SlotInSubtree r level j`. -/
 theorem prunedTreeNode_congr_surr (r : LeafRange) (P : PublicParameter)
@@ -1115,6 +1102,69 @@ private theorem overlay_rearrange
   cases hsL : sL x <;> cases hbL : bL x <;> cases haL : aL x <;>
     cases hsR : sR x <;> cases hbR : bR x <;> simp_all
 
+private theorem prunedTreeNode_eq_of_slot (r : LeafRange) (P : PublicParameter)
+    (secret : LeafIndex → ChainIndex → Digest) (surr : ActiveSlot r → Digest)
+    {level j : ℕ} (hact : ¬ActiveNode r level j) {slot : SurrogateSlot} (hsa : slotActive r slot)
+    (hs : surrogateSlot? r level j = some slot) :
+    prunedTreeNode r P secret surr level j = pure (surr ⟨slot, hsa⟩) := by
+  cases level with
+  | zero =>
+    unfold prunedTreeNode; rw [ite_eq_right hact]
+    split
+    · next sl' hs' => cases Option.some.inj (hs'.symm.trans hs); rfl
+    · next hs' => rw [hs] at hs'; cases hs'
+  | succ l =>
+    unfold prunedTreeNode; rw [ite_eq_right hact]
+    split
+    · next sl' hs' => cases Option.some.inj (hs'.symm.trans hs); rfl
+    · next hs' => rw [hs] at hs'; cases hs'
+
+private theorem prunedSubtreesBelow_eq_of_slot (r : LeafRange) (P : PublicParameter)
+    (secret : LeafIndex → ChainIndex → Digest) {level j : ℕ} (hact : ¬ActiveNode r level j)
+    {slot : SurrogateSlot} (hsa : slotActive r slot)
+    (hs : surrogateSlot? r level j = some slot) :
+    prunedSubtreesBelow r P secret level j =
+      ((simulateQ randomOracle (treeNodeTopInput P secret level j)).run ∅ >>= fun res ↦
+        pure (Function.update (fun _ ↦ none) ⟨slot, hsa⟩ (some res.1), res.2)) := by
+  cases level with
+  | zero =>
+    unfold prunedSubtreesBelow; rw [ite_eq_right hact]
+    split
+    · next sl' hs' => cases Option.some.inj (hs'.symm.trans hs); rfl
+    · next hs' => rw [hs] at hs'; cases hs'
+  | succ l =>
+    unfold prunedSubtreesBelow; rw [ite_eq_right hact]
+    split
+    · next sl' hs' => cases Option.some.inj (hs'.symm.trans hs); rfl
+    · next hs' => rw [hs] at hs'; cases hs'
+
+private theorem evalDist_treeNode_split_pruned (r : LeafRange) (P : PublicParameter)
+    (secret : LeafIndex → ChainIndex → Digest) {level j : ℕ} (hlevel : level ≤ 32)
+    (hj : j < 2 ^ (32 - level)) (hact : ¬ActiveNode r level j) (hm : MaximalPruned r level j) :
+    ((simulateQ randomOracle (Concrete.treeNode P secret level
+        (Concrete.merkleNodeOfNat j) : OracleComp HashSpec Digest)).run ∅) =ᵈ
+      (do
+        let below ← prunedSubtreesBelow r P secret level j
+        let out ← sampleSurr r
+        let act ← (simulateQ randomOracle (prunedTreeNode r P secret
+          (fun s ↦ truncateHash (out s)) level j)).run ∅
+        pure (act.1, overlay (overlay (slotCache r below.1 out) below.2) act.2)) := by
+  obtain ⟨slot, hsa, hlv, hnd⟩ := (maximalPruned_iff_exists_slot r level j).1 hm
+  have hs : surrogateSlot? r level j = some slot := by
+    rw [surrogateSlot?_eq_some_iff]; exact ⟨hsa, hlv, hnd⟩
+  refine (evalDist_treeNode_splitTop P secret hlevel hj).trans ?_
+  rw [prunedSubtreesBelow_eq_of_slot r P secret hact hsa hs]
+  simp only [bind_assoc, pure_bind]
+  apply OracleComp.EvalDistEq.bind_congr_of_support
+  intro res hres
+  have ⟨_, hnotStrict, hnone⟩ := treeNodeTopInput_support P secret hlevel hj hres
+  have hfresh : res.2 res.1 = none := hnone res.1 hnotStrict
+  refine (evalDist_sampleSurr_single r ⟨slot, hsa⟩ fun o ↦
+    pure (truncateHash o, res.2.cacheQuery res.1 o)).symm.trans (.of_eq ?_)
+  refine bind_congr fun out ↦ ?_
+  rw [prunedTreeNode_eq_of_slot r P secret _ hact hsa hs, simulateQ_pure, StateT.run_pure,
+    pure_bind, overlay_empty, slotCache_single r ⟨slot, hsa⟩ res.1 out res.2 hfresh]
+
 /-- **Main recursive split theorem**: running `Concrete.treeNode` at any active or maximal pruned
 node `(level, j)` from `∅` has the exact same distribution as running `prunedSubtreesBelow`, drawing
 independent uniform boundary outputs `out ← sampleSurr r`, and running `prunedTreeNode` from `∅`,
@@ -1137,52 +1187,15 @@ theorem evalDist_treeNode_split (r : LeafRange) (P : PublicParameter)
         simp only [ite_eq_left hact, pure_bind, slotCache_empty, overlay_empty, empty_overlay,
           Prod.mk.eta, bind_pure]
         exact (OracleComp.EvalDistEq.bind_const (sampleSurr r) _).symm
-      · have hm : MaximalPruned r 0 j := hor.resolve_left hact
-        obtain ⟨slot, hsa, hlv, hnd⟩ := (maximalPruned_iff_exists_slot r 0 j).1 hm
-        have hs : surrogateSlot? r 0 j = some slot := by
-          rw [surrogateSlot?_eq_some_iff]; exact ⟨hsa, hlv, hnd⟩
-        refine (evalDist_treeNode_splitTop P secret (by omega) hj).trans ?_
-        unfold prunedSubtreesBelow prunedTreeNode
-        simp only [ite_eq_right hact]
-        split
-        · next slot' hs' =>
-          have hseq : slot' = slot := Option.some.inj (hs'.symm.trans hs)
-          subst hseq
-          simp only [bind_assoc, pure_bind]
-          apply OracleComp.EvalDistEq.bind_congr_of_support
-          intro res hres
-          have ⟨_, hnotStrict, hnone⟩ := treeNodeTopInput_support P secret (by omega) hj hres
-          have hfresh : res.2 res.1 = none := hnone res.1 hnotStrict
-          refine (evalDist_sampleSurr_single r ⟨slot', hsa⟩ fun o ↦
-            pure (truncateHash o, res.2.cacheQuery res.1 o)).symm.trans (.of_eq ?_)
-          refine bind_congr fun out ↦ ?_
-          split
-          · next sl2 hs2 =>
-            have h2 : sl2 = slot' := Option.some.inj (hs2.symm.trans hs')
-            subst h2
-            simp only [simulateQ_pure, StateT.run_pure, pure_bind, overlay_empty]
-            rw [slotCache_single r ⟨sl2, hsa⟩ res.1 out res.2 hfresh]
-          · next hs2 => rw [hs'] at hs2; cases hs2
-        · next hs' => rw [hs] at hs'; cases hs'
+      · exact evalDist_treeNode_split_pruned r P secret (by omega) hj hact (hor.resolve_left hact)
   | level + 1, hlevel, j, hj, hor => by
       by_cases hact : ActiveNode r (level + 1) j
       · have hlt : level < treeHeight := by simp only [treeHeight]; omega
-        have hjlt : j < lifetime :=
-          lt_of_lt_of_le hj (by
-            show 2 ^ (32 - (level + 1)) ≤ 2 ^ 32
-            exact Nat.pow_le_pow_right (by decide) (by omega))
-        have h2j : 2 * j < 2 ^ (32 - level) := by
-          rw [show 32 - level = (32 - (level + 1)) + 1 by omega, Nat.pow_succ']; omega
-        have h2j1 : 2 * j + 1 < 2 ^ (32 - level) := by
-          rw [show 32 - level = (32 - (level + 1)) + 1 by omega, Nat.pow_succ']; omega
-        have hLor : ActiveNode r level (2 * j) ∨ MaximalPruned r level (2 * j) := by
-          by_cases h : ActiveNode r level (2 * j)
-          · exact Or.inl h
-          · exact Or.inr ⟨by show level < 32; omega, h, by rw [Nat.mul_div_right _ (by decide)]; exact hact⟩
-        have hRor : ActiveNode r level (2 * j + 1) ∨ MaximalPruned r level (2 * j + 1) := by
-          by_cases h : ActiveNode r level (2 * j + 1)
-          · exact Or.inl h
-          · exact Or.inr ⟨by show level < 32; omega, h, by rw [show (2 * j + 1) / 2 = j by omega]; exact hact⟩
+        have hjlt := node_lt_lifetime hj
+        have h2j := child_left_lt hlevel hj
+        have h2j1 := child_right_lt hlevel hj
+        have hLor := child_left_or hlevel hact
+        have hRor := child_right_or hlevel hact
         -- Unfold LHS `treeNode` and strip left cache from right subtree + nodeHash.
         have hlhs : ((simulateQ randomOracle (Concrete.treeNode P secret (level + 1)
               (Concrete.merkleNodeOfNat j) : OracleComp HashSpec Digest)).run ∅) =ᵈ
@@ -1463,33 +1476,7 @@ theorem evalDist_treeNode_split (r : LeafRange) (P : PublicParameter)
           rw [overlay_empty] at hrunT
           rw [hrunT, bind_map_left]
         exact hstep1.trans (hstep2.trans (hstep3.trans hstep4))
-      · have hm : MaximalPruned r (level + 1) j := hor.resolve_left hact
-        obtain ⟨slot, hsa, hlv, hnd⟩ := (maximalPruned_iff_exists_slot r (level + 1) j).1 hm
-        have hs : surrogateSlot? r (level + 1) j = some slot := by
-          rw [surrogateSlot?_eq_some_iff]; exact ⟨hsa, hlv, hnd⟩
-        refine (evalDist_treeNode_splitTop P secret hlevel hj).trans ?_
-        unfold prunedSubtreesBelow prunedTreeNode
-        simp only [ite_eq_right hact]
-        split
-        · next slot' hs' =>
-          have hseq : slot' = slot := Option.some.inj (hs'.symm.trans hs)
-          subst hseq
-          simp only [bind_assoc, pure_bind]
-          apply OracleComp.EvalDistEq.bind_congr_of_support
-          intro res hres
-          have ⟨_, hnotStrict, hnone⟩ := treeNodeTopInput_support P secret hlevel hj hres
-          have hfresh : res.2 res.1 = none := hnone res.1 hnotStrict
-          refine (evalDist_sampleSurr_single r ⟨slot', hsa⟩ fun o ↦
-            pure (truncateHash o, res.2.cacheQuery res.1 o)).symm.trans (.of_eq ?_)
-          refine bind_congr fun out ↦ ?_
-          split
-          · next sl2 hs2 =>
-            have h2 : sl2 = slot' := Option.some.inj (hs2.symm.trans hs')
-            subst h2
-            simp only [simulateQ_pure, StateT.run_pure, pure_bind, overlay_empty]
-            rw [slotCache_single r ⟨sl2, hsa⟩ res.1 out res.2 hfresh]
-          · next hs2 => rw [hs'] at hs2; cases hs2
-        · next hs' => rw [hs] at hs'; cases hs'
+      · exact evalDist_treeNode_split_pruned r P secret hlevel hj hact (hor.resolve_left hact)
 
 /-- Top-level pruned forest below-top computation for range `r`. -/
 noncomputable def prunedForestBelow (r : LeafRange) (P : PublicParameter)
@@ -1739,14 +1726,9 @@ theorem prEvent_treeNode_merkle_hit_le (P : PublicParameter) (secret : LeafIndex
       rw [hzero]; exact bot_le
   | level + 1, hlevel, j, hj => by
       have hlt : level < treeHeight := by simp only [treeHeight]; omega
-      have hjlt : j < lifetime :=
-        lt_of_lt_of_le hj (by
-          show 2 ^ (32 - (level + 1)) ≤ 2 ^ 32
-          exact Nat.pow_le_pow_right (by decide) (by omega))
-      have h2j : 2 * j < 2 ^ (32 - level) := by
-        rw [show 32 - level = (32 - (level + 1)) + 1 by omega, Nat.pow_succ']; omega
-      have h2j1 : 2 * j + 1 < 2 ^ (32 - level) := by
-        rw [show 32 - level = (32 - (level + 1)) + 1 by omega, Nat.pow_succ']; omega
+      have hjlt := node_lt_lifetime hj
+      have h2j := child_left_lt hlevel hj
+      have h2j1 := child_right_lt hlevel hj
       by_cases hhere : l.val = level ∧ nd.val = j
       · -- At the exact node `(level + 1, j)`, the ONLY query with domain `.merkle l nd` is the
         -- top query with payload `nodePayload left right`!
@@ -2234,6 +2216,36 @@ private theorem resolves_congr_local {S : HashInput → Prop} {α : Type}
       obtain ⟨answer, hanswer, htail⟩ := h.query_inv
       exact .query x answer ((hagree x hx).trans hanswer) next v (ih answer htail)
 
+private theorem resolves_pruned_treeNode_slot {r : LeafRange} {P : PublicParameter}
+    {secret : LeafIndex → ChainIndex → Digest} {level j : ℕ} (hlevel : level ≤ 32)
+    (hj : j < 2 ^ (32 - level)) {sl : SurrogateSlot} (hs : surrogateSlot? r level j = some sl)
+    {res : HashInput × QueryCache HashSpec}
+    (hres : res ∈ support ((simulateQ randomOracle (treeNodeTopInput P secret level j)).run ∅))
+    (out : ActiveSlot r → HashOutput) (slot : ActiveSlot r)
+    (hne : Function.update (fun _ ↦ none) ⟨sl, ((surrogateSlot?_eq_some_iff r level j sl).1 hs).1⟩
+      (some res.1) slot ≠ none) :
+    Resolves
+      (overlay (slotCache r (Function.update (fun _ ↦ none)
+        ⟨sl, ((surrogateSlot?_eq_some_iff r level j sl).1 hs).1⟩ (some res.1)) out) res.2)
+      (Concrete.treeNode P secret slot.val.1.val (Concrete.merkleNodeOfNat (slotNode r slot.val)) :
+        OracleComp HashSpec Digest)
+      (truncateHash (out slot)) := by
+  have ⟨hsa, hlv, hnd⟩ := (surrogateSlot?_eq_some_iff r level j sl).1 hs
+  have hseq : slot = ⟨sl, hsa⟩ := by by_contra h; simp [Function.update, h] at hne
+  subst hseq
+  have ⟨_, hnotStrict, hnone⟩ := treeNodeTopInput_support P secret hlevel hj hres
+  have hfresh : res.2 res.1 = none := hnone res.1 hnotStrict
+  rw [slotCache_single r ⟨sl, hsa⟩ res.1 out res.2 hfresh, hlv, hnd,
+    treeNode_eq_topInput_bind P secret hlevel hj]
+  have hresTop : Resolves (res.2.cacheQuery res.1 (out ⟨sl, hsa⟩))
+      (treeNodeTopInput P secret level j) res.1 :=
+    (resolves_and_le_of_run _ _ _ hres).1.mono fun x a hx ↦ by
+      have hne' : x ≠ res.1 := fun heq ↦ by rw [heq, hfresh] at hx; cases hx
+      rw [QueryCache.cacheQuery_of_ne _ _ hne', hx]
+  refine hresTop.bind ?_
+  rw [Concrete.oracleHash, HasQuery.instOfMonadLift_query, map_eq_bind_pure_comp]
+  exact .query _ _ (QueryCache.cacheQuery_self _ _ _) _ _ (.pure _)
+
 /-- A `prunedSubtreesBelow` run + `out` resolves `Concrete.treeNode` at every maximal pruned node
 to `truncateHash (out s)`! -/
 theorem resolves_pruned_treeNode_of_below (r : LeafRange) (P : PublicParameter)
@@ -2247,59 +2259,30 @@ theorem resolves_pruned_treeNode_of_below (r : LeafRange) (P : PublicParameter)
           (Concrete.treeNode P secret slot.val.1.val (Concrete.merkleNodeOfNat (slotNode r slot.val)) :
             OracleComp HashSpec Digest)
           (truncateHash (out slot))
-  | 0, _, j, hj, hor, below, hbelow, out, slot, hne => by
+  | 0, _, j, hj, _, below, hbelow, out, slot, hne => by
       unfold prunedSubtreesBelow at hbelow
       by_cases hact : ActiveNode r 0 j
-      · rw [ite_eq_left hact, support_pure, Set.mem_singleton_iff] at hbelow
-        subst hbelow; simp at hne
+      · rw [ite_eq_left hact, support_pure, Set.mem_singleton_iff] at hbelow; subst hbelow; simp at hne
       · rw [ite_eq_right hact] at hbelow
         split at hbelow
         · next sl hs =>
-          have ⟨hsa, hlv, hnd⟩ := (surrogateSlot?_eq_some_iff r 0 j sl).1 hs
           rw [mem_support_bind_iff] at hbelow
           obtain ⟨res, hres, hpure⟩ := hbelow
-          simp only [support_pure, Set.mem_singleton_iff] at hpure
-          subst hpure
-          have hseq : slot = ⟨sl, hsa⟩ := by
-            by_contra h
-            simp [Function.update, h] at hne
-          subst hseq
-          have ⟨_, hnotStrict, hnone⟩ := treeNodeTopInput_support P secret (by omega) hj hres
-          have hfresh : res.2 res.1 = none := hnone res.1 hnotStrict
-          rw [slotCache_single r ⟨sl, hsa⟩ res.1 out res.2 hfresh]
-          rw [hlv, hnd, treeNode_eq_topInput_bind P secret (by omega) hj]
-          have hresTop : Resolves (res.2.cacheQuery res.1 (out ⟨sl, hsa⟩))
-              (treeNodeTopInput P secret 0 j) res.1 := by
-            have hr := (resolves_and_le_of_run _ _ _ hres).1
-            exact hr.mono fun x a hx ↦ by
-              have hne' : x ≠ res.1 := fun heq ↦ by rw [heq, hfresh] at hx; cases hx
-              rw [QueryCache.cacheQuery_of_ne _ _ hne', hx]
-          refine hresTop.bind ?_
-          rw [Concrete.oracleHash, HasQuery.instOfMonadLift_query, map_eq_bind_pure_comp]
-          exact .query _ _ (QueryCache.cacheQuery_self _ _ _) _ _ (.pure _)
-        · rw [support_pure, Set.mem_singleton_iff] at hbelow
-          subst hbelow; simp at hne
-  | level + 1, hlevel, j, hj, hor, below, hbelow, out, slot, hne => by
+          simp only [support_pure, Set.mem_singleton_iff] at hpure; subst hpure
+          exact resolves_pruned_treeNode_slot (by omega) hj hs hres out slot hne
+        · rw [support_pure, Set.mem_singleton_iff] at hbelow; subst hbelow; simp at hne
+  | level + 1, hlevel, j, hj, _, below, hbelow, out, slot, hne => by
       unfold prunedSubtreesBelow at hbelow
       by_cases hact : ActiveNode r (level + 1) j
       · rw [ite_eq_left hact, mem_support_bind_iff] at hbelow
         obtain ⟨L, hL, hbelow⟩ := hbelow
         rw [mem_support_bind_iff] at hbelow
         obtain ⟨R, hR, hpure⟩ := hbelow
-        simp only [support_pure, Set.mem_singleton_iff] at hpure
-        subst hpure
-        have h2j : 2 * j < 2 ^ (32 - level) := by
-          rw [show 32 - level = (32 - (level + 1)) + 1 by omega, Nat.pow_succ']; omega
-        have h2j1 : 2 * j + 1 < 2 ^ (32 - level) := by
-          rw [show 32 - level = (32 - (level + 1)) + 1 by omega, Nat.pow_succ']; omega
-        have hLor : ActiveNode r level (2 * j) ∨ MaximalPruned r level (2 * j) := by
-          by_cases h : ActiveNode r level (2 * j)
-          · exact Or.inl h
-          · exact Or.inr ⟨by show level < 32; omega, h, by rw [Nat.mul_div_right _ (by decide)]; exact hact⟩
-        have hRor : ActiveNode r level (2 * j + 1) ∨ MaximalPruned r level (2 * j + 1) := by
-          by_cases h : ActiveNode r level (2 * j + 1)
-          · exact Or.inl h
-          · exact Or.inr ⟨by show level < 32; omega, h, by rw [show (2 * j + 1) / 2 = j by omega]; exact hact⟩
+        simp only [support_pure, Set.mem_singleton_iff] at hpure; subst hpure
+        have h2j := child_left_lt hlevel hj
+        have h2j1 := child_right_lt hlevel hj
+        have hLor := child_left_or hlevel hact
+        have hRor := child_right_or hlevel hact
         have invL := prunedSubtreesBelow_inv r P secret level (by omega) (2 * j) h2j hLor L hL
         have invR := prunedSubtreesBelow_inv r P secret level (by omega) (2 * j + 1) h2j1 hRor R hR
         have hdisjS : ∀ s, L.1 s = none ∨ R.1 s = none := fun s ↦ by
@@ -2370,30 +2353,11 @@ theorem resolves_pruned_treeNode_of_below (r : LeafRange) (P : PublicParameter)
       · rw [ite_eq_right hact] at hbelow
         split at hbelow
         · next sl hs =>
-          have ⟨hsa, hlv, hnd⟩ := (surrogateSlot?_eq_some_iff r (level + 1) j sl).1 hs
           rw [mem_support_bind_iff] at hbelow
           obtain ⟨res, hres, hpure⟩ := hbelow
-          simp only [support_pure, Set.mem_singleton_iff] at hpure
-          subst hpure
-          have hseq : slot = ⟨sl, hsa⟩ := by
-            by_contra h
-            simp [Function.update, h] at hne
-          subst hseq
-          have ⟨_, hnotStrict, hnone⟩ := treeNodeTopInput_support P secret hlevel hj hres
-          have hfresh : res.2 res.1 = none := hnone res.1 hnotStrict
-          rw [slotCache_single r ⟨sl, hsa⟩ res.1 out res.2 hfresh]
-          rw [hlv, hnd, treeNode_eq_topInput_bind P secret hlevel hj]
-          have hresTop : Resolves (res.2.cacheQuery res.1 (out ⟨sl, hsa⟩))
-              (treeNodeTopInput P secret (level + 1) j) res.1 := by
-            have hr := (resolves_and_le_of_run _ _ _ hres).1
-            exact hr.mono fun x a hx ↦ by
-              have hne' : x ≠ res.1 := fun heq ↦ by rw [heq, hfresh] at hx; cases hx
-              rw [QueryCache.cacheQuery_of_ne _ _ hne', hx]
-          refine hresTop.bind ?_
-          rw [Concrete.oracleHash, HasQuery.instOfMonadLift_query, map_eq_bind_pure_comp]
-          exact .query _ _ (QueryCache.cacheQuery_self _ _ _) _ _ (.pure _)
-        · rw [support_pure, Set.mem_singleton_iff] at hbelow
-          subst hbelow; simp at hne
+          simp only [support_pure, Set.mem_singleton_iff] at hpure; subst hpure
+          exact resolves_pruned_treeNode_slot hlevel hj hs hres out slot hne
+        · rw [support_pure, Set.mem_singleton_iff] at hbelow; subst hbelow; simp at hne
 
 /-- Every active slot of `r` is populated in `prunedSubtreesBelow` at `(level, j)` whenever
 `SlotInSubtree r level j slot`. -/
@@ -2440,18 +2404,10 @@ theorem prunedSubtreesBelow_slot_ne_none (r : LeafRange) (P : PublicParameter)
         obtain ⟨R, hR, hpure⟩ := hbelow
         simp only [support_pure, Set.mem_singleton_iff] at hpure
         subst hpure
-        have h2j : 2 * j < 2 ^ (32 - level) := by
-          rw [show 32 - level = (32 - (level + 1)) + 1 by omega, Nat.pow_succ']; omega
-        have h2j1 : 2 * j + 1 < 2 ^ (32 - level) := by
-          rw [show 32 - level = (32 - (level + 1)) + 1 by omega, Nat.pow_succ']; omega
-        have hLor : ActiveNode r level (2 * j) ∨ MaximalPruned r level (2 * j) := by
-          by_cases h : ActiveNode r level (2 * j)
-          · exact Or.inl h
-          · exact Or.inr ⟨by show level < 32; omega, h, by rw [Nat.mul_div_right _ (by decide)]; exact hact⟩
-        have hRor : ActiveNode r level (2 * j + 1) ∨ MaximalPruned r level (2 * j + 1) := by
-          by_cases h : ActiveNode r level (2 * j + 1)
-          · exact Or.inl h
-          · exact Or.inr ⟨by show level < 32; omega, h, by rw [show (2 * j + 1) / 2 = j by omega]; exact hact⟩
+        have h2j := child_left_lt hlevel hj
+        have h2j1 := child_right_lt hlevel hj
+        have hLor := child_left_or hlevel hact
+        have hRor := child_right_or hlevel hact
         have hlt_lv : slot.val.1.val ≤ level := by omega
         have hdiv : (slotNode r slot.val / 2 ^ (level - slot.val.1.val)) / 2 = j := by
           rw [Nat.div_div_eq_div_mul, ← Nat.pow_succ,
@@ -2525,12 +2481,32 @@ theorem prunedSecretKey_agrees_active (r : LeafRange) (P : PublicParameter)
       evalWithAnswerFn (Concrete.replayHash (overlay (prunedCacheOf r below out) act.2))
         (Concrete.treeNode P secret level (Concrete.merkleNodeOfNat j) : OracleComp HashSpec Digest) := by
     intro level
+    have htree_pruned : ∀ (lv j : ℕ), ¬ActiveNode r lv j → MaximalPruned r lv j →
+        evalWithAnswerFn (Concrete.replayHash act.2)
+          (prunedTreeNode r P secret (fun s ↦ truncateHash (out s)) lv j) =
+        evalWithAnswerFn (Concrete.replayHash (overlay (prunedCacheOf r below out) act.2))
+          (Concrete.treeNode P secret lv (Concrete.merkleNodeOfNat j) : OracleComp HashSpec Digest) := by
+      intro lv j ha hmp
+      obtain ⟨sl, hsa, hlv, hnd⟩ := (maximalPruned_iff_exists_slot r lv j).1 hmp
+      have hss : surrogateSlot? r lv j = some sl := by
+        rw [surrogateSlot?_eq_some_iff]; exact ⟨hsa, hlv, hnd⟩
+      rw [prunedTreeNode_eq_of_slot r P secret _ ha hsa hss, evalWithAnswerFn_pure]
+      have hslot_in : SlotInSubtree r treeHeight 0 ⟨sl, hsa⟩ := by
+        refine ⟨by have := sl.1.isLt; simp only [leanXMSS.Generic.logLifetime, treeHeight] at this ⊢; omega, ?_⟩
+        exact Nat.div_eq_of_lt (by simpa [treeHeight, leanXMSS.Generic.logLifetime] using slotNode_lt_pow hsa)
+      have hne := prunedSubtreesBelow_slot_ne_none r P secret treeHeight le_rfl 0
+        (by simp [treeHeight]) (Or.inl (activeNode_top r)) below hbelow ⟨sl, hsa⟩ hslot_in
+      have hres := resolves_pruned_treeNode_of_below r P secret treeHeight le_rfl 0
+        (by simp [treeHeight]) (Or.inl (activeNode_top r)) below hbelow out ⟨sl, hsa⟩ hne
+      rw [hlv, hnd] at hres
+      have hres' : Resolves (overlay (prunedCacheOf r below out) act.2) _ _ :=
+        hres.mono fun x a hx ↦ overlay_of_some hx
+      exact (hres'.eval (Concrete.replayHash _) fun x a hx ↦ by simp [Concrete.replayHash, hx]).symm
     induction level with
     | zero =>
         intro _ j hj hor
-        unfold prunedTreeNode
         by_cases ha : ActiveNode r 0 j
-        · rw [ite_eq_left ha]
+        · unfold prunedTreeNode; rw [ite_eq_left ha]
           have hoq : OnlyQueries (ActiveTweakable r P)
               (Concrete.treeNode P secret 0 (Concrete.merkleNodeOfNat j) : OracleComp HashSpec Digest) := by
             have := prunedTreeNode_onlyQueries_active r P secret (fun s ↦ truncateHash (out s))
@@ -2538,51 +2514,17 @@ theorem prunedSecretKey_agrees_active (r : LeafRange) (P : PublicParameter)
             rwa [prunedTreeNode, ite_eq_left ha] at this
           exact evalWithAnswerFn_congr_onlyQueries hoq fun x hx ↦
             (overlay_of_none (hpruned_none_on_active x hx)).symm
-        · have hmp : MaximalPruned r 0 j := hor.resolve_left ha
-          obtain ⟨sl, hsa, hlv, hnd⟩ := (maximalPruned_iff_exists_slot r 0 j).1 hmp
-          have hss : surrogateSlot? r 0 j = some sl := by
-            rw [surrogateSlot?_eq_some_iff]; exact ⟨hsa, hlv, hnd⟩
-          rw [ite_eq_right ha]
-          split
-          · next sl' hs' =>
-            have hseq : sl' = sl := Option.some.inj (hs'.symm.trans hss)
-            subst hseq
-            rw [evalWithAnswerFn_pure]
-            have hslot_in : SlotInSubtree r treeHeight 0 ⟨sl', hsa⟩ := by
-              refine ⟨by have := sl'.1.isLt; simp only [leanXMSS.Generic.logLifetime, treeHeight] at this ⊢; omega, ?_⟩
-              have hlt_pow := slotNode_lt_pow hsa
-              exact Nat.div_eq_of_lt (by simpa [treeHeight, leanXMSS.Generic.logLifetime] using hlt_pow)
-            have hne := prunedSubtreesBelow_slot_ne_none r P secret treeHeight le_rfl 0
-              (by simp [treeHeight]) (Or.inl (activeNode_top r)) below hbelow ⟨sl', hsa⟩ hslot_in
-            have hres := resolves_pruned_treeNode_of_below r P secret treeHeight le_rfl 0
-              (by simp [treeHeight]) (Or.inl (activeNode_top r)) below hbelow out ⟨sl', hsa⟩ hne
-            rw [hlv, hnd] at hres
-            have hres' : Resolves (overlay (prunedCacheOf r below out) act.2) _ _ :=
-              hres.mono fun x a hx ↦ overlay_of_some hx
-            exact (hres'.eval (Concrete.replayHash _) fun x a hx ↦ by simp [Concrete.replayHash, hx]).symm
-          · next hs' => rw [hss] at hs'; cases hs'
+        · exact htree_pruned 0 j ha (hor.resolve_left ha)
     | succ l ih =>
         intro hlevel j hj hor
-        unfold prunedTreeNode
         by_cases ha : ActiveNode r (l + 1) j
-        · rw [ite_eq_left ha]
+        · unfold prunedTreeNode; rw [ite_eq_left ha]
           have hlt : l < treeHeight := by simp only [treeHeight]; omega
-          have hjlt : j < lifetime :=
-            lt_of_lt_of_le hj (by
-              show 2 ^ (32 - (l + 1)) ≤ 2 ^ 32
-              exact Nat.pow_le_pow_right (by decide) (by omega))
-          have h2j : 2 * j < 2 ^ (32 - l) := by
-            rw [show 32 - l = (32 - (l + 1)) + 1 by omega, Nat.pow_succ']; omega
-          have h2j1 : 2 * j + 1 < 2 ^ (32 - l) := by
-            rw [show 32 - l = (32 - (l + 1)) + 1 by omega, Nat.pow_succ']; omega
-          have hLor : ActiveNode r l (2 * j) ∨ MaximalPruned r l (2 * j) := by
-            by_cases h : ActiveNode r l (2 * j)
-            · exact Or.inl h
-            · exact Or.inr ⟨by show l < 32; omega, h, by rw [Nat.mul_div_right _ (by decide)]; exact ha⟩
-          have hRor : ActiveNode r l (2 * j + 1) ∨ MaximalPruned r l (2 * j + 1) := by
-            by_cases h : ActiveNode r l (2 * j + 1)
-            · exact Or.inl h
-            · exact Or.inr ⟨by show l < 32; omega, h, by rw [show (2 * j + 1) / 2 = j by omega]; exact ha⟩
+          have hjlt := node_lt_lifetime hj
+          have h2j := child_left_lt hlevel hj
+          have h2j1 := child_right_lt hlevel hj
+          have hLor := child_left_or hlevel ha
+          have hRor := child_right_or hlevel ha
           rw [Concrete.treeNode_succ_eq]
           rw [childNode_merkleNodeOfNat j false hjlt, childNode_merkleNodeOfNat j true hjlt]
           simp only [Bool.false_eq_true, ↓reduceIte, Nat.add_zero, dite_eq_left hlt,
@@ -2601,29 +2543,7 @@ theorem prunedSecretKey_agrees_active (r : LeafRange) (P : PublicParameter)
                 (Concrete.nodePayload L R)) = none :=
             fun L R ↦ hpruned_none_on_active _ (hnode_act L R)
           rw [overlay_of_none (hnone_node _ _), evalWithAnswerFn_pure, evalWithAnswerFn_pure]
-        · have hmp : MaximalPruned r (l + 1) j := hor.resolve_left ha
-          obtain ⟨sl, hsa, hlv, hnd⟩ := (maximalPruned_iff_exists_slot r (l + 1) j).1 hmp
-          have hss : surrogateSlot? r (l + 1) j = some sl := by
-            rw [surrogateSlot?_eq_some_iff]; exact ⟨hsa, hlv, hnd⟩
-          rw [ite_eq_right ha]
-          split
-          · next sl' hs' =>
-            have hseq : sl' = sl := Option.some.inj (hs'.symm.trans hss)
-            subst hseq
-            rw [evalWithAnswerFn_pure]
-            have hslot_in : SlotInSubtree r treeHeight 0 ⟨sl', hsa⟩ := by
-              refine ⟨by have := sl'.1.isLt; simp only [leanXMSS.Generic.logLifetime, treeHeight] at this ⊢; omega, ?_⟩
-              have hlt_pow := slotNode_lt_pow hsa
-              exact Nat.div_eq_of_lt (by simpa [treeHeight, leanXMSS.Generic.logLifetime] using hlt_pow)
-            have hne := prunedSubtreesBelow_slot_ne_none r P secret treeHeight le_rfl 0
-              (by simp [treeHeight]) (Or.inl (activeNode_top r)) below hbelow ⟨sl', hsa⟩ hslot_in
-            have hres := resolves_pruned_treeNode_of_below r P secret treeHeight le_rfl 0
-              (by simp [treeHeight]) (Or.inl (activeNode_top r)) below hbelow out ⟨sl', hsa⟩ hne
-            rw [hlv, hnd] at hres
-            have hres' : Resolves (overlay (prunedCacheOf r below out) act.2) _ _ :=
-              hres.mono fun x a hx ↦ overlay_of_some hx
-            exact (hres'.eval (Concrete.replayHash _) fun x a hx ↦ by simp [Concrete.replayHash, hx]).symm
-          · next hs' => rw [hss] at hs'; cases hs'
+        · exact htree_pruned (l + 1) j ha (hor.resolve_left ha)
   refine ⟨rfl, rfl, ?_, ?_⟩
   · intro e he ch d
     simp only [prunedSecretKey, Concrete.precomputedSecretKey]

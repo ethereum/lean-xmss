@@ -126,7 +126,6 @@ public import Proof.Pruned.FirstLaneHit
 public import Proof.Pruned.Generic
 public import Proof.Pruned.KeygenSplit
 public import Proof.Pruned.Range
-public import Proof.Pruned.Security
 public import Proof.Pruned.SeedGame
 public import Proof.Reduction.FreshRequests
 public import Proof.Reduction.LoggedSigning
@@ -212,14 +211,12 @@ public import Proof.SeedGame.Derivation
 public import Proof.SeedGame.Game
 public import Proof.SeedGame.Honest
 public import Proof.SeedGame.Keygen
-public import Proof.SeedGame.Model
 public import Proof.SeedGame.Naturality
 public import Proof.SeedGame.Program
 public import Proof.SeedGame.Real
 public import Proof.SeedGame.Reduction
 public import Proof.SeedGame.Reference
 public import Proof.SeedGame.Resolution
-public import Proof.SeedGame.Seed
 public import Proof.SeedGame.Shape
 public import Proof.SeedGame.Signer
 public import Proof.SeedGame.Translate

@@ -648,13 +648,6 @@ theorem causalHashQuery_preserves_invariants (r : LeafRange)
       ((globalCausalAttackerHashQueryFromHigh (globalChainValueHighTableOfEdges right.2)
         right.1.1.secretKey x).run s)).run)) :
     UnrevealedOutside r res.1.2 ∧ CacheNoneOnPrunedChain r left res.1.2 := by
-  have hcache_upd : ∀ (c' : QueryCache HashSpec),
-      (∀ y, y ≠ x → c' y = s.cache y) →
-      CacheNoneOnPrunedChain r left { s with cache := c' } := by
-    intro c' hc' y hpl hy
-    have hne : y ≠ x := fun hxy ↦ hnohit (hxy ▸ ⟨hpl, hy⟩)
-    rw [hc' y hne]
-    exact hnone y hpl hy
   have hhash_step : ∀ (rec : GlobalCausalHashState),
       rec.cache = s.cache → rec.revealed = s.revealed →
       ∀ (r' : (HashOutput × GlobalCausalHashState) ×
@@ -1062,18 +1055,35 @@ private theorem globalHighMonitoredVerifierImpl_run_hash
           ((globalCausalAttackerHashQueryFromHigh (globalChainValueHighTableOfEdges right.2)
             right.1.1.secretKey x).run highState.1.causal)).run) := rfl
 
-private theorem globalFirstLaneExactTracedDetailedExecution_run
-    (adversary : Adversary) (keyView : ProgrammedGlobalChainKeygenView)
-    (edgeHigh : GlobalChainEdgeIndex → Residual) (initial : GlobalHighDirectTracedState) :
-    (globalFirstLaneExactTracedDetailedExecution adversary keyView edgeHigh).run initial =
-      (do
-        let result ← (simulateQ (globalFirstLaneExactTracedMappedAdversaryImpl keyView edgeHigh)
-          (adversary.main keyView.publicKey)).run initial
-        let verified ← (simulateQ (globalFirstLaneExactTracedVerifierImpl keyView edgeHigh)
-          (Concrete.scheme.verify keyView.publicKey result.1.leafIndex result.1.message
-            result.1.signature)).run result.2
-        pure ((result.1, verified.1),
-          firstLaneAppendVerificationState keyView.secretKey result.1 result.2 verified.2)) := rfl
+private theorem globalMonitoredCausalResult_bad_of_probeThenFresh
+    (right : KeygenViewWithBaseHigh) (highState : GlobalMonitoredTracedState) (x : HashInput)
+    (monitor : AdaptiveRevealMonitor.State GlobalChainValueIndex)
+    (hobs : RevealProbeOracleSimulation.advanceObserved right.1.2
+      AdaptiveRevealMonitor.State.empty highState.1.trace = some monitor)
+    (index : GlobalChainValueIndex) (target : Digest)
+    (hplan : globalFilteredCausalAttackerHashPlan right.1.1.secretKey x highState.1.causal =
+      .probeThenFresh index target)
+    (hmon_hid : monitor.revealed index = none)
+    (hhit : right.1.2 index = target)
+    (raw : HashOutput × GlobalMonitoredCausalState)
+    (hraw : raw ∈ support (globalMonitoredCausalResult highState.1 <$>
+      (simulateQ (RevealProbeOracleSimulation.eagerTraceImpl right.1.2)
+        ((globalCausalAttackerHashQueryFromHigh (globalChainValueHighTableOfEdges right.2)
+          right.1.1.secretKey x).run highState.1.causal)).run)) :
+    raw.2.bad right.1.2 := by
+  rw [support_map] at hraw
+  obtain ⟨step, hstep, rfl⟩ := hraw
+  rw [simulate_eagerTrace_globalCausalAttackerHashQueryFromHigh_probeThenFresh
+    right.1.2 (globalChainValueHighTableOfEdges right.2) right.1.1.secretKey x
+    highState.1.causal index target hplan, support_map] at hstep
+  obtain ⟨raw2, _, rfl⟩ := hstep
+  have hrun := globalRunObserved_probe_hit_hidden right.1.2 monitor index target [] hmon_hid hhit
+  unfold GlobalMonitoredCausalState.bad GlobalMonitoredCausalState.observed
+    globalMonitoredCausalResult
+  dsimp only
+  rw [RevealProbeOracleSimulation.advanceObserved_append, hobs]
+  exact (RevealProbeOracleSimulation.advanceObserved_eq_none_iff_runObserved_eq_true
+    right.1.2 monitor _).2 hrun
 
 private theorem exists_highResult_of_firstLane_action
     (keyView : ProgrammedGlobalChainKeygenView) (base : GlobalChainValueIndex → Digest)
@@ -1187,23 +1197,8 @@ theorem firstLane_combinedHit_of_prunedHit_adversary (r : LeafRange) (used : Nat
   have hbad : highResult.2.1.bad right.1.2 := by
     rw [globalHighMonitoredMappedAdversaryImpl_run_hash, support_map] at hhigh_mem
     obtain ⟨raw, hraw, rfl⟩ := hhigh_mem
-    rw [support_map] at hraw
-    obtain ⟨step, hstep, rfl⟩ := hraw
-    rw [simulate_eagerTrace_globalCausalAttackerHashQueryFromHigh_probeThenFresh
-      right.1.2 (globalChainValueHighTableOfEdges right.2) right.1.1.secretKey x
-      highState.1.causal index target hplan, support_map] at hstep
-    obtain ⟨raw2, _, rfl⟩ := hstep
-    have hmon_hid : monitor.revealed index = none := by rw [hrev_eq]; exact hhidden
-    have hrun := globalRunObserved_probe_hit_hidden right.1.2 monitor index target [] hmon_hid hhit
-    unfold GlobalMonitoredCausalState.bad GlobalMonitoredCausalState.observed
-      globalMonitoredCausalResult
-    dsimp only
-    rw [RevealProbeOracleSimulation.advanceObserved_append]
-    have hobs' : RevealProbeOracleSimulation.advanceObserved right.1.2
-        AdaptiveRevealMonitor.State.empty highState.1.trace = some monitor := hobs
-    rw [hobs']
-    exact (RevealProbeOracleSimulation.advanceObserved_eq_none_iff_runObserved_eq_true
-      right.1.2 monitor _).2 hrun
+    exact globalMonitoredCausalResult_bad_of_probeThenFresh right highState x monitor hobs
+      index target hplan (by rw [hrev_eq]; exact hhidden) hhit raw hraw
   exact hfacts.combinedHit_of_bad right.1.2 hbad
 
 /-- Same forced `CombinedHit` for a pruned-hit verifier hash query. -/
@@ -1252,181 +1247,9 @@ theorem firstLane_combinedHit_of_prunedHit_verifier (r : LeafRange) (used : Nat)
   have hbad : highResult.2.1.bad right.1.2 := by
     rw [globalHighMonitoredVerifierImpl_run_hash, support_map] at hhigh_mem
     obtain ⟨raw, hraw, rfl⟩ := hhigh_mem
-    rw [support_map] at hraw
-    obtain ⟨step, hstep, rfl⟩ := hraw
-    rw [simulate_eagerTrace_globalCausalAttackerHashQueryFromHigh_probeThenFresh
-      right.1.2 (globalChainValueHighTableOfEdges right.2) right.1.1.secretKey x
-      highState.1.causal index target hplan, support_map] at hstep
-    obtain ⟨raw2, _, rfl⟩ := hstep
-    have hmon_hid : monitor.revealed index = none := by rw [hrev_eq]; exact hhidden
-    have hrun := globalRunObserved_probe_hit_hidden right.1.2 monitor index target [] hmon_hid hhit
-    unfold GlobalMonitoredCausalState.bad GlobalMonitoredCausalState.observed
-      globalMonitoredCausalResult
-    dsimp only
-    rw [RevealProbeOracleSimulation.advanceObserved_append]
-    have hobs' : RevealProbeOracleSimulation.advanceObserved right.1.2
-        AdaptiveRevealMonitor.State.empty highState.1.trace = some monitor := hobs
-    rw [hobs']
-    exact (RevealProbeOracleSimulation.advanceObserved_eq_none_iff_runObserved_eq_true
-      right.1.2 monitor _).2 hrun
+    exact globalMonitoredCausalResult_bad_of_probeThenFresh right highState x monitor hobs
+      index target hplan (by rw [hrev_eq]; exact hhidden) hhit raw hraw
   exact hfacts.combinedHit_of_bad right.1.2 hbad
-
-/-! ## Bounded coupling with `OnlyQueries` -/
-
-/-- Version of `relTriple_simulateQ_bind_bounded_firstLane` that threads an `OnlyQueries P`
-hypothesis to `stepCoupling`. -/
-theorem relTriple_simulateQ_bind_bounded_firstLane_only
-    {ι : Type _} {Index : Type _} {σ₁ : Type _} {σ₂ : Type _} {α : Type _} {β : Type _}
-    {spec : OracleSpec ι}
-    [Fintype Index] [DecidableEq Index]
-    (table : Index → Digest)
-    (P : spec.Domain → Prop)
-    (leftImpl : QueryImpl spec (StateT σ₁ ProbComp))
-    (rightImpl : QueryImpl spec
-      (StateT σ₂ (OracleComp (FirstLaneOracleSimulation.World Index))))
-    (leftFinish : α → σ₁ → ProbComp (β × σ₁))
-    (rightFinish : α → σ₂ →
-      OracleComp (FirstLaneOracleSimulation.World Index) (β × σ₂))
-    (cost : spec.Domain → Nat)
-    (stateRel : σ₁ → σ₂ → FirstLaneOracleSimulation.ActionTrace Index → Prop)
-    (accounted : σ₁ → Nat → Prop)
-    (Budget : OracleComp spec α → Nat → σ₁ → Prop)
-    (stepBudget : ∀ (input : spec.Domain)
-      (next : spec.Range input → OracleComp spec α) (fuel : Nat)
-      (leftState : σ₁) (result : spec.Range input × σ₁),
-      Budget (liftM (spec.query input) >>= next) fuel leftState →
-      result ∈ support ((leftImpl input).run leftState) →
-      cost input ≤ fuel ∧ Budget (next result.1) (fuel - cost input) result.2)
-    (stepCoupling : ∀ (used : Nat) (input : spec.Domain)
-      (leftState : σ₁) (rightState : σ₂)
-      (trace : FirstLaneOracleSimulation.ActionTrace Index),
-      P input →
-      stateRel leftState rightState trace →
-      FirstLaneOracleSimulation.hazardCount trace ≤ used →
-      accounted leftState used →
-      RelTriple ((leftImpl input).run leftState)
-        ((simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table)
-          ((rightImpl input).run rightState)).run)
-        (fun leftResult rightResult ↦
-          (leftResult.1 = rightResult.1.1 ∧
-            stateRel leftResult.2 rightResult.1.2 (trace ++ rightResult.2) ∧
-            FirstLaneOracleSimulation.hazardCount (trace ++ rightResult.2) ≤ used + cost input ∧
-            accounted leftResult.2 (used + cost input)) ∨
-          (FirstLaneOracleSimulation.CombinedHit table (trace ++ rightResult.2) ∧
-            FirstLaneOracleSimulation.hazardCount (trace ++ rightResult.2) ≤ used + cost input)))
-    (countLimit hitLimit : Nat)
-    (terminalCoupling : ∀ (value : α) (used fuel : Nat)
-      (leftState : σ₁) (rightState : σ₂)
-      (trace : FirstLaneOracleSimulation.ActionTrace Index),
-      Budget (pure value) fuel leftState →
-      stateRel leftState rightState trace →
-      FirstLaneOracleSimulation.hazardCount trace ≤ used →
-      accounted leftState used →
-      used + fuel ≤ countLimit →
-      RelTriple (leftFinish value leftState)
-        ((simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table)
-          (rightFinish value rightState)).run)
-        (fun leftResult rightResult ↦
-          (leftResult.1 = rightResult.1.1 ∧
-            stateRel leftResult.2 rightResult.1.2 (trace ++ rightResult.2) ∧
-            FirstLaneOracleSimulation.hazardCount (trace ++ rightResult.2) ≤ countLimit) ∨
-          FirstLaneOracleSimulation.CombinedHit table
-            (FirstLaneOracleSimulation.enforceHazardTrace hitLimit (trace ++ rightResult.2))))
-    (used fuel : Nat)
-    (computation : OracleComp spec α)
-    (honly : AllQueriesSatisfy computation P)
-    (leftState : σ₁) (rightState : σ₂)
-    (hbudget : Budget computation fuel leftState)
-    (trace : FirstLaneOracleSimulation.ActionTrace Index)
-    (hstate : stateRel leftState rightState trace)
-    (hcount : FirstLaneOracleSimulation.hazardCount trace ≤ used)
-    (haccounted : accounted leftState used)
-    (htotal : used + fuel ≤ countLimit)
-    (hlimits : countLimit ≤ hitLimit) :
-    RelTriple
-      ((simulateQ leftImpl computation).run leftState >>= fun result ↦
-        leftFinish result.1 result.2)
-      ((simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table) (do
-        let result ← (simulateQ rightImpl computation).run rightState
-        rightFinish result.1 result.2)).run)
-      (fun leftResult rightResult ↦
-        (leftResult.1 = rightResult.1.1 ∧
-          stateRel leftResult.2 rightResult.1.2 (trace ++ rightResult.2) ∧
-          FirstLaneOracleSimulation.hazardCount (trace ++ rightResult.2) ≤ countLimit) ∨
-        FirstLaneOracleSimulation.CombinedHit table
-          (FirstLaneOracleSimulation.enforceHazardTrace hitLimit (trace ++ rightResult.2))) := by
-  induction computation using OracleComp.inductionOn generalizing leftState rightState trace used fuel with
-  | pure value =>
-      simp only [simulateQ_pure, StateT.run_pure, pure_bind]
-      exact terminalCoupling value used fuel leftState rightState trace hbudget
-        hstate hcount haccounted htotal
-  | query_bind input next ih =>
-      rw [allQueriesSatisfy_query_bind_iff] at honly
-      obtain ⟨hP, hnext_only⟩ := honly
-      simp only [StateT.run_bind, simulateQ_bind, WriterT.run_bind',
-        simulateQ_spec_query, bind_assoc]
-      apply relTriple_bind (relTriple_with_support
-        (stepCoupling used input leftState rightState trace hP hstate hcount haccounted))
-      intro headLeft headRight hhead
-      have hnextBudget := stepBudget input next fuel leftState headLeft hbudget hhead.2.1
-      rcases hhead.1 with hgood | hhit
-      · obtain ⟨hvalue, hnextState, hnextCount, hnextAccounted⟩ := hgood
-        have hnextBudget' : Budget (next headRight.1.1) (fuel - cost input) headLeft.2 := by
-          rw [← hvalue]; exact hnextBudget.2
-        let appendTrace := fun result :
-            ((β × σ₂) × FirstLaneOracleSimulation.ActionTrace Index) ↦
-          Prod.map id (fun tail ↦ headRight.2 ++ tail) result
-        have hrec := ih headRight.1.1 (used + cost input) (fuel - cost input)
-          (hnext_only headRight.1.1) headLeft.2 headRight.1.2 hnextBudget' (trace ++ headRight.2)
-          hnextState hnextCount hnextAccounted (by omega)
-        rw [simulateQ_bind, WriterT.run_bind'] at hrec
-        change RelTriple _ _ _ at hrec
-        have hlifted : RelTriple
-            (id <$> ((simulateQ leftImpl (next headRight.1.1)).run headLeft.2 >>=
-              fun result ↦ leftFinish result.1 result.2))
-            (appendTrace <$>
-              (do
-                let handled ←
-                  (simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table)
-                    ((simulateQ rightImpl (next headRight.1.1)).run headRight.1.2)).run
-                Prod.map id (fun tail ↦ handled.2 ++ tail) <$>
-                  (simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table)
-                    (rightFinish handled.1.1 handled.1.2)).run))
-            (fun leftResult rightResult ↦
-              (leftResult.1 = rightResult.1.1 ∧
-                stateRel leftResult.2 rightResult.1.2 (trace ++ rightResult.2) ∧
-                FirstLaneOracleSimulation.hazardCount (trace ++ rightResult.2) ≤ countLimit) ∨
-              FirstLaneOracleSimulation.CombinedHit table
-                (FirstLaneOracleSimulation.enforceHazardTrace hitLimit
-                  (trace ++ rightResult.2))) := by
-          apply relTriple_map
-          apply relTriple_post_mono hrec
-          intro leftResult rightResult hresult
-          simpa [appendTrace, Prod.map, List.append_assoc] using hresult
-        rw [hvalue]
-        change RelTriple _ (appendTrace <$> _) _
-        simpa only [id_map] using hlifted
-      · obtain ⟨hhit, hnextCount⟩ := hhit
-        have hnextLimit : FirstLaneOracleSimulation.hazardCount
-            (trace ++ headRight.2) ≤ hitLimit := hnextCount.trans (by omega)
-        have henforced : FirstLaneOracleSimulation.CombinedHit table
-            (FirstLaneOracleSimulation.enforceHazardTrace hitLimit (trace ++ headRight.2)) := by
-          rw [FirstLaneOracleSimulation.enforceHazardTrace_eq_self_of_count_le
-            (trace ++ headRight.2) hitLimit hnextLimit]
-          exact hhit
-        apply relTriple_post_mono
-          (relTriple_enforcedHit_append table hitLimit trace headRight.2 henforced
-            ((simulateQ leftImpl (next headLeft.1)).run headLeft.2 >>=
-              fun result ↦ leftFinish result.1 result.2)
-            (do
-              let handled ←
-                (simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table)
-                  ((simulateQ rightImpl (next headRight.1.1)).run headRight.1.2)).run
-              Prod.map id (fun tail ↦ handled.2 ++ tail) <$>
-                (simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table)
-                  (rightFinish handled.1.1 handled.1.2)).run))
-        intro _leftResult _rightResult hresult
-        exact Or.inr (by simpa [List.append_assoc] using hresult)
 
 /-! ## Enriched state relation and step couplings -/
 
@@ -1558,7 +1381,7 @@ theorem relTriple_sourcePruned_firstLane_verifier_boundedHit (r : LeafRange)
         · exact Or.inr hhit'
       rw [id_map] at hmapped
       exact hmapped
-  have hmain := relTriple_simulateQ_bind_bounded_firstLane_only right.1.2
+  have hmain := relTriple_simulateQ_bind_bounded_firstLane_of_allQueries right.1.2
     (fun _ ↦ True)
     (sourcePrunedTracedVerifierImpl r left)
     (globalFirstLaneExactTracedVerifierImpl right.1.1 right.2)
@@ -1800,7 +1623,7 @@ theorem relTriple_sourcePruned_firstLane_detailedExecution_boundedHit (r : LeafR
         forgery.signature)).run initial
     pure ((forgery, verified.1),
       firstLaneAppendVerificationState right.1.1.secretKey forgery initial verified.2)
-  have hcoupling := relTriple_simulateQ_bind_bounded_firstLane_only right.1.2
+  have hcoupling := relTriple_simulateQ_bind_bounded_firstLane_of_allQueries right.1.2
     (fun | .inl _ => True | .inr req => ActiveLeaf r req.leafIndex)
     (sourcePrunedTracedMappedAdversaryImpl r left)
     (globalFirstLaneExactTracedMappedAdversaryImpl right.1.1 right.2)

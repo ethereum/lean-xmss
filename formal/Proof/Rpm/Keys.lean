@@ -1,7 +1,7 @@
 module
 
 public import Proof.Rpm.Security
-public import Proof.Pruned.Security
+public import Proof.Rpm.Bridge
 
 @[expose] public section
 

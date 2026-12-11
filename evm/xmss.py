@@ -1,9 +1,8 @@
 """leanXMSS in Python, used by gen.py to make the EVM test vectors. It is not the specification: that is
 formal/Scheme/Spec.lean, which this file follows definition by definition (Lean's signer also stops its search
-after 2^32 attempts). `keygen_range` makes a pruned key, over a range of leaf indices, the subtrees outside it
-replaced by surrogate nodes; it is outside the specification, whose key, over every leaf index, hashes 2^32
-one-time keys. `python3 evm/xmss.py` signs and verifies one message with a key over 2^10 leaf indices, in a few
-minutes."""
+after 2^32 attempts). `keygen_range` makes a key over a range of leaf indices, the subtrees outside it
+replaced by surrogate nodes (`Spec.keygen` with `first` and `last`; `0..=2^32 - 1` is the full key).
+`python3 evm/xmss.py` signs and verifies one message with a key over 2^10 leaf indices, in a few minutes."""
 
 N = 18                  # bytes of a hash value, of the public parameter and of the randomizer
 V, W, T = 72, 4, 147    # WOTS+C: V chains of W positions (2-bit digits), digits of sum T
@@ -157,7 +156,7 @@ def climb(P, value, e, path):
 
 def merkle(P, first, leaves, height, other=None):
     """The levels 0 to height above `leaves`, the leaves from index `first` on. A node whose subtree holds none
-    of them is `other(z, j)` (a pruned key's surrogate); the specification's tree has none."""
+    of them is `other(z, j)` (a pruned key's surrogate)."""
     levels = [leaves]
     for z in range(1, height + 1):
         low, base = levels[-1], first >> (z - 1)
@@ -171,7 +170,7 @@ def merkle(P, first, leaves, height, other=None):
 
 def keygen_range(S, first, last):
     """A key over the leaf indices first..last: the subtrees outside are surrogates, read from SHAKE256 of the seed,
-    and P binds the range. Over every leaf index it is the specification's key, which hashes 2^32 one-time keys."""
+    and P binds the range. Over every leaf index (0..2^H - 1) it is the full key, which hashes 2^32 one-time keys."""
     P, prf = keys(S, first, last)
 
     def surrogate(z, j):
