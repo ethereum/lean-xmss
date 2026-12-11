@@ -15,7 +15,7 @@ game's permutation calls `Q ≤ q + 2^100`. Below `2^159` calls the last two ter
 (`rpmBound_le_two`), and the bound is `(2q + ownModelSlack + 1) · 2^-160`: security of `Spec.scheme`
 at `bits` bits whenever `ownModelSlack + 1 ≤ 126 · 2^(160 - bits)`, `126` the calls of an accepting
 verification (`spec_stronglyUnforgeable_of_slack`), so at 159 bits (`spec_stronglyUnforgeable_159`,
-`ownModelSlack + 1 = 250 = 126 · 2`).
+`ownModelSlack + 1 = 250 ≤ 252 = 126 · 2`).
 -/
 
 open ENNReal

@@ -75,7 +75,7 @@ def n_sum(v, q, s):
     return poly[s] if 0 <= s < len(poly) else 0
 
 
-KEYS = cost(TAG + 4 + 4 + 4 + ADRS + SEED)  # P and SK.prf: SHAKE256(tag || 0^4 || first || last || ADRS || S), 52 bytes
+KEYS = cost(TAG + 4 + 4 + 4 + ADRS + SEED)  # P and SK.prf: SHAKE256(tag || 0^4 || first || last || ADRS || S), 74 bytes read to 52
 SECRETS = derive(CHAINS)                   # the chain starts of a one-time key: one SHAKE256 call, 1,600 bytes
 STEP = call(N)                             # a chain step
 LEAF = call(CHAINS * N)                    # a one-time public key, from its chain ends

@@ -89,7 +89,7 @@ theorem weight_pow (B : Nat) :
 /-- The number of digit words of sum `s`. -/
 def codeCount (s : Nat) : Nat := (Finset.univ.filter (fun x : Encoding => digitSum x = s)).card
 
-theorem sum_lt_217 (x : Encoding) : digitSum x < 241 := by
+theorem sum_lt_241 (x : Encoding) : digitSum x < 241 := by
   have : digitSum x ≤ ∑ _i : ChainIndex, 3 := by
     rw [digitSum]
     exact Finset.sum_le_sum (fun i _ => Nat.le_of_lt_succ (x i).isLt)
@@ -102,7 +102,7 @@ set_option maxRecDepth 100000 in
 theorem sum_encoding_pow (B : Nat) :
     ∑ x : Encoding, B ^ (digitSum x) = ∑ s ∈ range 241, codeCount s * B ^ s := by
   rw [← Finset.sum_fiberwise_of_maps_to (g := digitSum) (t := range 241)
-    (fun x _ => Finset.mem_range.mpr (sum_lt_217 x)) (fun x => B ^ (digitSum x))]
+    (fun x _ => Finset.mem_range.mpr (sum_lt_241 x)) (fun x => B ^ (digitSum x))]
   apply Finset.sum_congr rfl
   intro s _
   rw [Finset.sum_congr rfl (fun x hx => by rw [(Finset.mem_filter.mp hx).2]),
@@ -124,7 +124,7 @@ theorem codeCount_target_eq_digit :
   exact (digit_of_sum base (by decide) codeCount codeCount_lt_base 241 targetSum (by decide)).symm
 
 /-- `[z^160](1 + z + z^2 + z^3)^80`, of `4^80 = 2^160` digit words: a uniform digest is a codeword
-with probability about `2^-16.988`. -/
+with probability about `2^-16.364`. -/
 theorem codeCount_target : codeCount targetSum = 17326145386381819991965458544813820423464375 := by
   rw [codeCount_target_eq_digit, weight_eq]
   decide

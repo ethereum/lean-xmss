@@ -29,7 +29,7 @@ theorem stronglyUnforgeable_of_advantageAtMost {N slack bits : ℕ} {bound : ℕ
   stronglyUnforgeable_spec h hN hbound Spec.encoding hslack
 
 /-- **Security of `Spec.scheme`** from a bound `(a·q + c) · 2^-(bits + k)` below `2^bits` calls,
-with `a ≤ 2^k` and `c ≤ 126 · 2^k`: for `(2q + c) · 2^-160`, 159 bits when `c ≤ 250`. -/
+with `a ≤ 2^k` and `c ≤ 126 · 2^k`: for `(2q + c) · 2^-160`, 159 bits when `c ≤ 252`. -/
 theorem stronglyUnforgeable_of_scaled {N a c k bits : ℕ} {bound : ℕ → ℝ≥0∞}
     (h : SufCma.AdvantageAtMost RandomPermutationModel.sufCmaScheme N bound)
     (hN : lifetime ≤ N)

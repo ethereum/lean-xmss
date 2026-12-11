@@ -165,12 +165,12 @@ theorem runFixed_digits (P root : Digest) (key : LeafIndex) (msg : Message) (R :
   set q := i.val / 4
   set r := 3 - i.val % 4 with hr
   have hr3 : r ≤ 3 := by omega
-  have h18 : (256 : ℕ) ^ 20 = 256 ^ q * 256 ^ (20 - q) := by rw [← pow_add]; congr 1; omega
+  have h20 : (256 : ℕ) ^ 20 = 256 ^ q * 256 ^ (20 - q) := by rw [← pow_add]; congr 1; omega
   have hK : (256 : ℕ) ^ (20 - q) = 4 ^ r * (4 * 4 ^ (3 - r) * 256 ^ (19 - q)) := by
     rw [show (256 : ℕ) = 4 ^ 4 by norm_num, ← pow_mul, ← pow_mul, ← pow_succ', ← pow_add, ← pow_add]
     congr 1
     omega
-  rw [h18, Nat.mod_mul_right_div_self, hK, Nat.mod_mul_right_div_self,
+  rw [h20, Nat.mod_mul_right_div_self, hK, Nat.mod_mul_right_div_self,
     Nat.mod_mod_of_dvd _ (Dvd.intro _ (mul_assoc _ _ _).symm)]
 
 theorem sum_digitList (d : Digest) : (digitList d).sum = digitSum (digestDigits d : Encoding) := by

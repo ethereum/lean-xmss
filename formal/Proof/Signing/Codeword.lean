@@ -61,7 +61,7 @@ theorem weight_pow (B : ℕ) :
   refine sum_congr rfl fun g _ ↦ ?_
   rw [prod_pow_eq_pow_sum]
 
-theorem sum_lt_217 (g : Fin 80 → Fin 4) : ∑ i, (g i).val < 241 := by
+theorem sum_lt_241 (g : Fin 80 → Fin 4) : ∑ i, (g i).val < 241 := by
   have : ∑ i, (g i).val ≤ ∑ _i : Fin 80, 3 := sum_le_sum fun i _ ↦ Nat.le_of_lt_succ (g i).isLt
   simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul] at this
   omega
@@ -70,7 +70,7 @@ set_option maxRecDepth 100000 in
 theorem sum_word_pow (B : ℕ) :
     ∑ g : Fin 80 → Fin 4, B ^ (∑ i, (g i).val) = ∑ s ∈ range 241, codeCount s * B ^ s := by
   rw [← sum_fiberwise_of_maps_to (g := fun g : Fin 80 → Fin 4 ↦ ∑ i, (g i).val) (t := range 241)
-    (fun g _ ↦ mem_range.mpr (sum_lt_217 g))]
+    (fun g _ ↦ mem_range.mpr (sum_lt_241 g))]
   refine sum_congr rfl fun s _ ↦ ?_
   rw [sum_congr rfl fun g hg ↦ by rw [(mem_filter.mp hg).2], sum_const, codeCount, smul_eq_mul]
 

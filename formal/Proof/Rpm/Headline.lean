@@ -45,7 +45,7 @@ theorem stronglyUnforgeable_spec {N slack bits : ℕ} {bound : ℕ → ℝ≥0�
 
 /-- **Security of `Spec.scheme`** from a bound `(a·q + c) · 2^-(bits + k)` below `2^bits` calls,
 with `a ≤ 2^k` and `c ≤ 126 · 2^k`: for the bound `(2q + c) · 2^-160`, 158 bits when `c ≤ 504`
-(`a = 2`, `k = 2`), 159 bits when `c ≤ 250` (`k = 1`). -/
+(`a = 2`, `k = 2`), 159 bits when `c ≤ 252` (`k = 1`). -/
 theorem stronglyUnforgeable_spec_of_scaled {N a c k bits : ℕ} {bound : ℕ → ℝ≥0∞}
     (h : SufCma.AdvantageAtMost RandomPermutationModel.sufCmaScheme N bound)
     (hN : lifetime ≤ N)

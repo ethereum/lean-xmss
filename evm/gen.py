@@ -226,7 +226,8 @@ def verifier_source():
     M_AT = 3 * N + len(FRAME)                               # the message in the digest input
     DIGEST = M_AT + xmss.MSG_LEN + 4
     assert AD + 32 > PL and LEAF >= PAIR - N + 32 and LEAF >= PL + 32 and W == 4 and PER == 4 and V <= 256
-    assert len(FRAME) <= 32 and 3 * N + 32 <= M_AT + 32 and TAIL == 8 and DIGEST == 124 and H == 32
+    # FRAME is written as one word at 3 N; m0, written after it at M_AT = 3 N + len(FRAME), overwrites its zero tail
+    assert len(FRAME) <= 32 and TAIL == 8 and DIGEST == 124 and H == 32
     assert max(xmss.CHAIN, xmss.WOTS_PK, xmss.TREE) < 256
     at_r, at_v, at_path = SIG_AT, SIG_AT + N, SIG_AT + N + N * V
     assert at_path + N * H == SIG_AT + SIG

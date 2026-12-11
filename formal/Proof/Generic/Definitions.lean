@@ -23,7 +23,7 @@ open OracleComp OracleSpec ENNReal
 The scheme of `Scheme/Spec.lean`: one Merkle tree of height 32 over the `2^32` WOTS+C
 one-time keys. A leaf index `idx < 2^32` signs with key `idx`.
 
-* WOTS+C: 80 chains of 4 positions. An 20-byte digest is read as 80 base-4 digits, each byte's most
+* WOTS+C: 80 chains of 4 positions. A 20-byte digest is read as 80 base-4 digits, each byte's most
   significant digit first (FIPS 205's `base_2b`), one per chain; it is a codeword when they sum to
   160.
 * Every addressed hash input is `P || A || X`: the 20-byte public parameter, FIPS 205's 22-byte
