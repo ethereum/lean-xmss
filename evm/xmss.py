@@ -1,14 +1,12 @@
 """leanXMSS in Python, used by gen.py to make the EVM test vectors. It is not the specification: that is
-formal/Scheme/Spec.lean, which this file follows definition by definition (Lean's signer also stops its search
-after 2^32 attempts). `keygen_range` makes a pruned key, over a range of leaf indices, the subtrees outside it
-replaced by surrogate nodes; it is outside the specification, whose key, over every leaf index, hashes 2^32
-one-time keys. `python3 evm/xmss.py` signs and verifies one message with a key over 2^10 leaf indices, in a few
-minutes."""
+formal/Scheme/Spec.lean, which this file follows definition by definition. `keygen_range` makes a pruned
+key, over a range of leaf indices, the subtrees outside it replaced by surrogate nodes; it is outside the
+specification, whose key, over every leaf index, hashes 2^32 one-time keys. `python3 evm/xmss.py` signs
+and verifies one message with a key over 2^10 leaf indices, in a few minutes."""
 
 N = 18                  # bytes of a hash value, of the public parameter and of the randomizer
 V, W, T = 72, 4, 147    # WOTS+C: V chains of W positions (2-bit digits), digits of sum T
 H = 32                  # the height of the tree: 2^32 one-time keys
-CACHED = 10             # the secret key keeps the levels of the tree from 10 up; the signer rebuilds the rest
 MSG_LEN = 36            # bytes of a message
 SIG = 4 + N + V * N + H * N     # leaf index, randomizer, chain values, path: 1,894 bytes
 ATTEMPTS = 2**32        # the signer's search stops after this many randomizers
@@ -172,6 +170,7 @@ def merkle(P, first, leaves, height, other=None):
 def keygen_range(S, first, last):
     """A key over the leaf indices first..last: the subtrees outside are surrogates, read from SHAKE256 of the seed,
     and P binds the range. Over every leaf index it is the specification's key, which hashes 2^32 one-time keys."""
+    assert len(S) == 32 and 0 <= first <= last < 2**H
     P, prf = keys(S, first, last)
 
     def surrogate(z, j):
@@ -187,10 +186,13 @@ def sign(sk, e, m):
     S, P, prf, root, first, last, levels, surrogate = sk
     assert len(m) == MSG_LEN and first <= e <= last
     R0 = int.from_bytes(keccak256(prf + P + FRAME + m + be32(e))[:N], "big")
-    c = 0
-    while sum(x := digits(P, root, e, m, R := ((R0 + c) % 2**(8 * N)).to_bytes(N, "big"))) != T:
-        c += 1
-    assert c < ATTEMPTS
+    for c in range(ATTEMPTS):
+        R = ((R0 + c) % 2**(8 * N)).to_bytes(N, "big")
+        x = digits(P, root, e, m, R)
+        if sum(x) == T:
+            break
+    else:
+        return None
     starts = wots_secrets(P, S, e)
     values = [chain(P, e, i, starts[i], 0, x[i]) for i in range(V)]
     path = [levels[z][(e >> z ^ 1) - (first >> z)] if 0 <= (e >> z ^ 1) - (first >> z) < len(levels[z])

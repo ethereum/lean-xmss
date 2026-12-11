@@ -99,11 +99,11 @@ def ones(lane, count, at=0):
 
 
 def digit_sum():
-    """The sum of the V digits of DB bits, the first 8 N bytes of the word `d`, in lanes: the Yul statements that
+    """The sum of the V digits of DB bits, the first N bytes of the word `d`, in lanes: the Yul statements that
     set `x`, the Yul expression of the sum, and the same computation in Python, over 256-bit words.
 
     No lane carries, for any word. A first fold adds the two digits of each lane of 4 bits, at most 6 < 2^4; a
-    second adds the two 4-bit lanes of each byte (four digits), at most 12 < 2^8. Both keep only the first 8 N bytes
+    second adds the two 4-bit lanes of each byte (four digits), at most 12 < 2^8. Both keep only the first N bytes
     (their masks are zero below). The product by the sum of 2^(8 j), j < N, holds in its byte k the sum of the
     bytes k to k + N - 1 below it in the word, at most 18 x 12 = 216 < 2^8, so no partial sum reaches the byte above,
     and its top byte, the sum of all the bytes of the code, is the sum of the digits; the product is taken mod 2^256,
