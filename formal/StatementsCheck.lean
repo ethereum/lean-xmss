@@ -88,6 +88,10 @@ example : leanXMSS.Spec.CACHED = 10 := rfl
 example : leanXMSS.Spec.MSG_LEN = 40 := rfl
 example : leanXMSS.Spec.SIG = 2260 := rfl
 example : leanXMSS.Spec.ATTEMPTS = 4294967296 := rfl
+example : leanXMSS.Spec.CONTEXT = "leanXMSS:h32w4T160".toUTF8.toList := rfl
+example : leanXMSS.Spec.FRAME =
+    [0x00, 0x12, 0x6c, 0x65, 0x61, 0x6e, 0x58, 0x4d, 0x53, 0x53, 0x3a, 0x68, 0x33, 0x32, 0x77, 0x34, 0x54, 0x31, 0x36, 0x30] := by
+  decide +kernel
 
 
 /-! ## The model

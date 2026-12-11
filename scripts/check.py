@@ -13,7 +13,8 @@
 
 The proofs are checked by `lake build`, not here: it also runs formal/AxiomsCheck.lean (the theorems use no
 `sorry` and no axiom beyond Lean's three). formal/StatementsCheck.lean states the security level, the
-parameters and the costs to Lean, which fails to build if a theorem or a definition differs.
+parameters, the message context and the costs to Lean, which fails to build if a theorem or a definition
+differs.
 """
 
 import glob
@@ -69,7 +70,10 @@ parameters = dict(N=S.N, V=S.CHAINS, W=S.CHAIN_LENGTH, T=S.TARGET_SUM, H=S.H, CA
 figures = {
     "BITS": S.BITS, "KEYGEN": S.keygen(), "VERIFY": S.VERIFY,
     "SIGN_WITHIN": S.sign_within(160),
-    "PARAMETERS": "".join(f"example : leanXMSS.Spec.{f} = {v} := rfl\n" for f, v in parameters.items()),
+    "PARAMETERS": "".join(f"example : leanXMSS.Spec.{f} = {v} := rfl\n" for f, v in parameters.items())
+    # the message context, and its frame byte by byte (evm/xmss.py's, which the vectors are signed with)
+    + f"example : leanXMSS.Spec.CONTEXT = \"{gen.xmss.CONTEXT.decode()}\".toUTF8.toList := rfl\n"
+    + "example : leanXMSS.Spec.FRAME =\n    [%s] := by\n  decide +kernel\n" % ", ".join("0x%02x" % b for b in gen.xmss.FRAME),
 }
 statements = read("scripts", "StatementsCheck.lean.in")
 for name, value in figures.items():
