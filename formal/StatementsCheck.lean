@@ -85,7 +85,7 @@ example : leanXMSS.Spec.W = 4 := rfl
 example : leanXMSS.Spec.T = 160 := rfl
 example : leanXMSS.Spec.H = 32 := rfl
 example : leanXMSS.Spec.CACHED = 10 := rfl
-example : leanXMSS.Spec.MSG_LEN = 36 := rfl
+example : leanXMSS.Spec.MSG_LEN = 40 := rfl
 example : leanXMSS.Spec.SIG = 2260 := rfl
 example : leanXMSS.Spec.ATTEMPTS = 4294967296 := rfl
 

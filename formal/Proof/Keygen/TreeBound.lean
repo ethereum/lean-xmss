@@ -124,10 +124,10 @@ theorem Concrete.treeNode_queryBound_leafAddress
 The tree queries only chain, leaf and Merkle domains, so key generation's honest computation makes
 no query a predicate rejecting those domains accepts. -/
 
-/-- A predicate rejecting every tweakable input whose payload is not `86` bytes long, as the
+/-- A predicate rejecting every tweakable input whose payload is not `90` bytes long, as the
 tree's payloads are not (`20`, `40` and `1600` bytes). -/
 def RejectsTree (parameter : PublicParameter) (p : HashInput → Prop) : Prop :=
-  ∀ domain payload, payload.length ≠ 86 → ¬ p (tweakableHashInput parameter domain payload)
+  ∀ domain payload, payload.length ≠ 90 → ¬ p (tweakableHashInput parameter domain payload)
 
 theorem Concrete.tweakableHash_queryBound_zero_of_not
     (parameter : PublicParameter) (domain : HashDomain) (payload : HashInput)

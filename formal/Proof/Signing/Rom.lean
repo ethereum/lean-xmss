@@ -15,12 +15,12 @@ The scheme with Keccak-256 and SHAKE256 queries of two hash oracles (`khH`, `shH
 the specification (`simulate_keygen`, `simulate_signTries`, `simulate_verify`). With the two lazily
 sampled random oracles (`roRun`):
 
-* key generation and the randomizer `R0` hash no search input, an input of 108 or 128 bytes
+* key generation and the randomizer `R0` hash no search input, an input of 112 or 132 bytes
   (`IsSearchInput`) to Keccak-256: a chain step hashes 62 bytes, a leaf `42 + 20 k`, a node at most
-  82, `R0` 120 (`allQ_keygenWith`, `allQ_th`); SHAKE256 is the other oracle;
+  82, `R0` 124 (`allQ_keygenWith`, `allQ_th`); SHAKE256 is the other oracle;
 * so when the signer starts from a cache without its search's inputs (after key generation, say),
   none of them is cached when the search starts: they are the inputs
-  `R ‖ P ‖ root ‖ FRAME ‖ M ‖ BE32 e` (`dIn`), of 108 or 128 bytes as the root has 0 or 20,
+  `R ‖ P ‖ root ‖ FRAME ‖ M ‖ BE32 e` (`dIn`), of 112 or 132 bytes as the root has 0 or 20,
   distinct for distinct attempts (`dIn_inj`), and each attempt draws a fresh answer, which the
   search rejects with probability `rho` (`search_rom`): it makes more than `n` attempts with
   probability at most `rho ^ n`;
@@ -177,8 +177,8 @@ end RoRun
 
 /-! ### Search inputs -/
 
-/-- A search input: 108 or 128 bytes, to Keccak-256. -/
-def IsSearchInput (x : Bytes) : Prop := x.length = 108 ∨ x.length = 128
+/-- A search input: 112 or 132 bytes, to Keccak-256. -/
+def IsSearchInput (x : Bytes) : Prop := x.length = 112 ∨ x.length = 132
 
 /-- The queries other than search inputs. -/
 def NotSearch : Bytes ⊕ (Bytes × XofRead) → Prop
@@ -257,9 +257,9 @@ theorem allQ_shH (d : Bytes) (k : XofRead) : NoSearch (shH d k) :=
   allQ_map _ ((allQueriesSatisfy_query_iff (spec := Hashes) (Sum.inr (d, k)) _).mpr trivial)
 
 /-- The tweakable hash under an `N`-byte parameter and a 22-byte address, of a payload of neither
-66 nor 86 bytes. -/
+70 nor 90 bytes. -/
 theorem allQ_th {P A : Bytes} (hP : P.length = N) (hA : A.length = 22) {y : Bytes}
-    (hy : y.length ≠ 66 ∧ y.length ≠ 86) :
+    (hy : y.length ≠ 70 ∧ y.length ≠ 90) :
     NoSearch (th khH P A y) ∧ ∀ v ∈ support (th khH P A y), v.length = N := by
   refine ⟨allQ_map _ (allQ_khH fun h ↦ ?_), fun v hv ↦ length_of_mem_support_th hv⟩
   simp only [IsSearchInput, List.length_append, hP, hA, N] at h
@@ -516,7 +516,7 @@ theorem search_rom (P root : Bytes) (e : ℕ) (m : Bytes) (R0 : ℕ) :
 
 /-! ### The signer -/
 
-/-- The input of `R0` is no search input: 120 bytes. -/
+/-- The input of `R0` is no search input: 124 bytes. -/
 theorem not_isSearchInput_prfInput {sk : SecretKey} (hP : sk.P.length = N)
     (hprf : sk.prf.length = 32) (e : ℕ) {m : Bytes} (hm : m.length = MSG_LEN) :
     ¬ IsSearchInput (prfInput sk e m) := by

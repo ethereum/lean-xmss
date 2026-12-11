@@ -7,7 +7,7 @@ public import Proof.Correctness.Numbers
 /-!
 # Correctness
 
-An adversary calls `π` and `π⁻¹` and then chooses a 32-byte seed, a leaf index and a 36-byte
+An adversary calls `π` and `π⁻¹` and then chooses a 32-byte seed, a leaf index and a 40-byte
 message. The signer of `Scheme/Spec.lean`, under the keys of that seed, returns a signature of that
 message at that leaf index that the verifier accepts, except with probability `(q + 2^41)² / 2^508`
 over the random permutation, `q` the adversary's calls. A signature that the signer returns always

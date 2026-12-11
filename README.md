@@ -14,8 +14,8 @@ A stateful hash-based signature scheme for Ethereum, with a Lean 4 proof of its 
 | Signature limit  | 2^32 signatures, one per leaf index (stateful: never sign twice at one)    |
 | Signature        | 2,260 B                                                                    |
 | Keys             | 40 B public key, 32 B secret seed                                          |
-| Message          | 36 B                                                                       |
-| EVM execution    | ≤ 16,129 gas, any input (warm call; +2,500 cold; 114 Keccak-256 calls)     |
+| Message          | 40 B                                                                       |
+| EVM execution    | ≤ 16,135 gas, any input (warm call; +2,500 cold; 114 Keccak-256 calls)     |
 | EVM calldata     | 2,500 B                                                                    |
 
 ## Start here

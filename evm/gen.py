@@ -6,7 +6,7 @@
 
 The scheme is xmss.py's: hash values, the public parameter P and the randomizer R of 20 bytes; every tweakable hash
 is Keccak-256(P || ADRSc || payload) truncated to 20 bytes, ADRSc FIPS 205's 22-byte compressed address; one tree of
-height 32 over WOTS+C one-time keys of 80 chains of length 4 whose digits sum to 160; messages of 36 bytes, signatures
+height 32 over WOTS+C one-time keys of 80 chains of length 4 whose digits sum to 160; messages of 40 bytes, signatures
 of 2,260 bytes. Every key and signature here is made and checked by xmss.py, run with pycryptodome's Keccak-256 and
 hashlib's SHAKE256 in place of its pure-Python sponge. The keys are pruned (xmss.keygen_range: the reference
 signer's key over a range of leaf indices, the subtrees outside replaced by surrogate nodes): a verifier does not
@@ -15,8 +15,8 @@ depend on the range, and the specification's key, over every leaf index, hashes 
 src/LeanXmss.sol is the verifier, `verify(bytes32 root, bytes32 P, uint32 e, bytes32 m0, bytes32 m1, bytes sig)`, in
 inline assembly, the parameters as literals and the loops unrolled (`verifier_source` explains its memory and its code).
 The public key root || P is two words, each value at the start of its word, whose 12 low bytes must be zero; the leaf
-index e is a uint32; the message is two words, m0 its bytes 0 to 31 and m1 its bytes 32 to 35 at the start of its word,
-whose 28 low bytes must be zero: a key, an index and a message have one encoding. The signature must be where the ABI
+index e is a uint32; the message is two words, m0 its bytes 0 to 31 and m1 its bytes 32 to 39 at the start of its word,
+whose 24 low bytes must be zero: a key, an index and a message have one encoding. The signature must be where the ABI
 encoder puts it, the offset word 0xc0 (it starts at byte 0xe4 of the calldata). A bad signature, one of another length
 included, gives false; bad calldata (low bytes of the key or of m1 that are not zero, high bytes of e that are not
 zero, another offset, an encoding the ABI decoder refuses) reverts.
@@ -82,7 +82,7 @@ assert (N, V, W, T, H, xmss.MSG_LEN, SIG) == (scheme.N, scheme.CHAINS, scheme.CH
 DB = W.bit_length() - 1             # bits of a digit
 PER = 8 // DB                       # digits per byte
 assert W == 1 << DB and V * DB == 8 * N and 32 < xmss.MSG_LEN <= 64
-TAIL = xmss.MSG_LEN - 32           # 4: the bytes of the message in m1
+TAIL = xmss.MSG_LEN - 32           # 8: the bytes of the message in m1
 
 SIG_AT = scheme.CALLDATA_HEAD       # 0xe4: the signature in the calldata, where the ABI encoder puts it
 MASK = ((1 << 8 * N) - 1) << (256 - 8 * N)          # the 20 bytes of a value at the start of its word
@@ -186,10 +186,10 @@ def verifier_source():
     calldata (a chain value) is loaded as a word, its 12 bytes after it the next bytes of the signature, which
     no hash reads either.
 
-    The digest input is R | P | root | FRAME | m | BE32(e) at 0x00, 0x14, 0x28, 0x3c, 0x58 and 0x7c, 0x80 bytes: R
+    The digest input is R | P | root | FRAME | m | BE32(e) at 0x00, 0x14, 0x28, 0x3c, 0x58 and 0x80, 0x84 bytes: R
     (a word of the signature), P and the root are words written in that order, each over the tail of the one
     before, then FRAME (28 bytes, a constant word), m0 at 0x58 over the frame's 4 zero bytes, and m1 with e after
-    its 4 bytes, one word at 0x78. Its digits are the first 160 bits of the Keccak-256 output, 4 per byte, the most
+    its 8 bytes, one word at 0x78. Its digits are the first 160 bits of the Keccak-256 output, 4 per byte, the most
     significant first in the byte; their sum is taken in lanes over the whole code (`digit_sum`), which the test
     checks against a plain sum. P is then written back at 0, over R.
 
@@ -212,7 +212,7 @@ def verifier_source():
     to the other place (the place xor 0x14): on the right it overwrites the tail of the value, on the left the
     value's tail is past the hashed length.
 
-    The 12 low bytes of root and P and the 28 low bytes of m1 must be zero, else the call reverts: none enters a
+    The 12 low bytes of root and P and the 24 low bytes of m1 must be zero, else the call reverts: none enters a
     hash (those of P and the root are written over by the next field of the digest, m1's by e and past the hashed
     length, P's at 0 by an address) and the computed root, masked, is compared with the whole word root."""
     AD, PL = N, N + 22                                      # the address and the payload
@@ -226,7 +226,7 @@ def verifier_source():
     M_AT = 3 * N + len(FRAME)                               # the message in the digest input
     DIGEST = M_AT + xmss.MSG_LEN + 4
     assert AD + 32 > PL and LEAF >= PAIR - N + 32 and LEAF >= PL + 32 and W == 4 and PER == 4 and V <= 256
-    assert len(FRAME) <= 32 and 3 * N + 32 <= M_AT + 4 and TAIL == 4 and DIGEST == 128 and H == 32
+    assert len(FRAME) <= 32 and 3 * N + 32 <= M_AT + 4 and TAIL == 8 and DIGEST == 132 and H == 32
     assert max(xmss.CHAIN, xmss.WOTS_PK, xmss.TREE) < 256
     at_r, at_v, at_path = SIG_AT, SIG_AT + N, SIG_AT + N + N * V
     assert at_path + N * H == SIG_AT + SIG
@@ -345,7 +345,7 @@ RUN = """    function run(bytes memory cd) internal view returns (bool ok, uint2
 
 def test_source(vectors, rejected):
     """The test of the verifier. `vectors` (accepted) and `rejected`: (label, pk, e, m, signature), pk being root || P
-    and m 36 bytes."""
+    and m 40 bytes."""
     at_len = SIG_AT - 32                        # the length word of the signature in the calldata
 
     def args(pk, e, m):                         # root, P, e, m0, m1
@@ -521,7 +521,7 @@ contract LeanXmssTest {{
 
 
 def message(tag, j):
-    """Message `j` (bytes) of the series `tag`: the 36 first bytes of two hashes."""
+    """Message `j` (bytes) of the series `tag`: the 40 first bytes of two hashes."""
     return (K(tag + j) + K(tag + j + b"+"))[:xmss.MSG_LEN]
 
 

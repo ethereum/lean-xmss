@@ -37,7 +37,7 @@ one-time keys. A leaf index `idx < 2^32` signs with key `idx`.
   key's first and last leaf index, `0` and `2^32 - 1` (`keysTag`); the starts of key `e`'s chains
   are `SHAKE256(P || A_prf(e) || S)` read to `20 · 80` bytes.
 * The digest of `M` at leaf index `e` under the randomizer `R` is the first 20 bytes of
-  `H(R || P || root || M' || BE_32(e))`, 128 bytes, `M'` FIPS 205's pure framing of `M` under the
+  `H(R || P || root || M' || BE_32(e))`, 132 bytes, `M'` FIPS 205's pure framing of `M` under the
   26-byte context (`frame`). Signing: `R0 = Truncate_20(H(SK.prf || P || M' || BE_32(e)))`, then
   the least `c < 2^32` such that the digest under `R0 + c mod 2^160`, both read big-endian, is a
   codeword.
@@ -167,17 +167,17 @@ def context : HashInput :=
 /-- `BE_8(0) || BE_8(26) || ctx`, FIPS 205's pure framing before the message, 28 bytes. -/
 def frame : HashInput := [0, 26] ++ context
 
-/-- The message digest's input `R || P || root || M' || BE_32(e)`, 128 bytes. -/
+/-- The message digest's input `R || P || root || M' || BE_32(e)`, 132 bytes. -/
 def digestInput (randomizer : Randomizer) (parameter : PublicParameter) (root : Digest)
     (message : Message) (key : LeafIndex) : HashInput :=
   bigEndianBytes 20 randomizer ++ littleEndianBytes 20 parameter ++ littleEndianBytes 20 root ++
-    frame ++ littleEndianBytes 36 message ++ bigEndianBytes 4 (BitVec.ofNat 32 key.val)
+    frame ++ littleEndianBytes 40 message ++ bigEndianBytes 4 (BitVec.ofNat 32 key.val)
 
-/-- The randomizer base's input `SK.prf || P || M' || BE_32(e)`, 120 bytes. -/
+/-- The randomizer base's input `SK.prf || P || M' || BE_32(e)`, 124 bytes. -/
 def randomizerInput (prfKey : PrfKey) (parameter : PublicParameter) (message : Message)
     (key : LeafIndex) : HashInput :=
   littleEndianBytes 32 prfKey ++ littleEndianBytes 20 parameter ++ frame ++
-    littleEndianBytes 36 message ++ bigEndianBytes 4 (BitVec.ofNat 32 key.val)
+    littleEndianBytes 40 message ++ bigEndianBytes 4 (BitVec.ofNat 32 key.val)
 
 /-- The first 20 bytes of a hash output read big-endian: a randomizer. -/
 def randomizerOf (output : HashOutput) : Randomizer :=

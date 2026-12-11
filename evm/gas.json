@@ -13,9 +13,9 @@
  "calldata_bytes": 2500,
  "hash_calls": 114,
  "permutations": 126,
- "execution_gas": 16129,
+ "execution_gas": 16135,
  "execution_gas_model": {
-  "base": 17439,
+  "base": 17445,
   "digit_costs": [
    {
     "chains": [
@@ -57,31 +57,31 @@
   "worst_digits": "31111111111111111111111111111111111111111333333333333333333333333333333333333333"
  },
  "execution_gas_of_each_vector": [
-  15814,
-  15898,
+  15819,
+  15829,
   15784,
-  15778,
-  15835
+  15811,
+  15796
  ],
  "execution_gas_sample": {
   "signatures": 1024,
-  "least": 15679,
-  "mean": 15801,
-  "largest": 15910
+  "least": 15691,
+  "mean": 15805,
+  "largest": 15916
  },
  "execution_gas_rejected": {
   "randomizers": 65536,
   "least_digit_sum": 80,
-  "at_the_least_digit_sum": 795,
-  "at_the_root": 15732
+  "at_the_least_digit_sum": 801,
+  "at_the_root": 15871
  },
- "verifier_sha256": "46a53efd0b817d9e2da3af6637e10a90d10703ae8ede0b74cee24c50910888e8",
- "test_sha256": "76bea25211edb8645ba04d088b2a0648a32e645ebfa9ad372bc68fae5dfd4366",
+ "verifier_sha256": "3587dfcb561b7f49d701a5761920cb48e9065df70e5eaa29e05bb136f8f451bd",
+ "test_sha256": "d8744e487f486e7187d2bc409701d14823ddccd417161a3c7760a736ccfca56e",
  "calldata_zero_bytes_of_each_vector": [
-  166,
   164,
-  160,
-  166,
-  163
+  159,
+  154,
+  157,
+  157
  ]
 }

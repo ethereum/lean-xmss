@@ -7,7 +7,7 @@ and verifies one message with a key over 2^10 leaf indices, in a few minutes."""
 N = 20                  # bytes of a hash value, of the public parameter and of the randomizer
 V, W, T = 80, 4, 160    # WOTS+C: V chains of W positions (2-bit digits), digits of sum T
 H = 32                  # the height of the tree: 2^32 one-time keys
-MSG_LEN = 36            # bytes of a message
+MSG_LEN = 40            # bytes of a message
 SIG = N + V * N + H * N         # randomizer, chain values, path: 2,260 bytes
 ATTEMPTS = 2**32        # the signer's search stops after this many randomizers
 TAG = b"leanXMSS"

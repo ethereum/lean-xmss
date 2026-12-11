@@ -19,7 +19,7 @@ namespace leanXMSS.Security
 
 /-! ## The security experiment -/
 
-/-- A signing request contains a 32-bit leaf index and a 36-byte message. -/
+/-- A signing request contains a 32-bit leaf index and a 40-byte message. -/
 structure SignRequest where
   leafIndex : LeafIndex
   message : Message

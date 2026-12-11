@@ -25,7 +25,7 @@ holds in every mode that charges more kinds (`StronglyUnforgeable.mono_mode`).
 Obligation: the scheme is stateful, so the application must never sign at one leaf index twice.
 
 Not covered: several keys, pruned keys (a range of leaf indices, the subtrees outside it replaced by
-surrogates); quantum adversaries; messages of other than 36 bytes; a signer other than the
+surrogates); quantum adversaries; messages of other than 40 bytes; a signer other than the
 deterministic one of `Scheme/Spec.lean`; a seed that is not uniformly random; the link between this
 model and an implementation.
 -/

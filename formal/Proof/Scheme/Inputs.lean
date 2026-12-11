@@ -55,8 +55,8 @@ theorem length_bytesBE_randomness (value : Randomness) : (bytesBE 20 value).leng
   length_bytesBE 20 value
 
 @[simp]
-theorem length_bytesLE_message (value : Message) : (bytesLE 36 value).length = 36 :=
-  length_bytesLE 36 value
+theorem length_bytesLE_message (value : Message) : (bytesLE 40 value).length = 40 :=
+  length_bytesLE 40 value
 
 @[simp]
 theorem length_bytesBE_leafIndex (value : Nat) : (bytesBE 4 (BitVec.ofNat 32 value)).length = 4 :=
@@ -210,17 +210,17 @@ theorem length_nodePayload (left right : Digest) :
 
 theorem length_encodingHashInput (parameter : PublicParameter) (root : Digest) (leafIndex : LeafIndex)
     (message : Message) (randomness : Randomness) :
-    (Concrete.encodingHashInput parameter root leafIndex message randomness).length = 129 := by
+    (Concrete.encodingHashInput parameter root leafIndex message randomness).length = 133 := by
   simp only [Concrete.encodingHashInput, List.length_append, length_keccakTag,
     length_bytesBE_randomness, length_bytesLE_parameter, length_bytesLE_digest, length_encodingFrame,
     length_bytesLE_message, length_bytesBE_leafIndex]
 
-/-- An encoding input is no tweakable input whose payload is not `86` bytes long: the two have
-`129` and `43 + payload.length` bytes. The honest payloads have `20`, `40` and `1600` bytes. -/
+/-- An encoding input is no tweakable input whose payload is not `90` bytes long: the two have
+`133` and `43 + payload.length` bytes. The honest payloads have `20`, `40` and `1600` bytes. -/
 theorem encodingHashInput_ne_tweakableHashInput (parameter : PublicParameter) (root : Digest)
     (leafIndex : LeafIndex) (message : Message) (randomness : Randomness)
     (parameter' : PublicParameter) (domain : HashDomain) (payload : HashInput)
-    (hpayload : payload.length ≠ 86) :
+    (hpayload : payload.length ≠ 90) :
     Concrete.encodingHashInput parameter root leafIndex message randomness ≠
       tweakableHashInput parameter' domain payload := by
   intro heq
@@ -234,7 +234,7 @@ theorem digestBytes_injective : Function.Injective digestBytes :=
   bytesLE_injective 20
 
 theorem messageBytes_injective : Function.Injective messageBytes :=
-  bytesLE_injective 36
+  bytesLE_injective 40
 
 theorem randomnessBytes_injective : Function.Injective randomnessBytes :=
   bytesBE_injective 20
@@ -278,7 +278,7 @@ theorem encodingHashInput_injective (parameter : PublicParameter) (root : Digest
   obtain ⟨-, heq⟩ := List.append_inj heq rfl
   obtain ⟨hM, he⟩ := List.append_inj heq
     ((length_bytesLE_message _).trans (length_bytesLE_message _).symm)
-  refine ⟨Fin.ext ?_, bytesLE_injective 36 hM, bytesBE_injective 20 hR⟩
+  refine ⟨Fin.ext ?_, bytesLE_injective 40 hM, bytesBE_injective 20 hR⟩
   have h := congrArg BitVec.toNat (bytesBE_injective 4 he)
   have hl := leftLeafIndex.isLt
   have hr := rightLeafIndex.isLt

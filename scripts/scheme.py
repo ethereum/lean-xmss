@@ -30,7 +30,7 @@ ADRS = 22         # bytes of FIPS 205's compressed address (ADRSc)
 H = 32            # the height of the tree: 2^H one-time keys, one per leaf index
 CACHED = 10       # the key keeps the levels of the tree from CACHED up; a signature rebuilds those below
 CHAINS, CHAIN_LENGTH, TARGET_SUM = 80, 4, 160   # WOTS+C: V chains of W positions (2-bit digits), digits of sum T
-MESSAGE = 36      # bytes of a message
+MESSAGE = 40      # bytes of a message
 ATTEMPTS = 2**H   # the signer's search for a randomizer stops after this many
 SEED, TAG = 32, 8  # bytes of the key's seed S and of the tag hashed before it ("leanXMSS")
 FRAME = 2 + 26    # 0x00, the length of the context, the context: FIPS 205's framing of the message
@@ -80,8 +80,8 @@ SECRETS = derive(CHAINS)                   # the chain starts of a one-time key:
 STEP = call(N)                             # a chain step
 LEAF = call(CHAINS * N)                    # a one-time public key, from its chain ends
 NODE = call(2 * N)                         # a node, from its two children
-RANDOMIZER = cost(32 + N + FRAME + MESSAGE + 4)    # R0: Keccak-256(SK.prf || P || FRAME || M || e), 120 bytes
-DIGEST = cost(3 * N + FRAME + MESSAGE + 4)         # the digest: Keccak-256(R || P || root || FRAME || M || e), 128 bytes
+RANDOMIZER = cost(32 + N + FRAME + MESSAGE + 4)    # R0: Keccak-256(SK.prf || P || FRAME || M || e), 124 bytes
+DIGEST = cost(3 * N + FRAME + MESSAGE + 4)         # the digest: Keccak-256(R || P || root || FRAME || M || e), 132 bytes
 assert (KEYS, SECRETS, STEP, LEAF, NODE, RANDOMIZER, DIGEST) == (1, 12, 1, 13, 1, 1, 1)
 
 WOTS_KEY = SECRETS + CHAINS * (CHAIN_LENGTH - 1) * STEP + LEAF   # one leaf: 265 permutations

@@ -256,7 +256,7 @@ theorem relTriple_tweakableHash_retained
     (hrel : KeygenRunRelation parameter leftStart rightStart leftWarm rightWarm
       leftCache rightCache)
     (domain : HashDomain) (hdomain : domain.Retained) (payload : HashInput)
-    (hpayload : payload.length ≠ 86) :
+    (hpayload : payload.length ≠ 90) :
     RelTriple
       ((simulateQ randomOracle (Concrete.tweakableHash parameter domain payload :
         OracleComp HashSpec Digest)).run leftCache)

@@ -30,7 +30,7 @@ def residualBits : Nat := 12640
 
 /- The widths of an oracle answer stay symbolic: the elaborator must never evaluate `2 ^ 12800`. -/
 attribute [irreducible] hashOutputBits residualBits
-def messageBits : Nat := 288
+def messageBits : Nat := 320
 def publicParameterBits : Nat := 160
 def randomnessBits : Nat := 160
 /-- Encoding attempts per signature, `A_max`. -/
@@ -212,12 +212,12 @@ def encodingContext : HashInput :=
 def encodingFrame : HashInput :=
   [0, 26] ++ encodingContext
 
-/-- The digest's input `rho || P || root || F || m || BE_32(idx)`, 128 bytes, the randomizer
+/-- The digest's input `rho || P || root || F || m || BE_32(idx)`, 132 bytes, the randomizer
 big-endian, tagged. Unaddressed, it is separated from every addressed input by its length. -/
 def encodingHashInput (parameter : PublicParameter) (root : Digest) (leafIndex : LeafIndex)
     (message : Message) (randomness : Randomness) : HashInput :=
   keccakTag ++ bytesBE 20 randomness ++ bytesLE 20 parameter ++ bytesLE 20 root ++ encodingFrame ++
-    bytesLE 36 message ++ bytesBE 4 (BitVec.ofNat 32 leafIndex.val)
+    bytesLE 40 message ++ bytesBE 4 (BitVec.ofNat 32 leafIndex.val)
 
 /-- A value's 20 bytes. -/
 def valueBytes (value : Digest) : HashInput :=

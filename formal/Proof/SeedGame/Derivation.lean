@@ -15,7 +15,7 @@ section
 Every input of the real scheme that contains a secret, in the model's tagged oracle: the keys'
 derivation `P || SK.prf` and the chain starts of each one-time key, SHAKE256 inputs of 75 bytes that
 end with the seed `S` (`SeedHit`); the randomizer base `R0(idx, m)` of every request, a Keccak-256
-input of 121 bytes that starts with `SK.prf` (`PrfHit`). Their answers are presampled into a
+input of 125 bytes that starts with `SK.prf` (`PrfHit`). Their answers are presampled into a
 programmed cache; no input of the model's tweakable hash is one of them, by its length.
 -/
 
@@ -78,7 +78,7 @@ theorem otsInput_eq (parameter : PublicParameter) (seed : MasterSeed) (key : Lea
 
 theorem rndInput_eq (parameter : PublicParameter) (prf : PrfKey) (request : SignRequest) :
     rndInput parameter prf request = keccakTag ++ (bytesLE 32 prf ++ (bytesLE 20 parameter ++
-      leanXMSS.Generic.frame ++ bytesLE 36 request.message) ++
+      leanXMSS.Generic.frame ++ bytesLE 40 request.message) ++
         bytesBE 4 (BitVec.ofNat 32 request.leafIndex.val)) := by
   simp only [rndInput, leanXMSS.Generic.randomizerInput, List.append_assoc]
   rfl
@@ -97,7 +97,7 @@ theorem length_otsInput (parameter : PublicParameter) (seed : MasterSeed) (key :
 theorem length_frame : leanXMSS.Generic.frame.length = 28 := rfl
 
 theorem length_rndInput (parameter : PublicParameter) (prf : PrfKey) (request : SignRequest) :
-    (rndInput parameter prf request).length = 121 := by
+    (rndInput parameter prf request).length = 125 := by
   rw [rndInput_eq]
   simp only [List.length_append, length_bytesLE, length_bytesLE_parameter, length_frame,
     length_bytesLE_message, length_bytesBE_leafIndex, length_keccakTag]
@@ -122,7 +122,7 @@ theorem tweakable_length {input : HashInput} (h : Tweakable input) :
   rw [length_tweakableHashInput]
   rcases hlen with h | h | h <;> rw [h] <;> simp
 
-theorem not_tweakable_of_length {input : HashInput} (h : input.length = 75 ∨ input.length = 121) :
+theorem not_tweakable_of_length {input : HashInput} (h : input.length = 75 ∨ input.length = 125) :
     ¬Tweakable input := fun ht => by
   rcases tweakable_length ht with h' | h' | h' <;> rcases h with h | h <;> rw [h] at h' <;>
     exact absurd h' (by decide)
@@ -155,7 +155,7 @@ theorem rndInput_injective (parameter : PublicParameter) (prf : PrfKey) :
   have h0 := List.append_cancel_left h
   have h1 := List.append_inj' h0 (by simp)
   have h2 := List.append_inj' (List.append_cancel_left h1.1) (by simp [length_bytesLE_message])
-  have hm := bytesLE_injective 36 h2.2
+  have hm := bytesLE_injective 40 h2.2
   have he := ofNat_inj (leaf_lt left.leafIndex) (leaf_lt right.leafIndex)
     (bytesBE_injective 4 h1.2)
   cases left
@@ -194,10 +194,10 @@ derivations are. -/
 def SeedHit (input : HashInput) (seed : MasterSeed) : Prop :=
   input.length = 75 ∧ input.drop 43 = bytesLE 32 seed
 
-/-- The input names `SK.prf`: 121 bytes with `SK.prf` after the tag, as a randomizer base's
+/-- The input names `SK.prf`: 125 bytes with `SK.prf` after the tag, as a randomizer base's
 derivation is. -/
 def PrfHit (input : HashInput) (prf : PrfKey) : Prop :=
-  input.length = 121 ∧ (input.drop 1).take 32 = bytesLE 32 prf
+  input.length = 125 ∧ (input.drop 1).take 32 = bytesLE 32 prf
 
 theorem seedHit_of_eq {prefix_ : HashInput} (hprefix : prefix_.length = 43) (seed : MasterSeed) :
     SeedHit (prefix_ ++ bytesLE 32 seed) seed := by
