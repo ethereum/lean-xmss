@@ -221,6 +221,25 @@ fun {α} game => (simulateQ leanXMSS.Model.lazyRandomPermutationOracles game).ru
 #print leanXMSS.Model.runWithRandomPermutation
 
 /--
+info: def leanXMSS.Model.permutationImpl : Equiv.Perm leanXMSS.Model.KeccakState →
+  QueryImpl leanXMSS.Model.RandomPermutationOracles ProbComp :=
+fun σ x =>
+  match x with
+  | Sum.inl n => liftM (liftM (OracleSpec.query n))
+  | Sum.inr (leanXMSS.Model.PermutationQuery.forward x) => pure (σ x)
+  | Sum.inr (leanXMSS.Model.PermutationQuery.inverse y) => pure ((Equiv.symm σ) y)
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Model.permutationImpl
+
+/--
+info: def leanXMSS.Model.uniformPermutation : ProbComp (Equiv.Perm leanXMSS.Model.KeccakState) :=
+$ᵗ Equiv.Perm leanXMSS.Model.KeccakState
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Model.uniformPermutation
+
+/--
 info: structure leanXMSS.Model.SignatureScheme (Seed PublicKey SecretKey Index Message Signature : Type) : Type
 number of parameters: 6
 fields:

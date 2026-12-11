@@ -12,17 +12,6 @@ open OracleComp OracleSpec ENNReal
 
 namespace leanXMSS.Model
 
-/-- The model's oracles answered by a fixed permutation: coins as they are, `π` and `π⁻¹` its values. -/
-def permutationImpl (σ : Equiv.Perm KeccakState) : QueryImpl RandomPermutationOracles ProbComp
-  | .inl n => liftM (unifSpec.query n : ProbComp (Fin (n + 1)))
-  | .inr (.forward x) => pure (σ x)
-  | .inr (.inverse y) => pure (σ.symm y)
-
-/-- A uniformly random permutation of the Keccak state. -/
-noncomputable def uniformPermutation : ProbComp (Equiv.Perm KeccakState) :=
-  letI := SampleableType.ofFintype (Equiv.Perm KeccakState)
-  $ᵗ (Equiv.Perm KeccakState)
-
 /-! ## A draw whose fibres all have one size -/
 
 /-- A sum over a finite set `A` cut by a map `f` into `M` whose fibres over `M` have one size: a uniform
