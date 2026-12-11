@@ -1,8 +1,6 @@
 # XMSS
 
-Here we provide supplementary functions that implement that the XMSS scheme within lean-XMSS.
-
-
+Here we provide supplementary functions that implement the XMSS scheme within leanXMSS.
 
 <a id="def-chain"></a>
 **Definition 1 (Chains).** For $P$, a leaf index $e$, a chain $i<72$, a value $u$ and positions $s\le t$ (`Spec.chain`):
@@ -14,7 +12,7 @@ $$
 > Lean: `Spec.chain` (`Scheme/Spec.lean`:125–126)
 
 <a id="def-leaf"></a>
-**Definition 2 (Leaf).** For key $e$ with chain starts $\mathit{sk}_{e,i}$ ([Definition 3](#def-derive)): the chain ends are
+**Definition 2 (Leaf).** For key $e$ with chain starts $\mathit{sk}_{e,i}$ ([Algorithm 1](scheme.md#alg-kg), line 4): the chain ends are
 $p_{e,i}=\mathsf{chain}(P,e,i,\mathit{sk}_{e,i},0,3)$, and the leaf is
 
 $$

@@ -1,7 +1,5 @@
 # Scheme
 
-
-
 ## Parameters
 
 A table with main parameters of the scheme
@@ -30,6 +28,7 @@ $$
 
 <a id="def-vars"></a>
 **Definition 2 (Variables).**
+
 | Lean | Symbol | Type/size | Semantics |
 |---|---|---|---|
 | `S` | $S$ | 32 bytes | Secret seed |
@@ -37,29 +36,24 @@ $$
 
 ## Key Generation
 
-Compute secret keys from the seed, compute chains, leafs, and the tree. Produce public keys and secret keys.
-
+Compute secret keys from the seed, compute chains, leaves, and the tree. Produce public keys and secret keys.
 
 <a id="def-sk"></a>
-**Definition 10.2 (Secret key).** A secret key (`Spec.SecretKey`) is a tuple $\mathsf{SK}=(S,P,\mathit{prf},\mathit{root},\mathit{upper})$: the seed, the public
-parameter, the randomizer secret, the root, and  $\mathit{upper}=(\mathit{upper}[0],\dots,\mathit{upper}[22])$ -- the top 23 layers of the tree
-
+**Definition 3 (Secret key).** A secret key (`Spec.SecretKey`) is a tuple $\mathsf{SK}=(S,P,\mathit{prf},\mathit{root},\mathit{upper})$: the seed, the public
+parameter, the randomizer secret, the root, and $\mathit{upper}=(\mathit{upper}[0],\dots,\mathit{upper}[22])$, the top 23 layers of the tree.
 
 > Lean: `Spec.SecretKey` (`Scheme/Spec.lean`:153–160)
 
 <a id="alg-kg"></a>
-
-**Algorithm 1** $\mathsf{KeyGen}(S)$   (`Spec.keygen`)
+**Algorithm 1** $\mathsf{KeyGen}(S)$ (`Spec.keygen`)
 
 - **Input:** seed $S$, 32 bytes
 - **Output:** public key $\mathit{pk}$ (36 bytes), secret key $\mathsf{SK}$
+
 1. Derive the public parameter (18 bytes) and the randomizer secret (32 bytes) from the seed: $o\gets\mathrm{SHAKE256}\bigl(\mathit{TAG}\mathbin{\Vert}\texttt{00 00}\mathbin{\Vert}\mathrm{BE}_{4}(0)\mathbin{\Vert}\mathrm{BE}_{4}(2^{32}-1)\mathbin{\Vert}\mathrm{ADRS}(9)\mathbin{\Vert}S,\ 50\bigr)$
-2. $P\gets o[0..18)$;  $\mathit{prf}\gets o[18..50)$
-3. For each leaf index derive 72 chain starts:
- **for** $e=0,1,\dots,2^{32}-1$ **do**
-
-  $(\mathit{sk}_{e,0},\dots,\mathit{sk}_{e,71})\gets\mathsf{chunks}\bigl(\mathrm{SHAKE256}(P\mathbin{\Vert}\mathrm{ADRS}(5,e)\mathbin{\Vert}S,\ 1296),18\bigr)$
-
+2. $P\gets o[0..18)$; $\mathit{prf}\gets o[18..50)$
+3. **for** $e=0,1,\dots,2^{32}-1$ **do** ▷ *for each leaf index, derive 72 chain starts*
+4. &emsp;$(\mathit{sk}_{e,0},\dots,\mathit{sk}_{e,71})\gets\mathsf{chunks}\bigl(\mathrm{SHAKE256}(P\mathbin{\Vert}\mathrm{ADRS}(5,e)\mathbin{\Vert}S,\ 1296),18\bigr)$
 5. &emsp;**for** $i=0,\dots,71$ **do**
 6. &emsp;&emsp;$p_{e,i}\gets\mathsf{chain}(P,e,i,\mathit{sk}_{e,i},0,3)$ ▷ *3 steps*
 7. &emsp;$X_{0,e}\gets\mathrm{Th}(P,\mathrm{ADRS}(1,e),p_{e,0}\mathbin{\Vert}\cdots\mathbin{\Vert} p_{e,71})$
@@ -67,11 +61,9 @@ parameter, the randomizer secret, the root, and  $\mathit{upper}=(\mathit{upper}
 9. &emsp;**for** $j=0,\dots,2^{32-z}-1$ **do**
 10. &emsp;&emsp;$X_{z,j}\gets\mathrm{Th}(P,\mathrm{ADRS}(2,0,z,j),X_{z-1,2j}\mathbin{\Vert} X_{z-1,2j+1})$
 11. $\mathit{root}\gets X_{32,0}$
-12. **return** $\mathit{pk}=\mathit{root}\mathbin{\Vert}P$,  $\mathsf{SK}=\bigl(S,P,\mathit{prf},\mathit{root},(\text{levels }10..32)\bigr)$
+12. **return** $\mathit{pk}=\mathit{root}\mathbin{\Vert}P$, $\mathsf{SK}=\bigl(S,P,\mathit{prf},\mathit{root},(\text{levels }10..32)\bigr)$
 
 > Lean: `Spec.keygen` (`Scheme/Spec.lean`:162–171)
-
-
 
 ## Signing
 
@@ -80,4 +72,3 @@ Reject for invalid inputs. Compute the randomizer, iterate. Open chains and comp
 ## Verifying
 
 Recompute the digest, check the digit sum, complete each chain to its end, hash the leaf, climb to the root, compare.
-
