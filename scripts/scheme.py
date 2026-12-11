@@ -33,7 +33,7 @@ CHAINS, CHAIN_LENGTH, TARGET_SUM = 80, 4, 160   # WOTS+C: V chains of W position
 MESSAGE = 40      # bytes of a message
 ATTEMPTS = 2**H   # the signer's search for a randomizer stops after this many
 SEED, TAG = 32, 8  # bytes of the key's seed S and of the tag hashed before it ("leanXMSS")
-FRAME = 2 + 26    # 0x00, the length of the context, the context: FIPS 205's framing of the message
+FRAME = 2 + 18    # 0x00, the length of the context, the context: FIPS 205's framing of the message
 # the digits are the first 160 bits of the digest, all of its N bytes
 assert CHAINS * (CHAIN_LENGTH.bit_length() - 1) == 8 * N
 
@@ -80,8 +80,8 @@ SECRETS = derive(CHAINS)                   # the chain starts of a one-time key:
 STEP = call(N)                             # a chain step
 LEAF = call(CHAINS * N)                    # a one-time public key, from its chain ends
 NODE = call(2 * N)                         # a node, from its two children
-RANDOMIZER = cost(32 + N + FRAME + MESSAGE + 4)    # R0: Keccak-256(SK.prf || P || FRAME || M || e), 124 bytes
-DIGEST = cost(3 * N + FRAME + MESSAGE + 4)         # the digest: Keccak-256(R || P || root || FRAME || M || e), 132 bytes
+RANDOMIZER = cost(32 + N + FRAME + MESSAGE + 4)    # R0: Keccak-256(SK.prf || P || FRAME || M || e), 116 bytes
+DIGEST = cost(3 * N + FRAME + MESSAGE + 4)         # the digest: Keccak-256(R || P || root || FRAME || M || e), 124 bytes
 assert (KEYS, SECRETS, STEP, LEAF, NODE, RANDOMIZER, DIGEST) == (1, 12, 1, 13, 1, 1, 1)
 
 WOTS_KEY = SECRETS + CHAINS * (CHAIN_LENGTH - 1) * STEP + LEAF   # one leaf: 265 permutations

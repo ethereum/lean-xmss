@@ -123,10 +123,10 @@ Node `j = 5` of level `z = 3`, from `left = 20 21 … 33` and `right = 40 41 …
     (HashSig.OverPermutation.nodePayload left right))) =
   hex "f6a46e3f2cbd8596b18d76032896e8ba9a15524c"
 
-/-! ## The randomizer `R0`: the first 20 bytes of `H(SK.prf ‖ P ‖ M' ‖ BE_32(e))`, 124 bytes, read
-big-endian; `M' = 00 1a ‖ "leanXMSS:n20:h32:w4v80T160" ‖ m` -/
+/-! ## The randomizer `R0`: the first 20 bytes of `H(SK.prf ‖ P ‖ M' ‖ BE_32(e))`, 116 bytes, read
+big-endian; `M' = 00 12 ‖ "leanXMSS:h32w4T160" ‖ m` -/
 
-#guard frame = hex "001a6c65616e584d53533a6e32303a6833323a773476383054313630"
+#guard frame = hex "00126c65616e584d53533a683332773454313630"
 
 #guard randomizerInput prfKey parameter message key =
   (ramp 32).map (· + 0x60) ++ ramp 20 ++ frame ++ (ramp 40).map (· + 0xa0) ++ hex "89abcdef"
@@ -135,9 +135,9 @@ big-endian; `M' = 00 1a ‖ "leanXMSS:n20:h32:w4v80T160" ‖ m` -/
 def randomizerBase : Randomizer :=
   Id.run (KeyGenerationAndSigning.randomizerBaseOf keccakF prfKey parameter message key)
 
-#guard bigEndianBytes 20 randomizerBase = hex "4cee2014b5bde78291e828a21e6ec8735d0398ab"
+#guard bigEndianBytes 20 randomizerBase = hex "116a4f78a1d37a3aace33b1d02331ab84f86783f"
 
-/-! ## The message digest: the first 20 bytes of `H(R ‖ P ‖ root ‖ M' ‖ BE_32(e))`, 132 bytes
+/-! ## The message digest: the first 20 bytes of `H(R ‖ P ‖ root ‖ M' ‖ BE_32(e))`, 124 bytes
 
 Under the root `left = 20 21 … 33`. -/
 
@@ -148,29 +148,29 @@ Under the root `left = 20 21 … 33`. -/
 /-- The digest at `R = 40 41 … 53`. -/
 def digest : Digest := Id.run (Verification.messageDigest keccakF parameter left key message rightRandomizer)
 
-#guard bytes digest = hex "a2f42b289f583fd17b127d7471d95c0e7f55807c"
+#guard bytes digest = hex "653d1b20ab15d357ca4c96e0af75c156899209bb"
 
--- The 80 digits, two bits each, most significant first. Their sum is 121, not the target 160: `R`
+-- The 80 digits, two bits each, most significant first. Their sum is 115, not the target 160: `R`
 -- does not make the digest a codeword.
 def digits (d : Digest) : List ℕ := List.ofFn fun i : ChainIndex ↦ (digestDigits d i).val
 
 #guard digits digest =
-  [2, 2, 0, 2, 3, 3, 1, 0, 0, 2, 2, 3, 0, 2, 2, 0, 2, 1, 3, 3, 1, 1, 2, 0, 0, 3, 3, 3, 3, 1, 0, 1,
-   1, 3, 2, 3, 0, 1, 0, 2, 1, 3, 3, 1, 1, 3, 1, 0, 1, 3, 0, 1, 3, 1, 2, 1, 1, 1, 3, 0, 0, 0, 3, 2,
-   1, 3, 3, 3, 1, 1, 1, 1, 2, 0, 0, 0, 1, 3, 3, 0]
+  [1, 2, 1, 1, 0, 3, 3, 1, 0, 1, 2, 3, 0, 2, 0, 0, 2, 2, 2, 3, 0, 1, 1, 1, 3, 1, 0, 3, 1, 1, 1, 3,
+   3, 0, 2, 2, 1, 0, 3, 0, 2, 1, 1, 2, 3, 2, 0, 0, 2, 2, 3, 3, 1, 3, 1, 1, 3, 0, 0, 1, 1, 1, 1, 2,
+   2, 0, 2, 1, 2, 1, 0, 2, 0, 0, 2, 1, 2, 3, 2, 3]
 
-#guard (digits digest).sum = 121 ∧ (Codeword.decode digest).isNone
+#guard (digits digest).sum = 115 ∧ (Codeword.decode digest).isNone
 
--- The signer's randomizer: `R0 + c` for the least `c`, here `57495`, whose digest is a codeword.
-def randomizer : Randomizer := randomizerBase + 57495
+-- The signer's randomizer: `R0 + c` for the least `c`, here `39945`, whose digest is a codeword.
+def randomizer : Randomizer := randomizerBase + 39945
 
-#guard bigEndianBytes 20 randomizer = hex "4cee2014b5bde78291e828a21e6ec8735d047942"
+#guard bigEndianBytes 20 randomizer = hex "116a4f78a1d37a3aace33b1d02331ab84f871448"
 
 /-- The codeword. -/
 def codeword : Digest :=
   Id.run (Verification.messageDigest keccakF parameter left key message randomizer)
 
-#guard bytes codeword = hex "1efbafed5b6842fa3bfe5bb8f3f58df4eebaef27"
+#guard bytes codeword = hex "feeba26727f7ac76dd79dcf4f5ef66ff36f6e59b"
 
 #guard (digits codeword).sum = 160 ∧ (Codeword.decode codeword).isSome
 

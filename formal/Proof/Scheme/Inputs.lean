@@ -188,7 +188,7 @@ theorem length_tweakableHashInput (parameter : PublicParameter) (domain : HashDo
   simp only [tweakableHashInput, tweakBytes, List.length_append, length_keccakTag,
     length_bytesLE_parameter, length_fieldBytes]
 
-theorem length_encodingFrame : Concrete.encodingFrame.length = 28 := rfl
+theorem length_encodingFrame : Concrete.encodingFrame.length = 20 := rfl
 
 @[simp]
 theorem length_leafPayload (endpoints : ChainIndex → Digest) :
@@ -210,17 +210,17 @@ theorem length_nodePayload (left right : Digest) :
 
 theorem length_encodingHashInput (parameter : PublicParameter) (root : Digest) (leafIndex : LeafIndex)
     (message : Message) (randomness : Randomness) :
-    (Concrete.encodingHashInput parameter root leafIndex message randomness).length = 133 := by
+    (Concrete.encodingHashInput parameter root leafIndex message randomness).length = 125 := by
   simp only [Concrete.encodingHashInput, List.length_append, length_keccakTag,
     length_bytesBE_randomness, length_bytesLE_parameter, length_bytesLE_digest, length_encodingFrame,
     length_bytesLE_message, length_bytesBE_leafIndex]
 
-/-- An encoding input is no tweakable input whose payload is not `90` bytes long: the two have
-`133` and `43 + payload.length` bytes. The honest payloads have `20`, `40` and `1600` bytes. -/
+/-- An encoding input is no tweakable input whose payload is not `82` bytes long: the two have
+`125` and `43 + payload.length` bytes. The honest payloads have `20`, `40` and `1600` bytes. -/
 theorem encodingHashInput_ne_tweakableHashInput (parameter : PublicParameter) (root : Digest)
     (leafIndex : LeafIndex) (message : Message) (randomness : Randomness)
     (parameter' : PublicParameter) (domain : HashDomain) (payload : HashInput)
-    (hpayload : payload.length ≠ 90) :
+    (hpayload : payload.length ≠ 82) :
     Concrete.encodingHashInput parameter root leafIndex message randomness ≠
       tweakableHashInput parameter' domain payload := by
   intro heq

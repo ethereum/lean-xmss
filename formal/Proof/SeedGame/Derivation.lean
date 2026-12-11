@@ -15,7 +15,7 @@ section
 Every input of the real scheme that contains a secret, in the model's tagged oracle: the keys'
 derivation `P || SK.prf` and the chain starts of each one-time key, SHAKE256 inputs of 75 bytes that
 end with the seed `S` (`SeedHit`); the randomizer base `R0(idx, m)` of every request, a Keccak-256
-input of 125 bytes that starts with `SK.prf` (`PrfHit`). Their answers are presampled into a
+input of 117 bytes that starts with `SK.prf` (`PrfHit`). Their answers are presampled into a
 programmed cache; no input of the model's tweakable hash is one of them, by its length.
 -/
 
@@ -94,10 +94,10 @@ theorem length_otsInput (parameter : PublicParameter) (seed : MasterSeed) (key :
   simp only [List.length_append, length_addressBytes, length_bytesLE_parameter, length_bytesLE]
   rfl
 
-theorem length_frame : leanXMSS.Generic.frame.length = 28 := rfl
+theorem length_frame : leanXMSS.Generic.frame.length = 20 := rfl
 
 theorem length_rndInput (parameter : PublicParameter) (prf : PrfKey) (request : SignRequest) :
-    (rndInput parameter prf request).length = 125 := by
+    (rndInput parameter prf request).length = 117 := by
   rw [rndInput_eq]
   simp only [List.length_append, length_bytesLE, length_bytesLE_parameter, length_frame,
     length_bytesLE_message, length_bytesBE_leafIndex, length_keccakTag]
@@ -122,7 +122,7 @@ theorem tweakable_length {input : HashInput} (h : Tweakable input) :
   rw [length_tweakableHashInput]
   rcases hlen with h | h | h <;> rw [h] <;> simp
 
-theorem not_tweakable_of_length {input : HashInput} (h : input.length = 75 ∨ input.length = 125) :
+theorem not_tweakable_of_length {input : HashInput} (h : input.length = 75 ∨ input.length = 117) :
     ¬Tweakable input := fun ht => by
   rcases tweakable_length ht with h' | h' | h' <;> rcases h with h | h <;> rw [h] at h' <;>
     exact absurd h' (by decide)
@@ -194,10 +194,10 @@ derivations are. -/
 def SeedHit (input : HashInput) (seed : MasterSeed) : Prop :=
   input.length = 75 ∧ input.drop 43 = bytesLE 32 seed
 
-/-- The input names `SK.prf`: 125 bytes with `SK.prf` after the tag, as a randomizer base's
+/-- The input names `SK.prf`: 117 bytes with `SK.prf` after the tag, as a randomizer base's
 derivation is. -/
 def PrfHit (input : HashInput) (prf : PrfKey) : Prop :=
-  input.length = 125 ∧ (input.drop 1).take 32 = bytesLE 32 prf
+  input.length = 117 ∧ (input.drop 1).take 32 = bytesLE 32 prf
 
 theorem seedHit_of_eq {prefix_ : HashInput} (hprefix : prefix_.length = 43) (seed : MasterSeed) :
     SeedHit (prefix_ ++ bytesLE 32 seed) seed := by

@@ -11,8 +11,8 @@ MSG_LEN = 40            # bytes of a message
 SIG = N + V * N + H * N         # randomizer, chain values, path: 2,260 bytes
 ATTEMPTS = 2**32        # the signer's search stops after this many randomizers
 TAG = b"leanXMSS"
-CONTEXT = b"leanXMSS:n20:h32:w4v80T160"     # 26 bytes: the parameter set
-FRAME = b"\x00\x1a" + CONTEXT   # FIPS 205's framing of a message under a context: 0x00 || len(CONTEXT) || CONTEXT
+CONTEXT = b"leanXMSS:h32w4T160"     # 18 bytes: the parameter set
+FRAME = b"\x00\x12" + CONTEXT   # FIPS 205's framing of a message under a context: 0x00 || len(CONTEXT) || CONTEXT
 
 # Address types. 0, 1, 2 and 5 are FIPS 205's.
 CHAIN, WOTS_PK, TREE, WOTS_PRF, SURROGATE, KEYS = 0, 1, 2, 5, 8, 9

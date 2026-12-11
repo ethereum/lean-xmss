@@ -203,16 +203,16 @@ def hashCacheOfLog (log : QueryLog HashSpec) : QueryCache HashSpec :=
 
 namespace Concrete
 
-/-- The signed context: the 26 ASCII bytes `leanXMSS:n20:h32:w4v80T160`. -/
+/-- The signed context: the 18 ASCII bytes `leanXMSS:h32w4T160`. -/
 def encodingContext : HashInput :=
-  [0x6c, 0x65, 0x61, 0x6e, 0x58, 0x4d, 0x53, 0x53, 0x3a, 0x6e, 0x32, 0x30, 0x3a, 0x68, 0x33, 0x32,
-    0x3a, 0x77, 0x34, 0x76, 0x38, 0x30, 0x54, 0x31, 0x36, 0x30]
+  [0x6c, 0x65, 0x61, 0x6e, 0x58, 0x4d, 0x53, 0x53, 0x3a, 0x68, 0x33, 0x32, 0x77, 0x34, 0x54, 0x31,
+    0x36, 0x30]
 
-/-- `F = 0 || 26 || ctx`, FIPS 205's pure framing of the context, 28 bytes. -/
+/-- `F = 0 || 18 || ctx`, FIPS 205's pure framing of the context, 20 bytes. -/
 def encodingFrame : HashInput :=
-  [0, 26] ++ encodingContext
+  [0, 18] ++ encodingContext
 
-/-- The digest's input `rho || P || root || F || m || BE_32(idx)`, 132 bytes, the randomizer
+/-- The digest's input `rho || P || root || F || m || BE_32(idx)`, 124 bytes, the randomizer
 big-endian, tagged. Unaddressed, it is separated from every addressed input by its length. -/
 def encodingHashInput (parameter : PublicParameter) (root : Digest) (leafIndex : LeafIndex)
     (message : Message) (randomness : Randomness) : HashInput :=

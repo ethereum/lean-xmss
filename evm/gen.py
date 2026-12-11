@@ -186,10 +186,10 @@ def verifier_source():
     calldata (a chain value) is loaded as a word, its 12 bytes after it the next bytes of the signature, which
     no hash reads either.
 
-    The digest input is R | P | root | FRAME | m | BE32(e) at 0x00, 0x14, 0x28, 0x3c, 0x58 and 0x80, 0x84 bytes: R
+    The digest input is R | P | root | FRAME | m | BE32(e) at 0x00, 0x14, 0x28, 0x3c, 0x50 and 0x78, 0x7c bytes: R
     (a word of the signature), P and the root are words written in that order, each over the tail of the one
-    before, then FRAME (28 bytes, a constant word), m0 at 0x58 over the frame's 4 zero bytes, and m1 with e after
-    its 8 bytes, one word at 0x78. Its digits are the first 160 bits of the Keccak-256 output, 4 per byte, the most
+    before, then FRAME (20 bytes, a constant word), m0 at 0x50 over the frame's 12 zero bytes, and m1 with e after
+    its 8 bytes, one word at 0x70. Its digits are the first 160 bits of the Keccak-256 output, 4 per byte, the most
     significant first in the byte; their sum is taken in lanes over the whole code (`digit_sum`), which the test
     checks against a plain sum. P is then written back at 0, over R.
 
@@ -226,7 +226,7 @@ def verifier_source():
     M_AT = 3 * N + len(FRAME)                               # the message in the digest input
     DIGEST = M_AT + xmss.MSG_LEN + 4
     assert AD + 32 > PL and LEAF >= PAIR - N + 32 and LEAF >= PL + 32 and W == 4 and PER == 4 and V <= 256
-    assert len(FRAME) <= 32 and 3 * N + 32 <= M_AT + 4 and TAIL == 8 and DIGEST == 132 and H == 32
+    assert len(FRAME) <= 32 and 3 * N + 32 <= M_AT + 32 and TAIL == 8 and DIGEST == 124 and H == 32
     assert max(xmss.CHAIN, xmss.WOTS_PK, xmss.TREE) < 256
     at_r, at_v, at_path = SIG_AT, SIG_AT + N, SIG_AT + N + N * V
     assert at_path + N * H == SIG_AT + SIG

@@ -33,7 +33,7 @@ theorem verifierHazardCalls_eq : verifierHazardCalls = 82 := by
 
 /-- A Merkle node input is never one the first lane charges. -/
 theorem not_firstLaneHazardInput_merkle (parameter : PublicParameter) (root : Digest) (level : MerkleLevel)
-    (node : MerkleNode) (payload : HashInput) (hpayload : payload.length ≠ 90) :
+    (node : MerkleNode) (payload : HashInput) (hpayload : payload.length ≠ 82) :
     ¬FirstLaneHazardInput parameter root (tweakableHashInput parameter (.merkle level node) payload) := by
   rintro (hencoding | hchain | hleaf)
   · obtain ⟨leafIndex, hleafIndex⟩ := Option.isSome_iff_exists.mp hencoding

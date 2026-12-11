@@ -48,10 +48,10 @@ def SIG : ℕ := N + V * N + H * N
 def ATTEMPTS : ℕ := 2 ^ 32
 
 def TAG : Bytes := "leanXMSS".toUTF8.toList
-/-- The context of a message, 26 bytes: the parameter set. -/
-def CONTEXT : Bytes := "leanXMSS:n20:h32:w4v80T160".toUTF8.toList
+/-- The context of a message, 18 bytes: the parameter set. -/
+def CONTEXT : Bytes := "leanXMSS:h32w4T160".toUTF8.toList
 /-- FIPS 205's framing of a message under a context: `0x00 ‖ len(CONTEXT) ‖ CONTEXT`. -/
-def FRAME : Bytes := [0x00, 0x1a] ++ CONTEXT
+def FRAME : Bytes := [0x00, 0x12] ++ CONTEXT
 
 /-! ### Address types: 0, 1, 2 and 5 are FIPS 205's -/
 

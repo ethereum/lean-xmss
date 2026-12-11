@@ -11,9 +11,9 @@ section
 # Hash addresses
 
 `AtHashAddress parameter domain` holds of the inputs whose 43-byte prefix is the tag, the parameter
-and the domain's address, and whose length is not an encoding input's `133` bytes: an encoding
+and the domain's address, and whose length is not an encoding input's `125` bytes: an encoding
 input lies at no address (`not_atHashAddress_encodingHashInput`). An input lies at one address at
-most (`atHashAddress_unique`), a tweakable hash input whose payload is not `90` bytes long at its
+most (`atHashAddress_unique`), a tweakable hash input whose payload is not `82` bytes long at its
 own domain's, so one tweakable-hash call makes one query at its address and none at any other.
 -/
 
@@ -25,7 +25,7 @@ namespace leanXMSS.Security
 than an encoding input's. -/
 def AtHashAddress (parameter : PublicParameter) (domain : HashDomain)
     (input : HashInput) : Prop :=
-  input.take 43 = keccakTag ++ bytesLE 20 parameter ++ tweakBytes domain ∧ input.length ≠ 133
+  input.take 43 = keccakTag ++ bytesLE 20 parameter ++ tweakBytes domain ∧ input.length ≠ 125
 
 noncomputable instance (parameter : PublicParameter) (domain : HashDomain) :
     DecidablePred (AtHashAddress parameter domain) :=
@@ -54,15 +54,15 @@ theorem atHashAddress_tweakableHashInput_iff (parameter : PublicParameter)
     (targetDomain calledDomain : HashDomain) (payload : HashInput) :
     AtHashAddress parameter targetDomain
       (tweakableHashInput parameter calledDomain payload) ↔
-      calledDomain = targetDomain ∧ payload.length ≠ 90 := by
+      calledDomain = targetDomain ∧ payload.length ≠ 82 := by
   have hprefix : (tweakableHashInput parameter calledDomain payload).take 43 =
       keccakTag ++ bytesLE 20 parameter ++ tweakBytes calledDomain := by
     have hlength : (keccakTag ++ bytesLE 20 parameter ++ tweakBytes calledDomain).length = 43 := by
       simp [tweakBytes]
     rw [tweakableHashInput_append, List.take_append_of_le_length (by omega),
       List.take_of_length_le (by omega)]
-  have hlength : (tweakableHashInput parameter calledDomain payload).length ≠ 133 ↔
-      payload.length ≠ 90 := by
+  have hlength : (tweakableHashInput parameter calledDomain payload).length ≠ 125 ↔
+      payload.length ≠ 82 := by
     rw [length_tweakableHashInput]
     omega
   constructor

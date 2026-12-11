@@ -68,9 +68,9 @@ example {bound : ℕ → ℝ≥0∞} {N Kg s V : ℕ} (hrom : RomBoundAdv R.cut 
       bound q + ((Kg + (q + s * N) + V : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509 :=
   advantageAtMost_of_romBoundAdv digestBytesEquivBitVec R S hrom hK hs hV
 
-/-- One Keccak-256 call on 132 bytes and one SHAKE256 call on 74 bytes read to 1600 bytes (twelve
+/-- One Keccak-256 call on 124 bytes and one SHAKE256 call on 74 bytes read to 1600 bytes (twelve
 blocks) make thirteen permutation calls. -/
-example (a b : List UInt8) (ha : a.length = 132) (hb : b.length = 74) (k : K)
+example (a b : List UInt8) (ha : a.length = 124) (hb : b.length = 74) (k : K)
     (hk : R.len k = 1600) :
     QueryCostAtMost (simulateQ (twoHashOverPermutation digestBytesEquivBitVec R.len R.rd)
       (do
@@ -145,9 +145,9 @@ example {bound : ℕ → ℝ≥0∞} {Kg s V : ℕ}
     schemeWithHash hrom (fun seed ↦ scheme_eq ▸ hK seed) (fun sk r ↦ scheme_eq ▸ hs sk r)
     (fun pk f ↦ scheme_eq ▸ hV pk f)
 
-/-- A Keccak-256 call on 132 bytes (the message digest's input) and a SHAKE256 call on 74 bytes
+/-- A Keccak-256 call on 124 bytes (the message digest's input) and a SHAKE256 call on 74 bytes
 read to a one-time key's 1600 bytes of chain starts make thirteen calls of `π`. -/
-example (a b : List UInt8) (ha : a.length = 132) (hb : b.length = 74) :
+example (a b : List UInt8) (ha : a.length = 124) (hb : b.length = 74) :
     QueryCostAtMost (simulateQ (twoHashOverPermutation keccakReading xofReadingOf.len xofReadingOf.rd)
       (do
         let x ← (liftM ((TwoHashSpec HashOutput XofOutput XofRead).query (.inl a)) :

@@ -37,8 +37,8 @@ one-time keys. A leaf index `idx < 2^32` signs with key `idx`.
   key's first and last leaf index, `0` and `2^32 - 1` (`keysTag`); the starts of key `e`'s chains
   are `SHAKE256(P || A_prf(e) || S)` read to `20 · 80` bytes.
 * The digest of `M` at leaf index `e` under the randomizer `R` is the first 20 bytes of
-  `H(R || P || root || M' || BE_32(e))`, 132 bytes, `M'` FIPS 205's pure framing of `M` under the
-  26-byte context (`frame`). Signing: `R0 = Truncate_20(H(SK.prf || P || M' || BE_32(e)))`, then
+  `H(R || P || root || M' || BE_32(e))`, 124 bytes, `M'` FIPS 205's pure framing of `M` under the
+  18-byte context (`frame`). Signing: `R0 = Truncate_20(H(SK.prf || P || M' || BE_32(e)))`, then
   the least `c < 2^32` such that the digest under `R0 + c mod 2^160`, both read big-endian, is a
   codeword.
 -/
@@ -159,21 +159,21 @@ def keyParameter (keys : XofOutput) : PublicParameter := keys.extractLsb' 0 dige
 /-- `SK.prf`, its next 32 bytes. -/
 def keyPrf (keys : XofOutput) : PrfKey := keys.extractLsb' digestBits 256
 
-/-- The signed context `ctx`: the 26 ASCII bytes `leanXMSS:n20:h32:w4v80T160`. -/
+/-- The signed context `ctx`: the 18 ASCII bytes `leanXMSS:h32w4T160`. -/
 def context : HashInput :=
-  [0x6c, 0x65, 0x61, 0x6e, 0x58, 0x4d, 0x53, 0x53, 0x3a, 0x6e, 0x32, 0x30, 0x3a, 0x68, 0x33, 0x32,
-    0x3a, 0x77, 0x34, 0x76, 0x38, 0x30, 0x54, 0x31, 0x36, 0x30]
+  [0x6c, 0x65, 0x61, 0x6e, 0x58, 0x4d, 0x53, 0x53, 0x3a, 0x68, 0x33, 0x32, 0x77, 0x34, 0x54, 0x31,
+    0x36, 0x30]
 
-/-- `BE_8(0) || BE_8(26) || ctx`, FIPS 205's pure framing before the message, 28 bytes. -/
-def frame : HashInput := [0, 26] ++ context
+/-- `BE_8(0) || BE_8(18) || ctx`, FIPS 205's pure framing before the message, 20 bytes. -/
+def frame : HashInput := [0, 18] ++ context
 
-/-- The message digest's input `R || P || root || M' || BE_32(e)`, 132 bytes. -/
+/-- The message digest's input `R || P || root || M' || BE_32(e)`, 124 bytes. -/
 def digestInput (randomizer : Randomizer) (parameter : PublicParameter) (root : Digest)
     (message : Message) (key : LeafIndex) : HashInput :=
   bigEndianBytes 20 randomizer ++ littleEndianBytes 20 parameter ++ littleEndianBytes 20 root ++
     frame ++ littleEndianBytes 40 message ++ bigEndianBytes 4 (BitVec.ofNat 32 key.val)
 
-/-- The randomizer base's input `SK.prf || P || M' || BE_32(e)`, 124 bytes. -/
+/-- The randomizer base's input `SK.prf || P || M' || BE_32(e)`, 116 bytes. -/
 def randomizerInput (prfKey : PrfKey) (parameter : PublicParameter) (message : Message)
     (key : LeafIndex) : HashInput :=
   littleEndianBytes 32 prfKey ++ littleEndianBytes 20 parameter ++ frame ++

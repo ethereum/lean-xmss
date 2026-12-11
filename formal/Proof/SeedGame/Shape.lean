@@ -12,9 +12,9 @@ section
 /-!
 # The inputs that name a secret
 
-The seed `S` is named only by an input of 75 bytes, `SK.prf` only by one of 125 bytes
+The seed `S` is named only by an input of 75 bytes, `SK.prf` only by one of 117 bytes
 (`SeedShape`). An input of the model's tweakable hash with an honest payload has 63, 83 or 1643
-bytes, and the digest's input 133, so neither names a secret (`not_seedShape_tweakableHashInput`,
+bytes, and the digest's input 125, so neither names a secret (`not_seedShape_tweakableHashInput`,
 `not_seedShape_encodingHashInput`).
 
 The keys' answer is its first 20 bytes `P` above a residual (`Rom.hashOutputEquivDigestPair`), and
@@ -31,9 +31,9 @@ open Seeded
 
 /-! ## Shapes -/
 
-/-- An input that may name the seed `S` or `SK.prf`: 75 or 125 bytes. -/
+/-- An input that may name the seed `S` or `SK.prf`: 75 or 117 bytes. -/
 def SeedShape (input : HashInput) : Prop :=
-  input.length = 75 ∨ input.length = 125
+  input.length = 75 ∨ input.length = 117
 
 noncomputable instance : DecidablePred SeedShape := Classical.decPred _
 
