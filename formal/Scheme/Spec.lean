@@ -59,6 +59,8 @@ def CHAIN : ℕ := 0
 def WOTS_PK : ℕ := 1
 def TREE : ℕ := 2
 def WOTS_PRF : ℕ := 5
+/-- Reserved for pruned keys (surrogate nodes outside a key's leaf range); unused here and outside
+the security proof (`Statements/Security.lean`). -/
 def SURROGATE : ℕ := 8
 def KEYS : ℕ := 9
 
