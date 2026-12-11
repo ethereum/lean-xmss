@@ -115,4 +115,21 @@ noncomputable def runWithRandomPermutation {α : Type}
     (game : OracleComp RandomPermutationOracles α) : ProbComp α :=
   (simulateQ lazyRandomPermutationOracles game).run' []
 
+/-! ## The eagerly sampled random permutation
+
+Sampling a uniformly random bijection of `KeccakState` at the start and answering `π` and `π⁻¹`
+with it; `Statements/RandomPermutationModel.lean` proves that this gives the same output
+distribution as `runWithRandomPermutation`. -/
+
+/-- The model's oracles answered by a fixed permutation: coins as they are, `π` and `π⁻¹` its values. -/
+def permutationImpl (σ : Equiv.Perm KeccakState) : QueryImpl RandomPermutationOracles ProbComp
+  | .inl n => liftM (unifSpec.query n : ProbComp (Fin (n + 1)))
+  | .inr (.forward x) => pure (σ x)
+  | .inr (.inverse y) => pure (σ.symm y)
+
+/-- A uniformly random permutation of the Keccak state. -/
+noncomputable def uniformPermutation : ProbComp (Equiv.Perm KeccakState) :=
+  letI := SampleableType.ofFintype (Equiv.Perm KeccakState)
+  $ᵗ (Equiv.Perm KeccakState)
+
 end leanXMSS.Model
