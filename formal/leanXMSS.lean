@@ -90,7 +90,6 @@ public import Proof.Generic.Definitions
 public import Proof.Generic.DigestBytes
 public import Proof.Generic.HashSignatures
 public import Proof.Generic.OverPermutation
-public import Proof.Generic.RpmScheme
 public import Proof.Generic.SequenceFin
 public import Proof.Generic.WithHash
 public import Proof.Keygen.Addressed
@@ -208,17 +207,12 @@ public import Proof.Seed.StoppedRun
 public import Proof.SeedGame.Basic
 public import Proof.SeedGame.Count
 public import Proof.SeedGame.Derivation
-public import Proof.SeedGame.Game
 public import Proof.SeedGame.Honest
 public import Proof.SeedGame.Keygen
 public import Proof.SeedGame.Naturality
 public import Proof.SeedGame.Program
-public import Proof.SeedGame.Real
-public import Proof.SeedGame.Reduction
-public import Proof.SeedGame.Reference
 public import Proof.SeedGame.Resolution
 public import Proof.SeedGame.Shape
-public import Proof.SeedGame.Signer
 public import Proof.SeedGame.Translate
 public import Proof.Signing.Adaptive
 public import Proof.Signing.Codeword

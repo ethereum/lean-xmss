@@ -15,7 +15,7 @@ section
 
 `leanXMSS.Generic` and the model hash the same bytes, the model's inputs tagged. Each hash call,
 decoding step and verification routine of `leanXMSS.Generic`, its hashes answered by the model's
-oracle (`tagHash`), equals the model's, with the leaf index of a signature moved to the request.
+oracle (`tagHash`), equals the model's.
 -/
 
 open OracleComp OracleSpec
@@ -194,11 +194,11 @@ theorem tag_treeFold (parameter : PublicParameter) (key : LeafIndex) (signature 
       · simp only [hb, Bool.false_eq_true, ite_false]
         exact tag_nodeHash parameter ⟨levels, h⟩ (Concrete.nodeIndex key levels) _ _
 
-/-- A model signature at a leaf index as the real scheme's. -/
-def toRealSig (index : LeafIndex) (signature : Signature) : leanXMSS.Generic.Signature :=
-  ⟨index, signature.randomness, signature.chainValue, signature.authPath⟩
+/-- A model signature as the real scheme's. -/
+def toRealSig (signature : Signature) : leanXMSS.Generic.Signature :=
+  ⟨signature.randomness, signature.chainValue, signature.authPath⟩
 
-/-- A real signature as the model's, its leaf index dropped. -/
+/-- A real signature as the model's. -/
 def toModelSig (signature : leanXMSS.Generic.Signature) : Signature where
   randomness := signature.randomizer
   chainValue := signature.chainValues
@@ -210,19 +210,16 @@ def toRealPk (publicKey : PublicKey) : leanXMSS.HashSig.PublicKey :=
 def toModelPk (publicKey : leanXMSS.HashSig.PublicKey) : PublicKey :=
   ⟨publicKey.root, publicKey.parameter⟩
 
-@[simp] theorem toRealSig_leafIndex (index : LeafIndex) (signature : Signature) :
-    (toRealSig index signature).leafIndex = index := rfl
-
-@[simp] theorem toModelSig_toRealSig (index : LeafIndex) (signature : Signature) :
-    toModelSig (toRealSig index signature) = signature := rfl
+@[simp] theorem toModelSig_toRealSig (signature : Signature) :
+    toModelSig (toRealSig signature) = signature := rfl
 
 @[simp] theorem toRealSig_toModelSig (signature : leanXMSS.Generic.Signature) :
-    toRealSig signature.leafIndex (toModelSig signature) = signature := rfl
+    toRealSig (toModelSig signature) = signature := rfl
 
 theorem tag_verify (publicKey : PublicKey) (index : LeafIndex) (message : Message)
     (signature : Signature) :
     simulateQ tagHash (leanXMSS.Generic.Verification.verifyWithHash
-        (m := OracleComp SchemeHashSpec) (toRealPk publicKey) message (toRealSig index signature)) =
+        (m := OracleComp SchemeHashSpec) (toRealPk publicKey) index message (toRealSig signature)) =
       (Concrete.verify publicKey index message signature : OracleComp HashSpec Bool) := by
   unfold leanXMSS.Generic.Verification.verifyWithHash Concrete.verify Concrete.verifyAfterLeaf
     leanXMSS.Generic.Verification.otsLeafWithHash
@@ -238,14 +235,78 @@ theorem tag_verify (publicKey : PublicKey) (index : LeafIndex) (message : Messag
       rw [tag_treeFold publicKey.parameter index signature leaf leanXMSS.Generic.logLifetime le_rfl]
       rfl
 
-theorem tag_verify_real (publicKey : leanXMSS.HashSig.PublicKey) (message : Message)
-    (signature : leanXMSS.Generic.Signature) :
+theorem tag_verify_real (publicKey : leanXMSS.HashSig.PublicKey) (index : LeafIndex)
+    (message : Message) (signature : leanXMSS.Generic.Signature) :
     simulateQ tagHash (leanXMSS.Generic.Verification.verifyWithHash
-        (m := OracleComp SchemeHashSpec) publicKey message signature) =
-      (Concrete.verify (toModelPk publicKey) signature.leafIndex message (toModelSig signature) :
+        (m := OracleComp SchemeHashSpec) publicKey index message signature) =
+      (Concrete.verify (toModelPk publicKey) index message (toModelSig signature) :
         OracleComp HashSpec Bool) := by
   conv_lhs => rw [← toRealSig_toModelSig signature]
-  exact tag_verify (toModelPk publicKey) signature.leafIndex message (toModelSig signature)
+  exact tag_verify (toModelPk publicKey) index message (toModelSig signature)
+
+theorem leafKey_eq (j : Nat) :
+    (⟨j % leanXMSS.Generic.lifetime, Nat.mod_lt _ (by decide)⟩ : leanXMSS.Generic.LeafIndex) =
+      Concrete.merkleNodeOfNat j :=
+  rfl
+
+theorem xor_one_lt {n k : Nat} (hn : n < 2 ^ k) (hk : 1 ≤ k) : Nat.xor n 1 < 2 ^ k :=
+  Nat.xor_lt_two_pow hn (Nat.one_lt_two_pow (by omega))
+
+/-- A real forgery as the model's. -/
+def toModelForgery (forgery : leanXMSS.Generic.Forgery) : Forgery :=
+  ⟨forgery.leafIndex, forgery.message, toModelSig forgery.signature⟩
+
+theorem liftM_hash_map {α β : Type} (f : α → β) (c : OracleComp HashSpec α) :
+    (liftM (f <$> c) : OracleComp OracleWorld β) = f <$> (liftM c : OracleComp OracleWorld α) := by
+  rw [map_eq_bind_pure_comp, liftM_bind, map_eq_bind_pure_comp]
+  simp only [Function.comp_def, liftM_pure]
+
+theorem liftM_simulateQ {ι : Type} {spec : OracleSpec ι} {α : Type}
+    (impl : QueryImpl spec (OracleComp HashSpec)) (X : OracleComp spec α) :
+    (liftM (simulateQ impl X) : OracleComp OracleWorld α) =
+      simulateQ (fun t => (liftM (impl t) : OracleComp OracleWorld _)) X := by
+  induction X using OracleComp.inductionOn with
+  | pure x => simp
+  | query_bind t k ih => simp [ih]
+
+theorem tagImpl_liftM_prob {α : Type} (p : ProbComp α) :
+    simulateQ tagImpl (liftM p : OracleComp leanXMSS.Generic.OracleWorld α) =
+      (liftM p : OracleComp OracleWorld α) := by
+  induction p using OracleComp.inductionOn with
+  | pure x => simp
+  | query_bind n k ih =>
+      simp only [liftM_bind, simulateQ_bind, ih]
+      congr 1
+
+theorem tagImpl_hashW (t : leanXMSS.Generic.SchemeHashSpec.Domain) :
+    simulateQ tagImpl (leanXMSS.Transfer.hashW leanXMSS.HashSig.xofPrefix t) =
+      (liftM (tagHash t) : OracleComp OracleWorld _) := by
+  rcases t with m | ⟨m, k⟩ <;>
+    simp [leanXMSS.Transfer.hashW, tagImpl, tagHash, Concrete.oracleHash] <;> rfl
+
+/-- A writer simulation, then a simulation of what it runs, is the writer simulation of the
+composed steps. -/
+theorem simulateQ_writer_run {ι ι₁ ι₂ : Type} {spec : OracleSpec ι} {spec₁ : OracleSpec ι₁}
+    {spec₂ : OracleSpec ι₂} {L : Type} [EmptyCollection L] [Append L] [LawfulAppend L]
+    (D : QueryImpl spec₁ (OracleComp spec₂)) (so : QueryImpl spec (WriterT L (OracleComp spec₁)))
+    (so' : QueryImpl spec (WriterT L (OracleComp spec₂)))
+    (h : ∀ t, simulateQ D (so t).run = (so' t).run) {α : Type} (oa : OracleComp spec α) :
+    simulateQ D (simulateQ so oa).run = (simulateQ so' oa).run := by
+  induction oa using OracleComp.inductionOn with
+  | pure a => simp
+  | query_bind t k ih =>
+    simp only [simulateQ_bind, simulateQ_query, OracleQuery.input_query,
+      OracleQuery.cont_query, id_map, WriterT.run_bind', h, ih, simulateQ_map]
+
+theorem tagImpl_hashW_simulateQ {α : Type} (X : OracleComp leanXMSS.Generic.SchemeHashSpec α) :
+    simulateQ tagImpl (simulateQ (leanXMSS.Transfer.hashW leanXMSS.HashSig.xofPrefix) X) =
+      (liftM (simulateQ tagHash X) : OracleComp OracleWorld α) := by
+  rw [← QueryImpl.simulateQ_compose, liftM_simulateQ]
+  exact congrArg (simulateQ · X) (funext fun t => by rw [QueryImpl.apply_compose, tagImpl_hashW])
+
+theorem lift_hash_romImpl {α : Type} (c : OracleComp HashSpec α) :
+    simulateQ romImpl (liftM c : OracleComp OracleWorld α) = simulateQ randomOracle c :=
+  QueryImpl.simulateQ_add_liftM_right _ _ c
 
 end leanXMSS.Security.Bridge
 end

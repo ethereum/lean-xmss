@@ -25,23 +25,23 @@ theorem verifyCalls_eq : verifyCalls = 112 := by decide
 namespace Calls
 
 /-- The verifier: at most `verifyCalls` calls, and exactly `verifyCalls` when it accepts. -/
-theorem runs_verify (pk m sig : Bytes) :
-    Runs (verify pk m sig) fun b n ↦ n ≤ verifyCalls ∧ (b = true → n = verifyCalls) := by
+theorem runs_verify (pk : Bytes) (e : ℕ) (m sig : Bytes) :
+    Runs (verify pk e m sig) fun b n ↦ n ≤ verifyCalls ∧ (b = true → n = verifyCalls) := by
   unfold verify
   split
   · exact Runs.pure _ ⟨Nat.zero_le _, fun h ↦ by cases h⟩
   · next hlen =>
     simp only [not_or, Decidable.not_not] at hlen
-    obtain ⟨hpk, hm, hsig⟩ := hlen
+    obtain ⟨hpk, -, hm, hsig⟩ := hlen
     have hP : (pk.drop N).length = N := by rw [List.length_drop, hpk]; decide
     have hroot : (pk.take N).length ≤ N := List.length_take_le _ _
-    have hR : ((sig.drop 4).take N).length = N := by
+    have hR : (sig.take N).length = N := by
+      rw [List.length_take, hsig]
+      decide
+    have hv : ((sig.drop N).take (V * N)).length = V * N := by
       rw [List.length_take, List.length_drop, hsig]
       decide
-    have hv : ((sig.drop (4 + N)).take (V * N)).length = V * N := by
-      rw [List.length_take, List.length_drop, hsig]
-      decide
-    have hpath : (sig.drop (4 + N + V * N)).length = H * N := by
+    have hpath : (sig.drop (N + V * N)).length = H * N := by
       rw [List.length_drop, hsig]
       decide
     refine (runs_wotsPkFromSig _ hP hroot hm hR hv).bind fun r n hr ↦ ?_

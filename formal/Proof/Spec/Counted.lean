@@ -197,8 +197,6 @@ theorem runs_th (P address x : Bytes) :
 
 theorem be_length (width x : ℕ) : (be width x).length = width := by simp [be]
 
-theorem le_length (width x : ℕ) : (le width x).length = width := by simp [le]
-
 theorem adrs_length (typ keypair word2 word3 : ℕ) : (adrs typ keypair word2 word3).length = 22 := by
   simp [adrs, be_length]
 

@@ -17,7 +17,7 @@ The model (`Model/RandomPermutationModel.lean`): Keccak-f[1600] is a uniformly r
 that every party queries, the adversary in both directions. Keccak-256 is the sponge over `π`, and
 the scheme runs over `π`.
 
-The statement (`Model/SufCma.lean`): the adversary chooses the active leaf index of every signing
+The statement (`Model/SufCma.lean`): the adversary chooses the leaf index of every signing
 request, and a run that requests one leaf index twice is a loss. The game counts the work of a run
 by kind, and a counting mode says which kinds are charged to the adversary. The theorem is in the
 mode `{direct, verifier}`: the adversary's own calls of `π` and `π⁻¹` and the calls of `π` of the
@@ -37,10 +37,10 @@ namespace leanXMSS
 open Model
 
 /-- leanXMSS has 143 bits of security in the mode `{direct, verifier}` for every leaf range
-`r : Spec.LeafRange`: an adversary that chooses the active leaf index of each signing request,
-never twice the same, and whose calls of `π` and `π⁻¹`, with the calls of `π` of the final
-verification, are at most `q`, forges with probability at most `q · 2^-143`. Key generation and the
-signer are not charged to `q`. -/
+`r : Spec.LeafRange`: an adversary that chooses the leaf index of each signing request (never twice
+the same) and outputs a claimed forgery at any leaf index below `2^32` (active or pruned), and
+whose calls of `π` and `π⁻¹`, with the calls of `π` of the final verification, are at most `q`,
+forges with probability at most `q · 2^-143`. Key generation and the signer are not charged to `q`. -/
 theorem security (r : Spec.LeafRange) :
     StronglyUnforgeable (Spec.scheme r) {.direct, .verifier} 143 :=
   Rpm.spec_stronglyUnforgeable_143 r

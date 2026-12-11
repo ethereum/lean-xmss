@@ -29,11 +29,12 @@ verification makes at most 112. -/
 theorem fixedCosts (r : Spec.LeafRange) : CostsAtMost (Spec.scheme r) (Spec.keygenCalls r) 112 :=
   Spec.costsAtMost r
 
-/-- For any leaf range `r : Spec.LeafRange`, and for an active leaf index and a message an adversary
-chooses after at most `q` calls of `π` and `π⁻¹` and signatures at other leaf indices, the signer
-returns a signature within 13,214,408 calls of `π`, except with probability `(q + 1) · 2^-144`. -/
+/-- For any leaf range `r : Spec.LeafRange`, and for an active leaf index (`r.contains`) and a
+message an adversary chooses after at most `q` calls of `π` and `π⁻¹` and signatures at other leaf
+indices, the signer returns a signature within 13,214,408 calls of `π`, except with probability
+`(q + 1) · 2^-144`. -/
 theorem signingCost (r : Spec.LeafRange) :
-    SignsWithin (Spec.scheme r) (calls := 13_214_408)
+    SignsWithin (Spec.scheme r) r.contains (calls := 13_214_408)
       (failure := fun q ↦ ((q : ℝ≥0∞) + 1) * (2 : ℝ≥0∞)⁻¹ ^ 144) :=
   Spec.signingCost r
 

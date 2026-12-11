@@ -407,6 +407,12 @@ theorem sum_range_pow_sub (m : ℕ) :
     rw [Nat.sub_self, Nat.pow_zero, Nat.pow_succ]
     omega
 
+/-- Division of the bottom endpoint of an aligned `2^H`-block by `2^k` (`k ≤ H`). -/
+theorem aligned_block_lo_div (q H k : ℕ) (hk : k ≤ H) :
+    (q * 2 ^ H) / 2 ^ k = q * 2 ^ (H - k) := by
+  have hpow : 2 ^ H = 2 ^ (H - k) * 2 ^ k := by rw [← Nat.pow_add, Nat.sub_add_cancel hk]
+  rw [hpow, ← Nat.mul_assoc, Nat.mul_div_cancel _ (by positivity)]
+
 /-- Division of the top endpoint of an aligned `2^H`-block by `2^k` (`k ≤ H`). -/
 theorem aligned_block_hi_div (q H k : ℕ) (hk : k ≤ H) :
     (q * 2 ^ H + 2 ^ H - 1) / 2 ^ k = q * 2 ^ (H - k) + 2 ^ (H - k) - 1 := by
@@ -421,6 +427,42 @@ theorem aligned_block_hi_div (q H k : ℕ) (hk : k ≤ H) :
   have hrew : q * 2 ^ H + 2 ^ H - 1 =
       (2 ^ k - 1) + (q * 2 ^ (H - k) + 2 ^ (H - k) - 1) * 2 ^ k := by omega
   rw [hrew, Nat.add_mul_div_right _ _ (by positivity), Nat.div_eq_of_lt (by omega), Nat.zero_add]
+
+/-- Children of a node inside an aligned `2^c`-block stay inside the block one level down. -/
+theorem aligned_block_children {q c z j : ℕ} (hz : z + 1 ≤ c)
+    (hlo : (q * 2 ^ c) / 2 ^ (z + 1) ≤ j) (hhi : j ≤ (q * 2 ^ c + 2 ^ c - 1) / 2 ^ (z + 1)) :
+    (q * 2 ^ c) / 2 ^ z ≤ 2 * j ∧ 2 * j + 1 ≤ (q * 2 ^ c + 2 ^ c - 1) / 2 ^ z := by
+  rw [aligned_block_lo_div q c (z + 1) hz] at hlo
+  rw [aligned_block_hi_div q c (z + 1) hz] at hhi
+  rw [aligned_block_lo_div q c z (by omega), aligned_block_hi_div q c z (by omega)]
+  have hpow : 2 ^ (c - z) = 2 * 2 ^ (c - (z + 1)) := by
+    rw [show c - z = c - (z + 1) + 1 by omega, Nat.pow_succ, Nat.mul_comm]
+  have h1 : 1 ≤ 2 ^ (c - (z + 1)) := Nat.one_le_two_pow
+  rw [hpow, ← Nat.mul_assoc, Nat.mul_comm q 2, Nat.mul_assoc]
+  omega
+
+/-- Flipping the low bit does not change division by `2^k` (`k > 0`). -/
+theorem xor_one_div_two_pow (q : ℕ) {k : ℕ} (hk : 0 < k) : Nat.xor q 1 / 2 ^ k = q / 2 ^ k := by
+  obtain ⟨k, rfl⟩ : ∃ k', k = k' + 1 := ⟨k - 1, by omega⟩
+  rw [pow_succ', ← Nat.div_div_eq_div_mul, ← Nat.div_div_eq_div_mul]
+  congr 1
+  show (q ^^^ 1) / 2 = q / 2
+  rw [Nat.xor_div_two]
+  simp
+
+/-- The sibling of `e / 2^z` stays inside `e`'s aligned `2^c`-block for `z < c`. -/
+theorem xor_one_in_aligned_block (e c z : ℕ) (hz : z < c) :
+    (e / 2 ^ c * 2 ^ c) / 2 ^ z ≤ Nat.xor (e / 2 ^ z) 1 ∧
+      Nat.xor (e / 2 ^ z) 1 ≤ (e / 2 ^ c * 2 ^ c + 2 ^ c - 1) / 2 ^ z := by
+  rw [aligned_block_lo_div _ c z (by omega), aligned_block_hi_div _ c z (by omega)]
+  have hB : 0 < 2 ^ (c - z) := by positivity
+  have hxd : Nat.xor (e / 2 ^ z) 1 / 2 ^ (c - z) = e / 2 ^ c := by
+    rw [xor_one_div_two_pow _ (by omega), Nat.div_div_eq_div_mul, ← pow_add,
+      Nat.add_sub_of_le (by omega)]
+  have hdm := Nat.div_add_mod (Nat.xor (e / 2 ^ z) 1) (2 ^ (c - z))
+  have hlt := Nat.mod_lt (Nat.xor (e / 2 ^ z) 1) hB
+  rw [hxd, Nat.mul_comm] at hdm
+  omega
 
 /-- A climb along a path of siblings of at most `N` bytes: one call per sibling. -/
 theorem runs_climb {P value : Bytes} (e : ℕ) (path : List Bytes) (hP : P.length = N)

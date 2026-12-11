@@ -173,7 +173,7 @@ example (r : leanXMSS.Spec.LeafRange) {slack bits : ℕ}
     (h : StronglyUnforgeableOnPaths (leanXMSS.Spec.scheme r) slack bits) (hslack : slack ≤ 112) :
     StronglyUnforgeable (leanXMSS.Spec.scheme r) {.direct, .verifier} bits :=
   stronglyUnforgeable_directVerifier h
-    (fun σ pk m s ↦ leanXMSS.Spec.verify_accept_calls r (permutationImpl σ) pk m s) hslack
+    (fun σ pk e m s ↦ leanXMSS.Spec.verify_accept_calls r (permutationImpl σ) pk e m s) hslack
 
 end LeanXMSS
 

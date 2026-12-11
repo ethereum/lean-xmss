@@ -18,7 +18,7 @@ open OracleComp OracleSpec
 
 namespace leanXMSS.Spec
 
-open Model HashSig Generic Generic.Verification Generic.KeyGenerationAndSigning Rpm Transfer
+open Model HashSig Generic Generic.Verification Generic.KeyGenerationAndSigning Transfer
 
 theorem answers_permutationImpl (σ : Equiv.Perm KeccakState) : Answers σ (permutationImpl σ) :=
   fun _ ↦ rfl
@@ -26,11 +26,12 @@ theorem answers_permutationImpl (σ : Equiv.Perm KeccakState) : Answers σ (perm
 /-- Under a fixed permutation the spec's verifier accepts a byte forgery against the encoding of a
 proofs' public key exactly when the proofs' verifier accepts its decoding, and the decoding encodes
 back to it. -/
-theorem verify_decode (σ : Equiv.Perm KeccakState) (pk : PublicKey) (m : Vector UInt8 MSG_LEN)
-    (sig : Bytes) (h : runFixed σ (verify (encPublicKey pk) m.toList sig) = true) :
-    Verification.verify (m := Id) (idπ σ) pk (decMessage m) (decSignature sig) = true ∧
+theorem verify_decode (σ : Equiv.Perm KeccakState) (pk : PublicKey) (e : Fin (2 ^ H))
+    (m : Vector UInt8 MSG_LEN) (sig : Bytes)
+    (h : runFixed σ (verify (encPublicKey pk) e m.toList sig) = true) :
+    Verification.verify (m := Id) (idπ σ) pk (decIndex e) (decMessage m) (decSignature sig) = true ∧
       encSignature (decSignature sig) = sig := by
-  have hsig := encSignature_decSignature (verify_length σ _ _ _ h)
+  have hsig := encSignature_decSignature (verify_length σ _ _ _ _ h)
   refine ⟨?_, hsig⟩
   rw [← runFixed_verify_enc, encMessage_decMessage, hsig]
   exact h
@@ -137,51 +138,59 @@ theorem fixed_signRange {σ : Equiv.Perm KeccakState}
   | some _ =>
       exact .bind (.sequenceFin fun l ↦ fixed_treeNodeRange h r _ _ l.val _) fun _ ↦ .pure _
 
-/-- Active leaf index decoding from `Spec.ActiveIndex r` to `Pruned.ActiveLeafIndex r`. -/
-def decActiveIndex {r : LeafRange} (e : ActiveIndex r) : Pruned.ActiveLeafIndex r :=
-  ⟨decIndex e.val, e.property⟩
-
-theorem decActiveIndex_injective {r : LeafRange} : Function.Injective (decActiveIndex (r := r)) := by
-  intro a b h
-  exact Subtype.ext (decIndex_injective (congrArg Subtype.val h))
-
 /-- **The byte encoding**: for any leaf range `r`, `Scheme/Spec.lean`'s pruned leanXMSS is the
 proofs' pruned leanXMSS, encoded. -/
 noncomputable def encoding (r : LeafRange) : Encoding (Pruned.xmssScheme r) (scheme r) where
   seed := decSeed
   publicKey := encPublicKey
-  index := decActiveIndex
+  index := decIndex
   message := decMessage
   response := Option.map encSignature
-  forgery f := (decMessage f.1, decSignature f.2)
-  index_injective := decActiveIndex_injective
+  signature := decSignature
+  index_injective := decIndex_injective
+  message_injective := decMessage_injective
   seed_uniform := decSeed_uniform
   keysOld σ s := Pruned.keygenRange (m := Id) (idπ σ) r s
-  signOld σ sk i m := Pruned.signRange (m := Id) (idπ σ) r sk i.val m
-  verifyOld σ pk m s := Verification.verify (m := Id) (idπ σ) pk m s
+  signOld σ sk i m := if Pruned.ActiveLeaf r i then Pruned.signRange (m := Id) (idπ σ) r sk i m else none
+  verifyOld σ pk i m s := Verification.verify (m := Id) (idπ σ) pk i m s
   keysNew σ s := runFixed σ (keygen s.toList r.first r.last)
-  signNew σ sk i m := runFixed σ (sign sk i.val.val m.toList)
-  verifyNew σ pk m s := runFixed σ (verify pk m.toList s)
+  signNew σ sk i m := runFixed σ (sign sk i.val m.toList)
+  verifyNew σ pk i m s := runFixed σ (verify pk i.val m.toList s)
   keysOld_eq σ s := by
     rw [← runFixed_keygenRange]
     exact fixed_keygenRange (answers_permutationImpl σ) r s
   signOld_eq σ sk i m := by
-    rw [← runFixed_signRange]
-    exact fixed_signRange (answers_permutationImpl σ) r sk i.val m
-  verifyOld_eq σ pk m s := by
+    dsimp only [Pruned.xmssScheme]
+    split_ifs
+    · rw [← runFixed_signRange]
+      exact fixed_signRange (answers_permutationImpl σ) r sk i m
+    · exact simulateQ_pure _ _
+  verifyOld_eq σ pk i m s := by
     rw [← runFixed_verify]
-    exact fixed_xverify (answers_permutationImpl σ) pk m s
+    exact fixed_xverify (answers_permutationImpl σ) pk i m s
   keysNew_eq σ s := fixed_keygen (answers_permutationImpl σ) _ _ _
   signNew_eq σ sk i m := fixed_sign (answers_permutationImpl σ) _ _ _
-  verifyNew_eq σ pk m s := fixed_verify (answers_permutationImpl σ) _ _ _
+  verifyNew_eq σ pk i m s := fixed_verify (answers_permutationImpl σ) _ _ _ _
   publicKey_eq σ s := by rw [runFixed_keygen]
   sign_eq σ s i m := by
     rw [runFixed_keygen, ← encMessage_decMessage m]
-    exact runFixed_sign_enc σ r _ (decActiveIndex i) (decMessage m)
-  forgery_wins σ pk f h := by
-    obtain ⟨hv, hsig⟩ := verify_decode σ pk f.1 f.2 h
-    refine ⟨hv, fun m hm ↦ ⟨decMessage_injective hm, ?_⟩⟩
-    rw [Option.map_some, hsig]
+    split_ifs with hact
+    · exact runFixed_sign_enc σ r _ ⟨decIndex i, hact⟩ (decMessage m)
+    · dsimp only
+      have hout : (encMessage (decMessage m)).length ≠ MSG_LEN ∨
+          i.val < (encSecretKey σ r (Pruned.keygenRange (m := Id) (idπ σ) r (decSeed s)).2).first ∨
+          (encSecretKey σ r (Pruned.keygenRange (m := Id) (idπ σ) r (decSeed s)).2).last < i.val ∨
+          2 ^ H ≤ i.val := by
+        simp only [Pruned.ActiveLeaf, not_and_or, not_le] at hact
+        simp only [encSecretKey]
+        rcases hact with hlt | hgt
+        · exact Or.inr (Or.inl hlt)
+        · exact Or.inr (Or.inr (Or.inl hgt))
+      rw [sign, ite_eq_left hout, runFixed_pure]
+      rfl
+  verify_wins σ pk i m s h := by
+    obtain ⟨hv, hsig⟩ := verify_decode σ pk i m s h
+    exact ⟨hv, by rw [Option.map_some, hsig]⟩
 
 /-- **Security transport**: a bound on the proofs' pruned scheme is a bound on the scheme of
 `Scheme/Spec.lean`. -/

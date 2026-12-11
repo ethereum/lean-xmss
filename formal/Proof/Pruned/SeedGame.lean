@@ -892,13 +892,13 @@ theorem erases_otsSignFrom (h : PrunedPrepared r seed d result cache) (index : L
     (hsome : ∀ (randomness : Randomness) (encoding : Encoding),
       Resolves cache (K (some (randomness, fun chain ↦
           (prunedModelSecretKey r d result).chainValue index chain (encoding chain))))
-        (some (toRealSig index
+        (some (toRealSig
           (Concrete.precomputedSignWithEncoding (prunedModelSecretKey r d result) index randomness encoding))))
     (attempts trial : Nat) :
     Erases cache (simulateQ tagHash (leanXMSS.Generic.KeyGenerationAndSigning.otsSignFromWithHash
         (m := OracleComp leanXMSS.Generic.SchemeHashSpec) d.parameter result.1 index seed message base
           attempts trial) >>= K)
-      (Option.map (toRealSig index) <$> (tableSignFrom base (prunedModelSecretKey r d result)
+      (Option.map toRealSig <$> (tableSignFrom base (prunedModelSecretKey r d result)
         index message attempts trial : OracleComp HashSpec (Option Signature))) := by
   induction attempts generalizing trial with
   | zero =>
@@ -931,7 +931,7 @@ theorem erases_sign (h : PrunedPrepared r seed d result cache) (index : LeafInde
     Erases cache (simulateQ tagHash (signRangeWithHash
         (m := OracleComp leanXMSS.Generic.SchemeHashSpec) r ⟨seed, d.parameter, d.prf, result.1⟩
         index message))
-      (Option.map (toRealSig index) <$> (tableSign d.rnd (prunedModelSecretKey r d result) index message :
+      (Option.map toRealSig <$> (tableSign d.rnd (prunedModelSecretKey r d result) index message :
         OracleComp HashSpec (Option Signature))) := by
   rw [signRangeWithHash]
   simp only [leanXMSS.Generic.KeyGenerationAndSigning.otsSignWithHash,
@@ -968,7 +968,7 @@ noncomputable def prunedAdversaryImpl (r : LeafRange) :
       liftM ((OracleWorld + SigningSpec).query (.inl (.inr (keccakTag ++ x))))
   | .inl (.inr (.inr y)) => xofAnswer <$>
       liftM ((OracleWorld + SigningSpec).query (.inl (.inr (xofTag ++ y))))
-  | .inr req => Option.map (toRealSig req.leafIndex.val) <$>
+  | .inr req => Option.map toRealSig <$>
       liftM ((OracleWorld + SigningSpec).query (.inr ⟨req.leafIndex.val, req.message⟩))
 
 /-- The pruned ROM adversary as a model adversary. -/
@@ -1070,7 +1070,7 @@ theorem prunedAdversaryImpl_own (r : LeafRange) {α : Type}
         have h1 : 1 ≤ n := h.1
         exact ⟨Or.inr (by omega), fun u ↦ by
           simpa [OnWorld, IsWorldHashQuery, leanXMSS.Transfer.advHashCalls] using ih _ _ (h.2 (xofAnswer u))⟩
-      · change IsQueryBoundP ((Option.map (toRealSig req.leafIndex.val) <$>
+      · change IsQueryBoundP ((Option.map toRealSig <$>
           liftM ((OracleWorld + SigningSpec).query (.inr ⟨req.leafIndex.val, req.message⟩))) >>= fun u ↦
             simulateQ (prunedAdversaryImpl r) (k u)) _ n
         rw [map_eq_bind_pure_comp, bind_assoc, isQueryBoundP_query_bind_iff,
@@ -1146,10 +1146,11 @@ noncomputable def prunedRealRest (r : LeafRange)
     OracleComp OracleWorld Bool := do
   let (forgery, log) ← (simulateQ (prunedRealOracles r sk) (main pk)).run
   let verified ← liftM (simulateQ tagHash (leanXMSS.Generic.Verification.verifyWithHash
-    (m := OracleComp leanXMSS.Generic.SchemeHashSpec) pk forgery.message forgery.signature))
+    (m := OracleComp leanXMSS.Generic.SchemeHashSpec) pk forgery.leafIndex forgery.message forgery.signature))
   return decide ((log.map (fun e ↦ e.1.leafIndex)).Nodup ∧
-    ¬leanXMSS.Transfer.SufCma.SignerReturnedForgery ActiveSigningRequest.message log
-      forgery.message forgery.signature) && verified
+    ¬∃ entry ∈ log,
+      entry.1.leafIndex.val = forgery.leafIndex ∧ entry.1.message = forgery.message ∧
+        entry.2 = some forgery.signature) && verified
 
 theorem prunedTaggedGame_eq (r : LeafRange)
     (main : leanXMSS.HashSig.PublicKey →
@@ -1188,7 +1189,7 @@ theorem prunedTaggedGame_eq (r : LeafRange)
 def toPrunedEntry (r : LeafRange) (entry : (_ : SignRequest) × Option Signature) :
     (_ : ActiveSigningRequest r) × Option leanXMSS.Generic.Signature :=
   if h : ActiveLeaf r entry.1.leafIndex then
-    ⟨⟨⟨entry.1.leafIndex, h⟩, entry.1.message⟩, entry.2.map (toRealSig entry.1.leafIndex)⟩
+    ⟨⟨⟨entry.1.leafIndex, h⟩, entry.1.message⟩, entry.2.map toRealSig⟩
   else
     ⟨⟨⟨⟨r.first, lt_of_le_of_lt r.first_le_last r.last_lt⟩, le_rfl, r.first_le_last⟩,
       entry.1.message⟩, none⟩
@@ -1236,8 +1237,9 @@ model's winning condition. -/
 theorem pruned_win_iff (r : LeafRange) (log : QueryLog SigningSpec)
     (hlog : ∀ e ∈ log, ActiveLeaf r e.1.leafIndex) (forgery : leanXMSS.Generic.Forgery) :
     (((log.map (toPrunedEntry r)).map (fun e ↦ e.1.leafIndex)).Nodup ∧
-      ¬leanXMSS.Transfer.SufCma.SignerReturnedForgery ActiveSigningRequest.message
-        (log.map (toPrunedEntry r)) forgery.message forgery.signature) ↔
+      ¬∃ entry ∈ log.map (toPrunedEntry r),
+        entry.1.leafIndex.val = forgery.leafIndex ∧ entry.1.message = forgery.message ∧
+          entry.2 = some forgery.signature) ↔
       (SigningTranscript.Valid log ∧
         ¬SigningTranscript.Contains log (toModelForgery forgery)) := by
   have hnodup : ((log.map (toPrunedEntry r)).map (fun e ↦ e.1.leafIndex)).Nodup ↔
@@ -1255,39 +1257,33 @@ theorem pruned_win_iff (r : LeafRange) (log : QueryLog SigningSpec)
     · intro hn
       rw [← hmap] at hn
       exact List.Nodup.of_map Subtype.val hn
-  have hcont : leanXMSS.Transfer.SufCma.SignerReturnedForgery ActiveSigningRequest.message
-      (log.map (toPrunedEntry r)) forgery.message forgery.signature ↔
+  have hcont : (∃ entry ∈ log.map (toPrunedEntry r),
+        entry.1.leafIndex.val = forgery.leafIndex ∧ entry.1.message = forgery.message ∧
+          entry.2 = some forgery.signature) ↔
       SigningTranscript.Contains log (toModelForgery forgery) := by
-    rcases forgery with ⟨fmsg, fsig⟩
-    simp only [leanXMSS.Transfer.SufCma.SignerReturnedForgery, SigningTranscript.Contains,
-      List.mem_map]
+    rcases forgery with ⟨fidx, fmsg, fsig⟩
+    simp only [SigningTranscript.Contains, List.mem_map]
     constructor
-    · rintro ⟨_, ⟨entry, hentry, rfl⟩, hmsg, hsig⟩
+    · rintro ⟨_, ⟨entry, hentry, rfl⟩, hidx, hmsg, hsig⟩
       have hact := hlog entry hentry
       obtain ⟨req, ans⟩ := entry
       have hact' : ActiveLeaf r req.leafIndex := hact
-      rw [toPrunedEntry, dite_eq_left hact'] at hmsg hsig
+      rw [toPrunedEntry, dite_eq_left hact'] at hidx hmsg hsig
       cases ans with
       | none => simp at hsig
       | some sig =>
           simp only [Option.map_some, Option.some.injEq] at hsig
           refine ⟨⟨req, some sig⟩, hentry, ?_, ?_⟩
-          · rw [← hsig]
-            simp only [toModelForgery, Forgery.request, toRealSig_leafIndex]
-            rw [← hmsg]
-          · rw [← hsig]
-            simp [toModelForgery]
+          · cases req; dsimp only at hidx hmsg; simp only [toModelForgery, Forgery.request]; rw [hidx, hmsg]
+          · rw [← hsig]; simp [toModelForgery]
     · rintro ⟨entry, hentry, hreq, hsig⟩
       have hact : ActiveLeaf r entry.1.leafIndex := hlog entry hentry
-      refine ⟨toPrunedEntry r entry, ⟨entry, hentry, rfl⟩, ?_, ?_⟩
-      · rw [toPrunedEntry, dite_eq_left hact]
-        dsimp only
-        rw [hreq]; rfl
-      · rw [toPrunedEntry, dite_eq_left hact]
-        dsimp only
-        have hli : entry.1.leafIndex = fsig.leafIndex := by rw [hreq]; rfl
+      refine ⟨toPrunedEntry r entry, ⟨entry, hentry, rfl⟩, ?_, ?_, ?_⟩
+      · rw [toPrunedEntry, dite_eq_left hact]; dsimp only; rw [hreq]; rfl
+      · rw [toPrunedEntry, dite_eq_left hact]; dsimp only; rw [hreq]; rfl
+      · rw [toPrunedEntry, dite_eq_left hact]; dsimp only
         rw [hsig, Option.map_some]
-        exact congrArg some (by rw [hli]; simp [toModelForgery])
+        exact congrArg some (by simp [toModelForgery])
   rw [hnodup, hcont]
 
 /-- Erasing the pruned rest of the game to the model's `gameRest` with `tableScheme`. -/
@@ -1310,10 +1306,11 @@ theorem PrunedPrepared.erases_rest {r : LeafRange} {seed : MasterSeed} {d : Prun
         ((simulateQ (prunedRealOracles r ⟨seed, d.parameter, d.prf, result.1⟩) comp).run >>= fun p ↦ do
           let verified ← liftM (simulateQ tagHash (leanXMSS.Generic.Verification.verifyWithHash
             (m := OracleComp leanXMSS.Generic.SchemeHashSpec) ⟨result.1, d.parameter⟩
-            p.1.message p.1.signature))
+            p.1.leafIndex p.1.message p.1.signature))
           pure (decide (((pref.map (toPrunedEntry r) ++ p.2).map (fun e ↦ e.1.leafIndex)).Nodup ∧
-            ¬leanXMSS.Transfer.SufCma.SignerReturnedForgery ActiveSigningRequest.message
-              (pref.map (toPrunedEntry r) ++ p.2) p.1.message p.1.signature) && verified))
+            ¬∃ entry ∈ pref.map (toPrunedEntry r) ++ p.2,
+              entry.1.leafIndex.val = p.1.leafIndex ∧ entry.1.message = p.1.message ∧
+                entry.2 = some p.1.signature) && verified))
         ((simulateQ ((forwardOracles + signingOracle (tableScheme d.rnd)
             (prunedModelSecretKey r d result)) ∘ₛ prunedAdversaryImpl r) comp).run >>= fun p ↦ do
           let verified ← Concrete.scheme.verify (prunedModelPublicKey d result)
@@ -1343,20 +1340,22 @@ theorem PrunedPrepared.erases_rest {r : LeafRange} {seed : MasterSeed} {d : Prun
               (simulateQ (prunedRealOracles r ⟨seed, d.parameter, d.prf, result.1⟩) (k x.1)).run >>= fun p ↦ do
                 let verified ← liftM (simulateQ tagHash (leanXMSS.Generic.Verification.verifyWithHash
                   (m := OracleComp leanXMSS.Generic.SchemeHashSpec) ⟨result.1, d.parameter⟩
-                  p.1.message p.1.signature))
+                  p.1.leafIndex p.1.message p.1.signature))
                 pure (decide (((pref.map (toPrunedEntry r) ++ (x.2 ++ p.2)).map (fun e ↦ e.1.leafIndex)).Nodup ∧
-                  ¬leanXMSS.Transfer.SufCma.SignerReturnedForgery ActiveSigningRequest.message
-                    (pref.map (toPrunedEntry r) ++ (x.2 ++ p.2)) p.1.message p.1.signature) && verified))
+                  ¬∃ entry ∈ pref.map (toPrunedEntry r) ++ (x.2 ++ p.2),
+                    entry.1.leafIndex.val = p.1.leafIndex ∧ entry.1.message = p.1.message ∧
+                      entry.2 = some p.1.signature) && verified))
             ((((fun q ↦ (q.1, q.2.map (toPrunedEntry r))) <$>
               (((forwardOracles + signingOracle (tableScheme d.rnd) (prunedModelSecretKey r d result)) ∘ₛ
                 prunedAdversaryImpl r) t).run) >>= fun x ↦
               (simulateQ (prunedRealOracles r ⟨seed, d.parameter, d.prf, result.1⟩) (k x.1)).run >>= fun p ↦ do
                 let verified ← liftM (simulateQ tagHash (leanXMSS.Generic.Verification.verifyWithHash
                   (m := OracleComp leanXMSS.Generic.SchemeHashSpec) ⟨result.1, d.parameter⟩
-                  p.1.message p.1.signature))
+                  p.1.leafIndex p.1.message p.1.signature))
                 pure (decide (((pref.map (toPrunedEntry r) ++ (x.2 ++ p.2)).map (fun e ↦ e.1.leafIndex)).Nodup ∧
-                  ¬leanXMSS.Transfer.SufCma.SignerReturnedForgery ActiveSigningRequest.message
-                    (pref.map (toPrunedEntry r) ++ (x.2 ++ p.2)) p.1.message p.1.signature) && verified))) :=
+                  ¬∃ entry ∈ pref.map (toPrunedEntry r) ++ (x.2 ++ p.2),
+                    entry.1.leafIndex.val = p.1.leafIndex ∧ entry.1.message = p.1.message ∧
+                      entry.2 = some p.1.signature) && verified))) :=
           hstep.bind _ _ fun _ ↦ Erases.refl _ _
         refine hstep'.trans ?_
         rw [bind_map_left]
@@ -1379,7 +1378,7 @@ theorem PrunedPrepared.erases_rest {r : LeafRange} {seed : MasterSeed} {d : Prun
           · simp only [List.nil_append, Prod.map_fst, Prod.map_snd, id_eq]
         · have hlog_req : (((forwardOracles + signingOracle (tableScheme d.rnd)
               (prunedModelSecretKey r d result)) ∘ₛ prunedAdversaryImpl r) (.inr req)).run =
-              (fun u ↦ (Option.map (toRealSig req.leafIndex.val) u,
+              (fun u ↦ (Option.map toRealSig u,
                 ([⟨⟨req.leafIndex.val, req.message⟩, u⟩] : QueryLog SigningSpec))) <$>
                 (tableScheme d.rnd).sign (prunedModelSecretKey r d result) req.leafIndex.val req.message := by
             simp only [QueryImpl.apply_compose, prunedAdversaryImpl, simulateQ_map, simulateQ_spec_query,
@@ -1398,7 +1397,7 @@ theorem PrunedPrepared.erases_rest {r : LeafRange} {seed : MasterSeed} {d : Prun
             · simp only [List.mem_singleton] at h2
               subst h2
               exact req.leafIndex.property
-          have hstep_ih := ih (Option.map (toRealSig req.leafIndex.val) u)
+          have hstep_ih := ih (Option.map toRealSig u)
             (pref ++ [⟨⟨req.leafIndex.val, req.message⟩, u⟩]) hpref'
           convert hstep_ih using 1
           · simp only [List.map_append, List.map_cons, List.map_nil, List.append_assoc,

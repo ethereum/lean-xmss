@@ -18,12 +18,12 @@ namespace leanXMSS.Model
 
 /-- A signature scheme over the model's oracles: a seed sampler, key generation from a seed, the
 signer of a message at an index, which returns a signature or nothing (it may give up), and the
-verifier of a message and a signature. -/
+verifier of a signature at an index for a message. -/
 structure SignatureScheme (Seed PublicKey SecretKey Index Message Signature : Type) where
   sampleSeed : ProbComp Seed
   generateKeys : Seed → OracleComp RandomPermutationOracles (PublicKey × SecretKey)
   sign : SecretKey → Index → Message → OracleComp RandomPermutationOracles (Option Signature)
-  verify : PublicKey → Message → Signature → OracleComp RandomPermutationOracles Bool
+  verify : PublicKey → Index → Message → Signature → OracleComp RandomPermutationOracles Bool
 
 /-- The signing oracle: a request is an index and a message, answered by a signature or nothing. -/
 abbrev SigningOracle (Index Message Signature : Type) := (Index × Message) →ₒ Option Signature

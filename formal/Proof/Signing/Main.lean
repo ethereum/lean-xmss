@@ -28,10 +28,10 @@ a signature within 13,214,408 calls of `π` (at most 242,867 outside its search 
 attempts), except with probability `(q + 1) · 2^-144` for an adversary of `q` calls of `π` and
 `π⁻¹`. -/
 theorem signingCost (r : LeafRange) :
-    SignsWithin (scheme r) 13_214_408 fun q ↦ ((q : ℝ≥0∞) + 1) * (2 : ℝ≥0∞)⁻¹ ^ 144 := by
-  intro q A hA
+    SignsWithin (scheme r) r.contains 13_214_408 fun q ↦ ((q : ℝ≥0∞) + 1) * (2 : ℝ≥0∞)⁻¹ ^ 144 := by
+  intro q A hA hvalid
   by_cases hq : q < 2 ^ 144
-  · have h := Gen.signsWithin_adaptive r (X := Gen.triesBound) (by decide) q A hA
+  · have h := Gen.signsWithin_adaptive r (X := Gen.triesBound) (by decide) q A hA hvalid
     rw [signFixed_eq, show 242_867 + Gen.triesBound = 13_214_408 from rfl] at h
     exact h.trans (Gen.adaptive_bound_le r hq)
   · refine (prEvent_le_one _).trans ?_

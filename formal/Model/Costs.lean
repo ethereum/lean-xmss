@@ -30,17 +30,17 @@ noncomputable def withQueryCost {ι : Type} {spec : OracleSpec.{0, 0} ι} {α : 
 variable {Seed PublicKey SecretKey Index Message Signature : Type}
 
 /-- The fixed costs of the honest parties: with probability one over the random permutation, key
-generation from any seed makes at most `keygenCalls` calls of `π`, and a verification of any message
-and signature at most `verifyCalls`. -/
+generation from any seed makes at most `keygenCalls` calls of `π`, and a verification of any index,
+message and signature at most `verifyCalls`. -/
 structure CostsAtMost
     (scheme : SignatureScheme Seed PublicKey SecretKey Index Message Signature)
     (keygenCalls verifyCalls : ℕ) : Prop where
   keygen : ∀ seed : Seed,
     Pr{let out ← runWithRandomPermutation
         (withQueryCost permutationCallCost (scheme.generateKeys seed))}[keygenCalls < out.2] = 0
-  verify : ∀ (publicKey : PublicKey) (message : Message) (signature : Signature),
+  verify : ∀ (publicKey : PublicKey) (index : Index) (message : Message) (signature : Signature),
     Pr{let out ← runWithRandomPermutation
-        (withQueryCost permutationCallCost (scheme.verify publicKey message signature))}[
+        (withQueryCost permutationCallCost (scheme.verify publicKey index message signature))}[
       verifyCalls < out.2] = 0
 
 /-- The adversary's own calls of `π` and `π⁻¹`, one each; coins and signing requests cost nothing here. -/
@@ -78,18 +78,19 @@ noncomputable def signingCostGame [DecidableEq Index]
   let (answer, calls) ← withQueryCost permutationCallCost (scheme.sign secretKey index message)
   return (decide (NoIndexReused (log ++ [⟨(index, message), answer⟩])), answer, calls)
 
-/-- Signing within `calls` calls of `π`, at a leaf index and for a message an adversary chooses:
+/-- Signing within `calls` calls of `π`, at a valid leaf index and for a message an adversary chooses:
 every adversary that, on any public key, makes at most `q` calls of `π` and `π⁻¹` on every path, asks
-for signatures at leaf indices of its choice and then outputs a leaf index and a message, no leaf
-index requested twice, the last one included, makes the signer of that message at that index return
-no signature or make more than `calls` calls of `π` with probability at most `failure q`, the key
-coming from a uniform seed (`signingCostGame`). -/
+for signatures at leaf indices of its choice and then outputs a leaf index satisfying `valid` and a
+message, no leaf index requested twice, the last one included, makes the signer of that message at
+that index return no signature or make more than `calls` calls of `π` with probability at most
+`failure q`, the key coming from a uniform seed (`signingCostGame`). -/
 def SignsWithin [DecidableEq Index]
     (scheme : SignatureScheme Seed PublicKey SecretKey Index Message Signature)
-    (calls : ℕ) (failure : ℕ → ℝ≥0∞) : Prop :=
+    (valid : Index → Prop) (calls : ℕ) (failure : ℕ → ℝ≥0∞) : Prop :=
   ∀ q : ℕ, ∀ adversary : PublicKey →
       OracleComp (RandomPermutationOracles + SigningOracle Index Message Signature) (Index × Message),
     (∀ publicKey, QueryCostAtMost (adversary publicKey) ownCalls q) →
+    (∀ publicKey, ∀ out ∈ support (adversary publicKey), valid out.1) →
       Pr{let out ← runWithRandomPermutation (signingCostGame scheme adversary)}[
         out.1 = true ∧ (out.2.1 = none ∨ calls < out.2.2)] ≤ failure q
 

@@ -134,12 +134,6 @@ noncomputable def tagHash : QueryImpl leanXMSS.Generic.SchemeHashSpec (OracleCom
   | .inr (y, read) => (fun output => leanXMSS.HashSig.xofPrefix read (xofAnswer output)) <$>
       Concrete.oracleHash (xofTag ++ y)
 
-/-- The statement's game, in the model's oracle. -/
-noncomputable def taggedGame (adversary : leanXMSS.Generic.Security.Adversary) :
-    OracleComp OracleWorld Bool :=
-  simulateQ tagImpl (Transfer.romGame leanXMSS.HashSig.xofPrefix
-    leanXMSS.Generic.RandomPermutationModel.schemeWithHash adversary.main)
-
 /-! ## The one oracle is the two -/
 
 /-- The two oracles' cache that the one oracle's stands for. -/
@@ -228,27 +222,6 @@ theorem fst_run'_withAddCost {ι σ α : Type} {spec : OracleSpec ι}
     Prod.fst <$> (simulateQ (impl.withAddCost cost) oa).run.run' s = (simulateQ impl oa).run' s := by
   rw [← QueryImpl.fst_map_run_simulateQ_withAddCost impl cost oa]
   simp only [StateT.run'_eq, StateT.run_map, Functor.map_map]
-
-/-- **The statement's two oracles are the model's one**: the forgery probability is the tagged
-game's in the model's random oracle. -/
-theorem forgeAdvantage_eq_tagged (adversary : leanXMSS.Generic.Security.Adversary) :
-    leanXMSS.Generic.Security.forgeAdvantage adversary =
-      Pr{let x ← (simulateQ romImpl (taggedGame adversary)).run' ∅}[x = true] := by
-  unfold leanXMSS.Generic.Security.forgeAdvantage Transfer.romExperiment taggedGame
-  set G := Transfer.romGame leanXMSS.HashSig.xofPrefix
-    leanXMSS.Generic.RandomPermutationModel.schemeWithHash adversary.main
-  refine (prEvent_map _ Prod.fst (· = true)).symm.trans ?_
-  have h1 : (Prod.fst <$> (simulateQ (Transfer.countedImpl leanXMSS.HashSig.HashOutput
-      leanXMSS.HashSig.XofOutput) G).run.run' ∅) =
-      (simulateQ (Transfer.RoSpec leanXMSS.HashSig.HashOutput
-        leanXMSS.HashSig.XofOutput).romImpl G).run' ∅ :=
-    fst_run'_withAddCost _ _ G ∅
-  erw [h1]
-  have h2 := Transfer.run'_simulateQ_evalDistEq_of_inv (romImpl ∘ₛ tagImpl)
-    (Transfer.RoSpec leanXMSS.HashSig.HashOutput leanXMSS.HashSig.XofOutput).romImpl
-    (fun _ => True) twoCache (fun _ _ _ _ _ => trivial) (fun t s _ => tagStep t s) G ∅ trivial
-  rw [twoCache_empty, QueryImpl.simulateQ_compose] at h2
-  exact (h2.prEvent_eq _).symm
 
 end
 

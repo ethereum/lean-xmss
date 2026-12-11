@@ -1,6 +1,7 @@
 module
 
-public import Proof.SeedGame.Reduction
+public import Proof.Reduction.RequestSampling
+public import Proof.SeedGame.Keygen
 public import Proof.Seed.ExpectedGuessing
 
 set_option linter.constructorNameAsVariable false
@@ -25,7 +26,19 @@ drawn independently of `P` (`sampleSeeds`), and an input names them with probabi
 
 open OracleComp OracleSpec ENNReal
 
+namespace leanXMSS.Security.Seeded
+
+theorem worldHandler_randomOracle : worldHandler randomOracle = romImpl := rfl
+
+end leanXMSS.Security.Seeded
+
 namespace leanXMSS.Security.Bridge
+
+open Seeded
+
+theorem Erases.of_eq {ι : Type} {spec : OracleSpec ι} {α : Type} {known : QueryCache spec}
+    {left right : OracleComp spec α} (h : left = right) : Erases known left right :=
+  h ▸ .refl known left
 
 open Seeded
 
@@ -74,23 +87,6 @@ theorem keysBits_le : 256 ≤ residualBits := by
 def prfOfResidual (residual : Residual) : PrfKey :=
   residual.extractLsb' 0 256
 
-/-- A derivation table with the keys' answer `P` above the residual. -/
-def Derivations.withResidual (d : Derivations) (residual : Residual) : Derivations :=
-  { d with param := Rom.joinDigest residual d.parameter }
-
-@[simp] theorem withResidual_parameter (d : Derivations) (residual : Residual) :
-    (d.withResidual residual).parameter = d.parameter :=
-  congrArg Prod.snd (Rom.hashOutputEquivDigestPair.apply_symm_apply (residual, d.parameter))
-
-@[simp] theorem withResidual_ots (d : Derivations) (residual : Residual) :
-    (d.withResidual residual).ots = d.ots := rfl
-
-@[simp] theorem withResidual_rnd (d : Derivations) (residual : Residual) :
-    (d.withResidual residual).rnd = d.rnd := rfl
-
-@[simp] theorem withResidual_secret (d : Derivations) (residual : Residual) :
-    (d.withResidual residual).secret = d.secret := rfl
-
 theorem keysPrf_join (residual : Residual) (P : Digest) :
     keysPrf (Rom.joinDigest residual P) = residual.extractLsb' 0 256 := by
   apply BitVec.eq_of_toNat_eq
@@ -100,44 +96,6 @@ theorem keysPrf_join (residual : Residual) (P : Digest) :
   have hP : BitVec.toNat P < 2 ^ 144 := P.isLt
   have h144 : (2 : Nat) ^ digestBits = 2 ^ 144 := rfl
   rw [h144, Nat.mul_comm, Nat.mul_add_div (by positivity), Nat.div_eq_of_lt hP, Nat.add_zero]
-
-theorem withResidual_prf (d : Derivations) (residual : Residual) :
-    (d.withResidual residual).prf = prfOfResidual residual :=
-  keysPrf_join residual d.parameter
-
-/-- A uniform keys' answer is a uniform `P` above an independent uniform residual. -/
-theorem evalDist_drawDerivations_residual {α : Type} (k : Derivations → ProbComp α) :
-    (drawDerivations >>= k) =ᵈ
-      (drawDerivations >>= fun d => ($ᵗ Residual) >>= fun residual => k (d.withResidual residual)) := by
-  unfold drawDerivations
-  simp only [bind_assoc, pure_bind]
-  have hswap : ∀ param : HashOutput,
-      (sampleOts >>= fun ots => sampleRandomizerOutputs >>= fun rnd =>
-        ($ᵗ Residual) >>= fun residual =>
-          k ((⟨param, ots, rnd⟩ : Derivations).withResidual residual)) =ᵈ
-      (($ᵗ Residual) >>= fun residual => sampleOts >>= fun ots => sampleRandomizerOutputs >>= fun rnd =>
-          k ⟨Rom.joinDigest residual (truncateHash param), ots, rnd⟩) := by
-    intro param
-    refine (EvalDistEq.bind_right _ fun ots => OracleComp.EvalDistEq.bind_bind_swap _ _ _).trans ?_
-    exact OracleComp.EvalDistEq.bind_bind_swap _ _ _
-  refine EvalDistEq.trans ?_ (EvalDistEq.bind_right _ hswap).symm
-  set K : HashOutput → ProbComp α := fun param =>
-    sampleOts >>= fun ots => sampleRandomizerOutputs >>= fun rnd => k ⟨param, ots, rnd⟩
-  change (($ᵗ HashOutput) >>= K) =ᵈ
-    (($ᵗ HashOutput) >>= fun param => ($ᵗ Residual) >>= fun residual =>
-      K (Rom.joinDigest residual (truncateHash param)))
-  have h1 := Rom.evalDist_sampledHashOutputWithDigest_bind_eq_uniform_bind (fun p => K p.2)
-  refine h1.symm.trans ?_
-  unfold Rom.sampledHashOutputWithDigest Rom.sampleHashOutputWithDigest
-  simp only [bind_assoc, pure_bind, bind_map_left]
-  have h2 : (($ᵗ Digest) >>= fun low => ($ᵗ Residual) >>= fun high =>
-      K (Rom.hashOutputEquivDigestPair.symm (high, low))) =ᵈ
-      ((truncateHash <$> ($ᵗ HashOutput)) >>= fun low => ($ᵗ Residual) >>= fun high =>
-        K (Rom.hashOutputEquivDigestPair.symm (high, low))) :=
-    EvalDistEq.bind_left Rom.evalDist_truncate_uniformHashOutput.symm _
-  refine h2.trans (.of_eq ?_)
-  rw [bind_map_left]
-  rfl
 
 /-! ## The two secrets -/
 

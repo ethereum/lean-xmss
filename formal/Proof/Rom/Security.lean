@@ -150,64 +150,83 @@ theorem prEvent_le_stopBefore3_split (A B C : OracleWorld.Domain → Prop)
                   mul_le_mul' le_rfl (ih r.1 r.2)
               _ = _ := by ring
 
+private theorem prEvent_stopBefore3_le (A B C D : OracleWorld.Domain → Prop)
+    [DecidablePred A] [DecidablePred B] [DecidablePred C] [DecidablePred D]
+    {α : Type} {P3 : Stop3 α → Prop} {P1 : Option α → Prop}
+    (hpure : ∀ a, P3 (.done a) → P1 (some a))
+    (hA : ∀ x, A x → P3 .hitA → D x ∧ P1 none)
+    (hB : ∀ x, ¬A x → B x → P3 .hitB → D x ∧ P1 none)
+    (hC : ∀ x, ¬A x → ¬B x → C x → P3 .hitC → D x ∧ P1 none)
+    (hD : ∀ x, D x → A x ∨ B x ∨ C x)
+    (comp : OracleComp OracleWorld α) (cache : QueryCache HashSpec) :
+    Pr{let y ← (simulateQ romImpl (stopBefore3 A B C comp)).run' cache}[P3 y] ≤
+      Pr{let y ← (simulateQ romImpl (stopBefore D comp)).run' cache}[P1 y] := by
+  induction comp using OracleComp.inductionOn generalizing cache with
+  | pure a =>
+      by_cases h1 : P3 (.done a)
+      · simp [stopBefore3_pure, stopBefore_pure, h1, hpure a h1]
+      · simp [stopBefore3_pure, stopBefore_pure, h1]
+  | query_bind input next ih =>
+      rw [stopBefore3_query_bind, stopBefore_query_bind]
+      by_cases hAi : A input
+      · by_cases hP : P3 .hitA
+        · obtain ⟨hDi, hP1⟩ := hA input hAi hP
+          simp [ite_eq_left hAi, ite_eq_left hDi, hP, hP1]
+        · simp [ite_eq_left hAi, hP]
+      · by_cases hBi : B input
+        · by_cases hP : P3 .hitB
+          · obtain ⟨hDi, hP1⟩ := hB input hAi hBi hP
+            simp [ite_eq_right hAi, ite_eq_left hBi, ite_eq_left hDi, hP, hP1]
+          · simp [ite_eq_right hAi, ite_eq_left hBi, hP]
+        · by_cases hCi : C input
+          · by_cases hP : P3 .hitC
+            · obtain ⟨hDi, hP1⟩ := hC input hAi hBi hCi hP
+              simp [ite_eq_right hAi, ite_eq_right hBi, ite_eq_left hCi, ite_eq_left hDi, hP, hP1]
+            · simp [ite_eq_right hAi, ite_eq_right hBi, ite_eq_left hCi, hP]
+          · have hDi : ¬D input := fun hd ↦ by
+              rcases hD input hd with h | h | h <;> contradiction
+            simp only [ite_eq_right hAi, ite_eq_right hBi, ite_eq_right hCi, ite_eq_right hDi,
+              run'_query_bind, OracleComp.prEvent_bind_eq_tsum]
+            exact tsum_le_tsum fun r ↦ mul_le_mul' le_rfl (ih r.1 r.2)
+
 theorem prEvent_stopBefore3_doneOrB_le (A B C : OracleWorld.Domain → Prop)
     [DecidablePred A] [DecidablePred B] [DecidablePred C]
     (comp : OracleComp OracleWorld Bool) (cache : QueryCache HashSpec) :
     Pr{let y ← (simulateQ romImpl (stopBefore3 A B C comp)).run' cache}[
         y = .done true ∨ y = .hitB] ≤
       Pr{let y ← (simulateQ romImpl (stopBefore B comp)).run' cache}[
-        y = none ∨ y = some true] := by
-  induction comp using OracleComp.inductionOn generalizing cache with
-  | pure b => cases b <;> simp [stopBefore3_pure, stopBefore_pure]
-  | query_bind input next ih =>
-      rw [stopBefore3_query_bind, stopBefore_query_bind]
-      by_cases hA : A input
-      · simp [ite_eq_left hA]
-      · by_cases hB : B input
-        · simp [ite_eq_right hA, ite_eq_left hB]
-        · by_cases hC : C input
-          · simp [ite_eq_right hA, ite_eq_right hB, ite_eq_left hC]
-          · simp only [ite_eq_right hA, ite_eq_right hB, ite_eq_right hC, run'_query_bind,
-              OracleComp.prEvent_bind_eq_tsum]
-            exact tsum_le_tsum fun r ↦ mul_le_mul' le_rfl (ih r.1 r.2)
+        y = none ∨ y = some true] :=
+  prEvent_stopBefore3_le A B C B (P3 := fun y ↦ y = .done true ∨ y = .hitB)
+    (P1 := fun y ↦ y = none ∨ y = some true)
+    (fun _ h ↦ Or.inr (by simpa using h))
+    (fun _ _ h ↦ by simp at h)
+    (fun _ _ hB _ ↦ ⟨hB, Or.inl rfl⟩)
+    (fun _ _ _ _ h ↦ by simp at h)
+    (fun _ h ↦ Or.inr (Or.inl h)) comp cache
 
 theorem prEvent_stopBefore3_hitA_le (A B C : OracleWorld.Domain → Prop)
     [DecidablePred A] [DecidablePred B] [DecidablePred C]
     {α : Type} (comp : OracleComp OracleWorld α) (cache : QueryCache HashSpec) :
     Pr{let y ← (simulateQ romImpl (stopBefore3 A B C comp)).run' cache}[y = .hitA] ≤
-      Pr{let y ← (simulateQ romImpl (stopBefore A comp)).run' cache}[y = none] := by
-  induction comp using OracleComp.inductionOn generalizing cache with
-  | pure _ => simp [stopBefore3_pure, stopBefore_pure]
-  | query_bind input next ih =>
-      rw [stopBefore3_query_bind, stopBefore_query_bind]
-      by_cases hA : A input
-      · simp [ite_eq_left hA]
-      · by_cases hB : B input
-        · simp [ite_eq_right hA, ite_eq_left hB]
-        · by_cases hC : C input
-          · simp [ite_eq_right hA, ite_eq_right hB, ite_eq_left hC]
-          · simp only [ite_eq_right hA, ite_eq_right hB, ite_eq_right hC, run'_query_bind,
-              OracleComp.prEvent_bind_eq_tsum]
-            exact tsum_le_tsum fun r ↦ mul_le_mul' le_rfl (ih r.1 r.2)
+      Pr{let y ← (simulateQ romImpl (stopBefore A comp)).run' cache}[y = none] :=
+  prEvent_stopBefore3_le A B C A (P3 := fun y ↦ y = .hitA) (P1 := fun y ↦ y = none)
+    (fun _ h ↦ by simp at h)
+    (fun _ hA _ ↦ ⟨hA, rfl⟩)
+    (fun _ _ _ h ↦ by simp at h)
+    (fun _ _ _ _ h ↦ by simp at h)
+    (fun _ h ↦ Or.inl h) comp cache
 
 theorem prEvent_stopBefore3_hitC_le (A B C : OracleWorld.Domain → Prop)
     [DecidablePred A] [DecidablePred B] [DecidablePred C]
     {α : Type} (comp : OracleComp OracleWorld α) (cache : QueryCache HashSpec) :
     Pr{let y ← (simulateQ romImpl (stopBefore3 A B C comp)).run' cache}[y = .hitC] ≤
-      Pr{let y ← (simulateQ romImpl (stopBefore C comp)).run' cache}[y = none] := by
-  induction comp using OracleComp.inductionOn generalizing cache with
-  | pure _ => simp [stopBefore3_pure, stopBefore_pure]
-  | query_bind input next ih =>
-      rw [stopBefore3_query_bind, stopBefore_query_bind]
-      by_cases hA : A input
-      · simp [ite_eq_left hA]
-      · by_cases hB : B input
-        · simp [ite_eq_right hA, ite_eq_left hB]
-        · by_cases hC : C input
-          · simp [ite_eq_right hA, ite_eq_right hB, ite_eq_left hC]
-          · simp only [ite_eq_right hA, ite_eq_right hB, ite_eq_right hC, run'_query_bind,
-              OracleComp.prEvent_bind_eq_tsum]
-            exact tsum_le_tsum fun r ↦ mul_le_mul' le_rfl (ih r.1 r.2)
+      Pr{let y ← (simulateQ romImpl (stopBefore C comp)).run' cache}[y = none] :=
+  prEvent_stopBefore3_le A B C C (P3 := fun y ↦ y = .hitC) (P1 := fun y ↦ y = none)
+    (fun _ h ↦ by simp at h)
+    (fun _ _ h ↦ by simp at h)
+    (fun _ _ _ h ↦ by simp at h)
+    (fun _ _ _ hC _ ↦ ⟨hC, rfl⟩)
+    (fun _ h ↦ Or.inr (Or.inr h)) comp cache
 
 /-! ## Section 2: Passing `stopBefore` through signing, memoization, and table requests -/
 
@@ -773,6 +792,47 @@ private theorem tsum_sampleJoint (r : LeafRange)
   rw [tsum_mul_eq_of_evalDistEq hswap_joint f]
   simp only [OracleComp.tsum_prEvent_bind_mul, OracleComp.tsum_prEvent_pure_mul]
 
+/-- Bound an expectation over `sampleJoint r` by eliminating `rnd` pointwise and recombining
+`(param, ots, out, below, act)` into `(simulateQ romImpl Concrete.scheme.keygen).run ∅`. -/
+private theorem tsum_sampleJoint_le_recombine (r : LeafRange)
+    (f : PrunedDerivations r ×
+      ((ActiveSlot r → Option HashInput) × QueryCache HashSpec) ×
+      (Digest × QueryCache HashSpec) → ℝ≥0∞)
+    (g : ((PublicKey × Security.SecretKey) × QueryCache HashSpec) → ℝ≥0∞)
+    (hstep : ∀ param ots out below (act : Digest × QueryCache HashSpec),
+      let P := truncateHash param
+      let secret := secretsOf ots
+      let cFull := overlay (prunedCacheOf r below out) act.2
+      let skFull := Concrete.precomputedSecretKey P act.1 secret cFull
+      (∑' rnd, Pr{let x ← sampleRandomizerOutputs}[x = rnd] *
+          f (⟨param, ots, out, rnd⟩, below, act)) ≤
+        g ((⟨act.1, P⟩, skFull), cFull)) :
+    (∑' j, Pr{let x ← sampleJoint r}[x = j] * f j) ≤
+      ∑' kr, Pr{let x ← (simulateQ romImpl Concrete.scheme.keygen).run ∅}[x = kr] * g kr := by
+  rw [tsum_sampleJoint]
+  have hrecomb :
+      (∑' param, Pr{let x ← ($ᵗ HashOutput : ProbComp HashOutput)}[x = param] *
+        ∑' ots, Pr{let x ← sampleOts}[x = ots] *
+          ∑' out, Pr{let x ← sampleSurr r}[x = out] *
+            ∑' below, Pr{let x ← prunedForestBelow r (truncateHash param) (secretsOf ots)}[x = below] *
+              ∑' act, Pr{let x ← (simulateQ randomOracle (prunedHonestKeygen r
+                  (truncateHash param) (secretsOf ots) (fun s ↦ truncateHash (out s)))).run ∅}[x = act] *
+                g ((⟨act.1, truncateHash param⟩,
+                  Concrete.precomputedSecretKey (truncateHash param) act.1 (secretsOf ots)
+                    (overlay (prunedCacheOf r below out) act.2)),
+                  overlay (prunedCacheOf r below out) act.2)) =
+      ∑' kr, Pr{let x ← (simulateQ romImpl Concrete.scheme.keygen).run ∅}[x = kr] * g kr := by
+    have hd := evalDist_recombine_keygen r (fun kr ↦ (pure kr : ProbComp _))
+    rw [bind_pure] at hd
+    simpa only [OracleComp.tsum_prEvent_bind_mul, OracleComp.tsum_prEvent_pure_mul] using
+      tsum_mul_eq_of_evalDistEq hd g
+  rw [← hrecomb]
+  exact tsum_le_tsum fun param ↦ mul_le_mul' le_rfl <|
+    tsum_le_tsum fun ots ↦ mul_le_mul' le_rfl <|
+      tsum_le_tsum fun out ↦ mul_le_mul' le_rfl <|
+        tsum_le_tsum fun below ↦ mul_le_mul' le_rfl <|
+          tsum_le_tsum fun act ↦ mul_le_mul' le_rfl (hstep param ots out below act)
+
 /-- Bound Term 1: full-tree `stopBefore (prunedHitPred ...)` probability against `Concrete.scheme`
 and the memoized adversary `memoAdversary adv`. -/
 private theorem bound_T1 (r : LeafRange) (adv : Adversary) :
@@ -788,80 +848,30 @@ private theorem bound_T1 (r : LeafRange) (adv : Adversary) :
         (simulateQ romImpl (stopBefore (prunedHitPred r kr.1.1.parameter kr.2)
           (Seeded.gameRest Concrete.scheme (memoAdversary adv) kr.1.1 kr.1.2))).run' kr.2)}[
         res = none ∨ res = some true] := by
-  rw [tsum_sampleJoint]
-  have hstep : ∀ param ots out below (act : Digest × QueryCache HashSpec),
-      ∑' rnd, Pr{let x ← sampleRandomizerOutputs}[x = rnd] *
-          Pr{let y ← (simulateQ romImpl (stopBefore
-            (prunedHitPred r (truncateHash param) (overlay (prunedCacheOf r below out) act.2))
-            (gameRest (tableScheme rnd) adv ⟨act.1, truncateHash param⟩
-              (Concrete.precomputedSecretKey (truncateHash param) act.1 (secretsOf ots)
-                (overlay (prunedCacheOf r below out) act.2))))).run'
-              (overlay (prunedCacheOf r below out) act.2)}[y = none ∨ y = some true] ≤
-      Pr{let y ← (simulateQ romImpl (stopBefore
-          (prunedHitPred r (truncateHash param) (overlay (prunedCacheOf r below out) act.2))
-          (gameRest Concrete.scheme (memoAdversary adv) ⟨act.1, truncateHash param⟩
-            (Concrete.precomputedSecretKey (truncateHash param) act.1 (secretsOf ots)
-              (overlay (prunedCacheOf r below out) act.2))))).run'
-            (overlay (prunedCacheOf r below out) act.2)}[y = none ∨ y = some true] := by
-    intro param ots out below act
-    set P := truncateHash param
-    set cFull := overlay (prunedCacheOf r below out) act.2
-    set skFull := Concrete.precomputedSecretKey P act.1 (secretsOf ots) cFull
-    calc _ ≤ ∑' rnd, Pr{let x ← sampleRandomizerOutputs}[x = rnd] *
-          Pr{let y ← (simulateQ romImpl (stopBefore (prunedHitPred r P cFull)
+  rw [OracleComp.prEvent_bind_eq_tsum]
+  refine tsum_sampleJoint_le_recombine r _ _ fun param ots out below act ↦ ?_
+  set P := truncateHash param
+  set cFull := overlay (prunedCacheOf r below out) act.2
+  set skFull := Concrete.precomputedSecretKey P act.1 (secretsOf ots) cFull
+  have hsec_eq : ∀ rnd, PrunedDerivations.secret ⟨param, ots, out, rnd⟩ = secretsOf ots :=
+    fun _ ↦ by funext e ch; exact secretOf_chains _ _
+  simp only [hsec_eq, PrunedDerivations.parameter, keysParameter]
+  calc _ ≤ ∑' rnd, Pr{let x ← sampleRandomizerOutputs}[x = rnd] *
+        Pr{let y ← (simulateQ romImpl (stopBefore (prunedHitPred r P cFull)
+          (gameRest (tableScheme rnd) (memoAdversary adv) ⟨act.1, P⟩ skFull))).run' cFull}[
+            y = none ∨ y = some true] :=
+        tsum_le_tsum fun rnd ↦ mul_le_mul' le_rfl
+          (prob_stopBefore_table_le_memo _ adv rnd ⟨act.1, P⟩ skFull cFull
+            (tableSign_prunedHitPred_zero r P cFull rnd skFull))
+    _ = Pr{let y ← sampleRandomizerOutputs >>= fun rnd ↦
+          (simulateQ romImpl (stopBefore (prunedHitPred r P cFull)
             (gameRest (tableScheme rnd) (memoAdversary adv) ⟨act.1, P⟩ skFull))).run' cFull}[
               y = none ∨ y = some true] :=
-          tsum_le_tsum fun rnd ↦ mul_le_mul' le_rfl
-            (prob_stopBefore_table_le_memo _ adv rnd ⟨act.1, P⟩ skFull cFull
-              (tableSign_prunedHitPred_zero r P cFull rnd skFull))
-      _ = Pr{let y ← sampleRandomizerOutputs >>= fun rnd ↦
-            (simulateQ romImpl (stopBefore (prunedHitPred r P cFull)
-              (gameRest (tableScheme rnd) (memoAdversary adv) ⟨act.1, P⟩ skFull))).run' cFull}[
-                y = none ∨ y = some true] :=
-          (OracleComp.prEvent_bind_eq_tsum _ _ _).symm
-      _ = _ :=
-          (evalDist_stopBefore_table_memo _ adv ⟨act.1, P⟩ skFull cFull
-            (fun rnd ↦ tableSign_prunedHitPred_zero r P cFull rnd skFull)
-            (modelSign_prunedHitPred_zero r P cFull skFull)).prEvent_eq _
-  have hsec_eq : ∀ param ots (out : ActiveSlot r → HashOutput) rnd,
-      PrunedDerivations.secret ⟨param, ots, out, rnd⟩ = secretsOf ots := fun _ _ _ _ ↦ by
-    funext e ch; exact secretOf_chains _ _
-  let recombComp : ProbComp (Option Bool) := do
-    let param ← ($ᵗ HashOutput : ProbComp HashOutput)
-    let ots ← sampleOts
-    let out ← sampleSurr r
-    let P := truncateHash param
-    let secret := secretsOf ots
-    let below ← prunedForestBelow r P secret
-    let act ← (simulateQ randomOracle
-      (prunedHonestKeygen r P secret (fun s ↦ truncateHash (out s)))).run ∅
-    let cFull := overlay (prunedCacheOf r below out) act.2
-    (simulateQ romImpl (stopBefore (prunedHitPred r P cFull)
-      (gameRest Concrete.scheme (memoAdversary adv) ⟨act.1, P⟩
-        (Concrete.precomputedSecretKey P act.1 secret cFull)))).run' cFull
-  calc _ ≤ ∑' param, Pr{let x ← ($ᵗ HashOutput : ProbComp HashOutput)}[x = param] *
-        ∑' ots, Pr{let x ← sampleOts}[x = ots] *
-          ∑' out, Pr{let x ← sampleSurr r}[x = out] *
-            ∑' below, Pr{let x ← prunedForestBelow r (truncateHash param) (secretsOf ots)}[x = below] *
-              ∑' act, Pr{let x ← (simulateQ randomOracle (prunedHonestKeygen r
-                  (truncateHash param) (secretsOf ots) (fun s ↦ truncateHash (out s)))).run ∅}[x = act] *
-                Pr{let y ← (simulateQ romImpl (stopBefore
-                  (prunedHitPred r (truncateHash param) (overlay (prunedCacheOf r below out) act.2))
-                  (gameRest Concrete.scheme (memoAdversary adv) ⟨act.1, truncateHash param⟩
-                    (Concrete.precomputedSecretKey (truncateHash param) act.1 (secretsOf ots)
-                      (overlay (prunedCacheOf r below out) act.2))))).run'
-                    (overlay (prunedCacheOf r below out) act.2)}[y = none ∨ y = some true] := by
-        refine tsum_le_tsum fun param ↦ mul_le_mul' le_rfl <|
-          tsum_le_tsum fun ots ↦ mul_le_mul' le_rfl <|
-            tsum_le_tsum fun out ↦ mul_le_mul' le_rfl <|
-              tsum_le_tsum fun below ↦ mul_le_mul' le_rfl <|
-                tsum_le_tsum fun act ↦ mul_le_mul' le_rfl ?_
-        simpa only [hsec_eq, PrunedDerivations.parameter, keysParameter] using hstep param ots out below act
-    _ = Pr{let res ← recombComp}[res = none ∨ res = some true] := by
-        simp only [recombComp, OracleComp.prEvent_bind_eq_tsum]
-    _ = _ := (evalDist_recombine_keygen r fun kr ↦
-        (simulateQ romImpl (stopBefore (prunedHitPred r kr.1.1.parameter kr.2)
-          (gameRest Concrete.scheme (memoAdversary adv) kr.1.1 kr.1.2))).run' kr.2).prEvent_eq _
+        (OracleComp.prEvent_bind_eq_tsum _ _ _).symm
+    _ = _ :=
+        (evalDist_stopBefore_table_memo _ adv ⟨act.1, P⟩ skFull cFull
+          (fun rnd ↦ tableSign_prunedHitPred_zero r P cFull rnd skFull)
+          (modelSign_prunedHitPred_zero r P cFull skFull)).prEvent_eq _
 
 /-- Bound Term 2: expected seed-shaped queries over `sampleJoint`, reduced to `extraTerm` on full
 keygen plus `verifyHashCalls / 2^256`. -/
@@ -881,24 +891,12 @@ private theorem bound_T2 (r : LeafRange) (adv : Adversary) :
   have hterm_eq : ∀ kr, extraTerm (hashBad SeedShape) madv kr = modelSeedQueries madv kr :=
     fun kr ↦ by rw [extraTerm, modelSeedQueries, runWorldSigning_eq_source kr.1.1]
   simp only [hterm_eq]
-  rw [tsum_sampleJoint]
-  have hsec_eq : ∀ param ots (out : ActiveSlot r → HashOutput) rnd,
-      PrunedDerivations.secret ⟨param, ots, out, rnd⟩ = secretsOf ots := fun _ _ _ _ ↦ by
-    funext e ch; exact secretOf_chains _ _
-  have hstep : ∀ param ots out below (act : Digest × QueryCache HashSpec),
-      ∑' rnd, Pr{let x ← sampleRandomizerOutputs}[x = rnd] *
-          ((1 / ((2 ^ 256 : ℕ) : ℝ≥0∞)) *
-            expectedSimulatedQueryCount romImpl (hashBad SeedShape)
-              (gameRest (tableScheme rnd) adv ⟨act.1, truncateHash param⟩
-                (Concrete.precomputedSecretKey (truncateHash param) act.1 (secretsOf ots)
-                  (overlay (prunedCacheOf r below out) act.2)))
-              (overlay (prunedCacheOf r below out) act.2)) ≤
-        (1 / ((2 ^ 256 : ℕ) : ℝ≥0∞)) *
-          (modelSeedQueries madv ((⟨act.1, truncateHash param⟩,
-            Concrete.precomputedSecretKey (truncateHash param) act.1 (secretsOf ots)
-              (overlay (prunedCacheOf r below out) act.2)),
-            overlay (prunedCacheOf r below out) act.2) + verifyHashCalls) := by
-    intro param ots out below act
+  refine (tsum_sampleJoint_le_recombine r _
+    (fun kr ↦ (1 / ((2 ^ 256 : ℕ) : ℝ≥0∞)) * (modelSeedQueries madv kr + verifyHashCalls))
+    fun param ots out below act ↦ ?_).trans_eq ?_
+  · have hsec_eq : ∀ rnd, PrunedDerivations.secret ⟨param, ots, out, rnd⟩ = secretsOf ots :=
+      fun _ ↦ by funext e ch; exact secretOf_chains _ _
+    simp only [hsec_eq, PrunedDerivations.parameter, keysParameter]
     have hmul : ∀ rnd, Pr{let x ← sampleRandomizerOutputs}[x = rnd] *
         ((1 / ((2 ^ 256 : ℕ) : ℝ≥0∞)) *
           expectedSimulatedQueryCount romImpl (hashBad SeedShape)
@@ -915,51 +913,16 @@ private theorem bound_T2 (r : LeafRange) (adv : Adversary) :
               (overlay (prunedCacheOf r below out) act.2)) := fun rnd ↦ by ring
     simp_rw [hmul, ENNReal.tsum_mul_left]
     exact mul_le_mul' le_rfl (tableSeedQueries_le adv _ _ _)
-  have hrecomb :
-      ∑' param, Pr{let x ← ($ᵗ HashOutput : ProbComp HashOutput)}[x = param] *
-        ∑' ots, Pr{let x ← sampleOts}[x = ots] *
-          ∑' out, Pr{let x ← sampleSurr r}[x = out] *
-            ∑' below, Pr{let x ← prunedForestBelow r (truncateHash param) (secretsOf ots)}[x = below] *
-              ∑' act, Pr{let x ← (simulateQ randomOracle (prunedHonestKeygen r
-                  (truncateHash param) (secretsOf ots) (fun s ↦ truncateHash (out s)))).run ∅}[x = act] *
-                modelSeedQueries madv ((⟨act.1, truncateHash param⟩,
-                  Concrete.precomputedSecretKey (truncateHash param) act.1 (secretsOf ots)
-                    (overlay (prunedCacheOf r below out) act.2)),
-                  overlay (prunedCacheOf r below out) act.2) =
-      ∑' kr, Pr{let x ← (simulateQ romImpl Concrete.scheme.keygen).run ∅}[x = kr] *
-        modelSeedQueries madv kr := by
-    have hd := evalDist_recombine_keygen r (fun kr ↦ (pure kr : ProbComp _))
-    rw [bind_pure] at hd
-    have heq := tsum_mul_eq_of_evalDistEq hd (modelSeedQueries madv)
-    simpa only [OracleComp.tsum_prEvent_bind_mul, OracleComp.tsum_prEvent_pure_mul] using heq
-  have hpull : ∀ {α : Type} (s : ProbComp α) (k : ℝ≥0∞) (f : α → ℝ≥0∞),
-      ∑' a, Pr{let x ← s}[x = a] * (k * f a) = k * ∑' a, Pr{let x ← s}[x = a] * f a := fun s k f ↦ by
-    rw [← ENNReal.tsum_mul_left]; exact tsum_congr fun a ↦ by ring
-  have hadd : ∀ {α : Type} (s : ProbComp α) (f : α → ℝ≥0∞) (v : ℝ≥0∞),
-      ∑' a, Pr{let x ← s}[x = a] * (f a + v) = (∑' a, Pr{let x ← s}[x = a] * f a) + v := fun s f v ↦ by
-    simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, OracleComp.tsum_prEvent_eq_one, one_mul]
-  calc _ ≤ ∑' param, Pr{let x ← ($ᵗ HashOutput : ProbComp HashOutput)}[x = param] *
-        ∑' ots, Pr{let x ← sampleOts}[x = ots] *
-          ∑' out, Pr{let x ← sampleSurr r}[x = out] *
-            ∑' below, Pr{let x ← prunedForestBelow r (truncateHash param) (secretsOf ots)}[x = below] *
-              ∑' act, Pr{let x ← (simulateQ randomOracle (prunedHonestKeygen r
-                  (truncateHash param) (secretsOf ots) (fun s ↦ truncateHash (out s)))).run ∅}[x = act] *
-                ((1 / ((2 ^ 256 : ℕ) : ℝ≥0∞)) *
-                  (modelSeedQueries madv ((⟨act.1, truncateHash param⟩,
-                    Concrete.precomputedSecretKey (truncateHash param) act.1 (secretsOf ots)
-                      (overlay (prunedCacheOf r below out) act.2)),
-                    overlay (prunedCacheOf r below out) act.2) + verifyHashCalls)) := by
-        refine tsum_le_tsum fun param ↦ mul_le_mul' le_rfl <|
-          tsum_le_tsum fun ots ↦ mul_le_mul' le_rfl <|
-            tsum_le_tsum fun out ↦ mul_le_mul' le_rfl <|
-              tsum_le_tsum fun below ↦ mul_le_mul' le_rfl <|
-                tsum_le_tsum fun act ↦ mul_le_mul' le_rfl ?_
-        simpa only [hsec_eq, PrunedDerivations.parameter, keysParameter] using hstep param ots out below act
-    _ = (1 / ((2 ^ 256 : ℕ) : ℝ≥0∞)) *
+  · calc _ = (1 / ((2 ^ 256 : ℕ) : ℝ≥0∞)) *
+          ∑' kr, Pr{let x ← (simulateQ romImpl Concrete.scheme.keygen).run ∅}[x = kr] *
+            (modelSeedQueries madv kr + verifyHashCalls) := by
+          rw [← ENNReal.tsum_mul_left]; exact tsum_congr fun kr ↦ by ring
+      _ = (1 / ((2 ^ 256 : ℕ) : ℝ≥0∞)) *
           ((∑' kr, Pr{let x ← (simulateQ romImpl Concrete.scheme.keygen).run ∅}[x = kr] *
-              modelSeedQueries madv kr) + verifyHashCalls) := by
-        rw [← hrecomb]; simp only [hpull, hadd]
-    _ = _ := by rw [mul_add]; simp only [div_eq_mul_inv, one_mul, mul_comm]
+            modelSeedQueries madv kr) + verifyHashCalls) := by
+          simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, OracleComp.tsum_prEvent_eq_one,
+            one_mul]
+      _ = _ := by rw [mul_add]; simp only [div_eq_mul_inv, one_mul, mul_comm]
 
 /-- Bound Term 3: pruned Merkle domain hits bounded by `(q + verifyHashCalls) / 2^288` using
 independence of inactive-leaf secrets (`evalDist_sampleSecret_split`). -/

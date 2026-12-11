@@ -52,17 +52,16 @@ def encRandomizer (r : Randomizer) : Bytes := be N r.toNat
 /-- 18 bytes as a randomizer, big-endian. -/
 def decRandomizer (l : Bytes) : Randomizer := BitVec.ofNat digestBits (toNat l)
 
-/-- A signature as its 1,894 bytes: the leaf index, the randomizer, the chain values, the path. -/
+/-- A signature as its 1,890 bytes: the randomizer, the chain values, the path. -/
 def encSignature (s : Generic.Signature) : Bytes :=
-  le 4 s.leafIndex.val ++ encRandomizer s.randomizer ++ (List.ofFn s.chainValues).flatMap encDigest ++
+  encRandomizer s.randomizer ++ (List.ofFn s.chainValues).flatMap encDigest ++
     (List.ofFn s.authenticationPath).flatMap encDigest
 
-/-- Bytes as a signature: the inverse of `encSignature` on the 1,894-byte strings. -/
+/-- Bytes as a signature: the inverse of `encSignature` on the 1,890-byte strings. -/
 def decSignature (b : Bytes) : Generic.Signature where
-  leafIndex := ⟨ofLe (b.take 4) % 2 ^ 32, Nat.mod_lt _ (by decide)⟩
-  randomizer := decRandomizer ((b.drop 4).take N)
-  chainValues i := decDigest ((chunks ((b.drop (4 + N)).take (V * N)) N).getD i.val [])
-  authenticationPath z := decDigest ((chunks (b.drop (4 + N + V * N)) N).getD z.val [])
+  randomizer := decRandomizer (b.take N)
+  chainValues i := decDigest ((chunks ((b.drop N).take (V * N)) N).getD i.val [])
+  authenticationPath z := decDigest ((chunks (b.drop (N + V * N)) N).getD z.val [])
 
 /-! ## Hash values -/
 

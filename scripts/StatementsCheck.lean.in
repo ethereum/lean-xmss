@@ -27,14 +27,14 @@ example : leanXMSS.Spec.keygenCalls leanXMSS.Spec.LeafRange.full = @KEYGEN@ := r
 
 /--
 info: leanXMSS.signingCost : ∀ (r : leanXMSS.Spec.LeafRange),
-  leanXMSS.Model.SignsWithin (leanXMSS.Spec.scheme r) @SIGN_WITHIN@ fun q => (↑q + 1) * 2⁻¹ ^ 144
+  leanXMSS.Model.SignsWithin (leanXMSS.Spec.scheme r) r.contains @SIGN_WITHIN@ fun q => (↑q + 1) * 2⁻¹ ^ 144
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXMSS.signingCost
 
 /--
 info: leanXMSS.correctness : ∀ (r : leanXMSS.Spec.LeafRange),
-  leanXMSS.Model.Correct (leanXMSS.Spec.scheme r) fun q => (↑q + 2 ^ 41) ^ 2 * 2⁻¹ ^ 508
+  leanXMSS.Model.Correct (leanXMSS.Spec.scheme r) r.contains fun q => (↑q + 2 ^ 41) ^ 2 * 2⁻¹ ^ 508
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXMSS.correctness
@@ -79,11 +79,11 @@ constructor:
 #print leanXMSS.Spec.LeafRange
 
 /--
-info: @[reducible] def leanXMSS.Spec.ActiveIndex : leanXMSS.Spec.LeafRange → Type :=
-fun r => { e // r.first ≤ ↑e ∧ ↑e ≤ r.last }
+info: def leanXMSS.Spec.LeafRange.contains : leanXMSS.Spec.LeafRange → Fin (2 ^ leanXMSS.Spec.H) → Prop :=
+fun r e => r.first ≤ ↑e ∧ ↑e ≤ r.last
 -/
 #guard_msgs (whitespace := lax) in
-#print leanXMSS.Spec.ActiveIndex
+#print leanXMSS.Spec.LeafRange.contains
 
 /--
 info: def leanXMSS.Spec.keygenCalls : leanXMSS.Spec.LeafRange → ℕ :=
@@ -99,13 +99,13 @@ fun r =>
 #print leanXMSS.Spec.keygenCalls
 
 /--
-info: def leanXMSS.Spec.scheme : (r : leanXMSS.Spec.LeafRange) →
+info: def leanXMSS.Spec.scheme : leanXMSS.Spec.LeafRange →
   leanXMSS.Model.SignatureScheme (Vector UInt8 32) leanXMSS.Spec.Bytes leanXMSS.Spec.SecretKey
-    (leanXMSS.Spec.ActiveIndex r) (Vector UInt8 leanXMSS.Spec.MSG_LEN) leanXMSS.Spec.Bytes :=
+    (Fin (2 ^ leanXMSS.Spec.H)) (Vector UInt8 leanXMSS.Spec.MSG_LEN) leanXMSS.Spec.Bytes :=
 fun r =>
   { sampleSeed := $ᵗ Vector UInt8 32, generateKeys := fun seed => leanXMSS.Spec.keygen seed.toList r.first r.last,
-    sign := fun secretKey e message => leanXMSS.Spec.sign secretKey (↑↑e) message.toList,
-    verify := fun publicKey message signature => leanXMSS.Spec.verify publicKey message.toList signature }
+    sign := fun secretKey e message => leanXMSS.Spec.sign secretKey (↑e) message.toList,
+    verify := fun publicKey e message signature => leanXMSS.Spec.verify publicKey (↑e) message.toList signature }
 -/
 #guard_msgs (whitespace := lax) in
 #print leanXMSS.Spec.scheme
@@ -113,11 +113,13 @@ fun r =>
 example (r : leanXMSS.Spec.LeafRange) :
     (leanXMSS.Spec.scheme r).generateKeys = fun seed ↦ leanXMSS.Spec.keygen seed.toList r.first r.last := rfl
 example (r : leanXMSS.Spec.LeafRange) : (leanXMSS.Spec.scheme r).sign =
-    fun sk (e : leanXMSS.Spec.ActiveIndex r) (m : Vector UInt8 leanXMSS.Spec.MSG_LEN) ↦
-      leanXMSS.Spec.sign sk e.val.val m.toList :=
+    fun sk (e : Fin (2 ^ leanXMSS.Spec.H)) (m : Vector UInt8 leanXMSS.Spec.MSG_LEN) ↦
+      leanXMSS.Spec.sign sk e m.toList :=
   rfl
-example (r : leanXMSS.Spec.LeafRange) :
-    (leanXMSS.Spec.scheme r).verify = fun pk m signature ↦ leanXMSS.Spec.verify pk m.toList signature := rfl
+example (r : leanXMSS.Spec.LeafRange) : (leanXMSS.Spec.scheme r).verify =
+    fun pk (e : Fin (2 ^ leanXMSS.Spec.H)) (m : Vector UInt8 leanXMSS.Spec.MSG_LEN) signature ↦
+      leanXMSS.Spec.verify pk e m.toList signature :=
+  rfl
 
 /-! ## The parameters (`Scheme/Spec.lean`) -/
 
@@ -266,6 +268,25 @@ fun {α} game => (simulateQ leanXMSS.Model.lazyRandomPermutationOracles game).ru
 #print leanXMSS.Model.runWithRandomPermutation
 
 /--
+info: def leanXMSS.Model.permutationImpl : Equiv.Perm leanXMSS.Model.KeccakState →
+  QueryImpl leanXMSS.Model.RandomPermutationOracles ProbComp :=
+fun σ x =>
+  match x with
+  | Sum.inl n => liftM (liftM (OracleSpec.query n))
+  | Sum.inr (leanXMSS.Model.PermutationQuery.forward x) => pure (σ x)
+  | Sum.inr (leanXMSS.Model.PermutationQuery.inverse y) => pure ((Equiv.symm σ) y)
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Model.permutationImpl
+
+/--
+info: def leanXMSS.Model.uniformPermutation : ProbComp (Equiv.Perm leanXMSS.Model.KeccakState) :=
+$ᵗ Equiv.Perm leanXMSS.Model.KeccakState
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Model.uniformPermutation
+
+/--
 info: structure leanXMSS.Model.SignatureScheme (Seed PublicKey SecretKey Index Message Signature : Type) : Type
 number of parameters: 6
 fields:
@@ -275,13 +296,13 @@ fields:
   leanXMSS.Model.SignatureScheme.sign : SecretKey →
       Index → Message → OracleComp leanXMSS.Model.RandomPermutationOracles (Option Signature)
   leanXMSS.Model.SignatureScheme.verify : PublicKey →
-      Message → Signature → OracleComp leanXMSS.Model.RandomPermutationOracles Bool
+      Index → Message → Signature → OracleComp leanXMSS.Model.RandomPermutationOracles Bool
 constructor:
   leanXMSS.Model.SignatureScheme.mk {Seed PublicKey SecretKey Index Message Signature : Type}
     (sampleSeed : ProbComp Seed)
     (generateKeys : Seed → OracleComp leanXMSS.Model.RandomPermutationOracles (PublicKey × SecretKey))
     (sign : SecretKey → Index → Message → OracleComp leanXMSS.Model.RandomPermutationOracles (Option Signature))
-    (verify : PublicKey → Message → Signature → OracleComp leanXMSS.Model.RandomPermutationOracles Bool) :
+    (verify : PublicKey → Index → Message → Signature → OracleComp leanXMSS.Model.RandomPermutationOracles Bool) :
     leanXMSS.Model.SignatureScheme Seed PublicKey SecretKey Index Message Signature
 -/
 #guard_msgs (whitespace := lax) in
@@ -301,7 +322,7 @@ fun {Seed PublicKey SecretKey Index Message Signature} scheme adversary => do
         | (publicKey, secretKey) => do
           let response ← scheme.sign secretKey index message
           match response with
-            | some signature => scheme.verify publicKey message signature
+            | some signature => scheme.verify publicKey index message signature
             | none => pure false
 -/
 #guard_msgs (whitespace := lax) in
@@ -309,14 +330,16 @@ fun {Seed PublicKey SecretKey Index Message Signature} scheme adversary => do
 
 /--
 info: def leanXMSS.Model.Correct : {Seed PublicKey SecretKey Index Message Signature : Type} →
-  leanXMSS.Model.SignatureScheme Seed PublicKey SecretKey Index Message Signature → (ℕ → ENNReal) → Prop :=
-fun {Seed PublicKey SecretKey Index Message Signature} scheme failure =>
+  leanXMSS.Model.SignatureScheme Seed PublicKey SecretKey Index Message Signature →
+    (Index → Prop) → (ℕ → ENNReal) → Prop :=
+fun {Seed PublicKey SecretKey Index Message Signature} scheme valid failure =>
   ∀ (q : ℕ) (adversary : OracleComp leanXMSS.Model.RandomPermutationOracles (Seed × Index × Message)),
     leanXMSS.Model.QueryCostAtMost adversary leanXMSS.Model.permutationCallCost q →
-      Pr{let accepted ←
-              leanXMSS.Model.runWithRandomPermutation
-                  (leanXMSS.Model.correctnessGame scheme adversary)}[accepted = false] ≤
-        failure q
+      (∀ out ∈ support adversary, valid out.2.1) →
+        Pr{let accepted ←
+                leanXMSS.Model.runWithRandomPermutation
+                    (leanXMSS.Model.correctnessGame scheme adversary)}[accepted = false] ≤
+          failure q
 -/
 #guard_msgs (whitespace := lax) in
 #print leanXMSS.Model.Correct
@@ -402,7 +425,7 @@ info: def leanXMSS.Model.forgeryGame : {Seed PublicKey SecretKey Index Message S
           (PublicKey →
               OracleComp
                 (leanXMSS.Model.RandomPermutationOracles + leanXMSS.Model.SigningOracle Index Message Signature)
-                (Message × Signature)) →
+                (Index × Message × Signature)) →
             OracleComp leanXMSS.Model.RandomPermutationOracles (Bool × leanXMSS.Model.QueryCounts) :=
 fun {Seed PublicKey SecretKey Index Message Signature} [DecidableEq Index] [DecidableEq Message] [DecidableEq Signature]
     scheme adversary =>
@@ -413,14 +436,15 @@ fun {Seed PublicKey SecretKey Index Message Signature} [DecidableEq Index] [Deci
     | ((publicKey, secretKey), keygenCalls) => do
       let __x ← (simulateQ (leanXMSS.Model.countedOracles scheme secretKey) (adversary publicKey)).run ([], 0)
       match __x with
-        | ((message, signature), log, counts) => do
+        | ((index, message, signature), log, counts) => do
           let __x ←
-            leanXMSS.Model.withQueryCost leanXMSS.Model.permutationCallCost (scheme.verify publicKey message signature)
+            leanXMSS.Model.withQueryCost leanXMSS.Model.permutationCallCost
+                (scheme.verify publicKey index message signature)
           match __x with
             | (verified, verifierCalls) =>
               pure
                 (verified && decide (leanXMSS.Model.NoIndexReused log) &&
-                    decide ¬∃ entry ∈ log, entry.fst.2 = message ∧ entry.snd = some signature,
+                    decide ¬∃ entry ∈ log, entry.fst = (index, message) ∧ entry.snd = some signature,
                   counts + leanXMSS.Model.QueryCounts.single leanXMSS.Model.QueryKind.keygen keygenCalls +
                     leanXMSS.Model.QueryCounts.single leanXMSS.Model.QueryKind.verifier verifierCalls)
 -/
@@ -436,7 +460,7 @@ info: def leanXMSS.Model.advantage : {Seed PublicKey SecretKey Index Message Sig
           (PublicKey →
               OracleComp
                 (leanXMSS.Model.RandomPermutationOracles + leanXMSS.Model.SigningOracle Index Message Signature)
-                (Message × Signature)) →
+                (Index × Message × Signature)) →
             ENNReal :=
 fun {Seed PublicKey SecretKey Index Message Signature} [DecidableEq Index] [DecidableEq Message] [DecidableEq Signature]
     scheme adversary =>
@@ -456,7 +480,7 @@ info: def leanXMSS.Model.HasQueryBound : {Seed PublicKey SecretKey Index Message
             (PublicKey →
                 OracleComp
                   (leanXMSS.Model.RandomPermutationOracles + leanXMSS.Model.SigningOracle Index Message Signature)
-                  (Message × Signature)) →
+                  (Index × Message × Signature)) →
               ℕ → Prop :=
 fun {Seed PublicKey SecretKey Index Message Signature} [DecidableEq Index] [DecidableEq Message] [DecidableEq Signature]
     scheme mode adversary q =>
@@ -483,7 +507,7 @@ fun {Seed PublicKey SecretKey Index Message Signature} [DecidableEq Index] [Deci
         (adversary :
           PublicKey →
             OracleComp (leanXMSS.Model.RandomPermutationOracles + leanXMSS.Model.SigningOracle Index Message Signature)
-              (Message × Signature)),
+              (Index × Message × Signature)),
         leanXMSS.Model.HasQueryBound scheme mode adversary q →
           leanXMSS.Model.advantage scheme adversary ≤ ↑q * 2⁻¹ ^ securityBits
 -/
@@ -561,19 +585,21 @@ fun {Seed PublicKey SecretKey Index Message Signature} [DecidableEq Index] schem
 /--
 info: def leanXMSS.Model.SignsWithin : {Seed PublicKey SecretKey Index Message Signature : Type} →
   [DecidableEq Index] →
-    leanXMSS.Model.SignatureScheme Seed PublicKey SecretKey Index Message Signature → ℕ → (ℕ → ENNReal) → Prop :=
-fun {Seed PublicKey SecretKey Index Message Signature} [DecidableEq Index] scheme calls failure =>
+    leanXMSS.Model.SignatureScheme Seed PublicKey SecretKey Index Message Signature →
+      (Index → Prop) → ℕ → (ℕ → ENNReal) → Prop :=
+fun {Seed PublicKey SecretKey Index Message Signature} [DecidableEq Index] scheme valid calls failure =>
   ∀ (q : ℕ)
     (adversary :
       PublicKey →
         OracleComp (leanXMSS.Model.RandomPermutationOracles + leanXMSS.Model.SigningOracle Index Message Signature)
           (Index × Message)),
     (∀ (publicKey : PublicKey), leanXMSS.Model.QueryCostAtMost (adversary publicKey) leanXMSS.Model.ownCalls q) →
-      Pr{let out ←
-              leanXMSS.Model.runWithRandomPermutation
-                  (leanXMSS.Model.signingCostGame scheme
-                    adversary)}[out.1 = true ∧ (out.2.1 = none ∨ calls < out.2.2)] ≤
-        failure q
+      (∀ (publicKey : PublicKey), ∀ out ∈ support (adversary publicKey), valid out.1) →
+        Pr{let out ←
+                leanXMSS.Model.runWithRandomPermutation
+                    (leanXMSS.Model.signingCostGame scheme
+                      adversary)}[out.1 = true ∧ (out.2.1 = none ∨ calls < out.2.2)] ≤
+          failure q
 -/
 #guard_msgs (whitespace := lax) in
 #print leanXMSS.Model.SignsWithin
@@ -590,11 +616,11 @@ fields:
                   (leanXMSS.Model.withQueryCost leanXMSS.Model.permutationCallCost
                     (scheme.generateKeys seed))}[keygenCalls < out.2] =
         0
-  leanXMSS.Model.CostsAtMost.verify : ∀ (publicKey : PublicKey) (message : Message) (signature : Signature),
+  leanXMSS.Model.CostsAtMost.verify : ∀ (publicKey : PublicKey) (index : Index) (message : Message) (signature : Signature),
       Pr{let out ←
               leanXMSS.Model.runWithRandomPermutation
                   (leanXMSS.Model.withQueryCost leanXMSS.Model.permutationCallCost
-                    (scheme.verify publicKey message signature))}[verifyCalls < out.2] =
+                    (scheme.verify publicKey index message signature))}[verifyCalls < out.2] =
         0
 constructor:
   leanXMSS.Model.CostsAtMost.mk {Seed PublicKey SecretKey Index Message Signature : Type}
@@ -608,11 +634,11 @@ constructor:
                       (scheme.generateKeys seed))}[keygenCalls < out.2] =
           0)
     (verify :
-      ∀ (publicKey : PublicKey) (message : Message) (signature : Signature),
+      ∀ (publicKey : PublicKey) (index : Index) (message : Message) (signature : Signature),
         Pr{let out ←
                 leanXMSS.Model.runWithRandomPermutation
                     (leanXMSS.Model.withQueryCost leanXMSS.Model.permutationCallCost
-                      (scheme.verify publicKey message signature))}[verifyCalls < out.2] =
+                      (scheme.verify publicKey index message signature))}[verifyCalls < out.2] =
           0) :
     leanXMSS.Model.CostsAtMost scheme keygenCalls verifyCalls
 -/

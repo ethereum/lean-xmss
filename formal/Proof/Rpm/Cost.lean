@@ -209,9 +209,10 @@ theorem treeFold_cost (parameter : PublicParameter) (key : LeafIndex)
 /-- The verifier's calls. -/
 def verifyCost : ℕ := otsLeafCost + logLifetime * thCost
 
-theorem verify_cost (publicKey : PublicKey) (message : Message) (signature : Signature) :
-    QueryCostAtMost (verify queryPermutation publicKey message signature) permutationCallCost
-      verifyCost := by
+theorem verify_cost (publicKey : PublicKey) (leafIndex : LeafIndex) (message : Message)
+    (signature : Signature) :
+    QueryCostAtMost (verify queryPermutation publicKey leafIndex message signature)
+      permutationCallCost verifyCost := by
   unfold verify
   refine ((otsLeaf_cost _ _ _ _ _ _).bind fun leaf ↦ ?_).mono
     (Q := otsLeafCost + logLifetime * thCost) le_rfl
@@ -358,6 +359,6 @@ theorem sufCmaScheme_sign_cost (secretKey : SecretKey) (request : SigningRequest
 theorem sufCmaScheme_verify_cost (publicKey : PublicKey) (forgery : Forgery) :
     QueryCostAtMost (RandomPermutationModel.sufCmaScheme.verify publicKey forgery)
       permutationCallCost verifyCost :=
-  verify_cost _ _ _
+  verify_cost _ _ _ _
 
 end leanXMSS.Generic.Cost

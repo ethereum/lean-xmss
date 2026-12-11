@@ -24,9 +24,9 @@ variable {Seed PK SK Index M Sig : Type}
 
 /-- An accepting verification makes at least `V` calls of `π`, under every fixed permutation. -/
 def AcceptCost (scheme : SignatureScheme Seed PK SK Index M Sig) (V : ℕ) : Prop :=
-  ∀ (σ : Equiv.Perm KeccakState) (pk : PK) (message : M) (signature : Sig),
+  ∀ (σ : Equiv.Perm KeccakState) (pk : PK) (index : Index) (message : M) (signature : Sig),
     ∀ out ∈ support (simulateQ (permutationImpl σ)
-        (withQueryCost permutationCallCost (scheme.verify pk message signature))),
+        (withQueryCost permutationCallCost (scheme.verify pk index message signature))),
       out.1 = true → V ≤ out.2
 
 variable [DecidableEq Index] [DecidableEq M] [DecidableEq Sig]
@@ -35,7 +35,7 @@ variable [DecidableEq Index] [DecidableEq M] [DecidableEq Sig]
 calls of the verifier. -/
 theorem le_verifier_of_win {scheme : SignatureScheme Seed PK SK Index M Sig} {V : ℕ}
     (hV : AcceptCost scheme V) (σ : Equiv.Perm KeccakState) (adversary : PK →
-      OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) (M × Sig))
+      OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) (Index × M × Sig))
     (r : Bool × QueryCounts)
     (hr : r ∈ support (simulateQ (permutationImpl σ) (forgeryGame scheme adversary)))
     (hw : r.1 = true) : V ≤ r.2 .verifier := by
@@ -46,7 +46,7 @@ theorem le_verifier_of_win {scheme : SignatureScheme Seed PK SK Index M Sig} {V 
   have hacc : v.1 = true := by
     simp only [Bool.and_eq_true] at hw
     exact hw.1.1
-  have := hV σ _ _ _ v hv hacc
+  have := hV σ _ _ _ _ v hv hacc
   simp only [QueryCounts.single, Pi.add_apply, Pi.single_eq_same]
   omega
 

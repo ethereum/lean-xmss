@@ -12,11 +12,11 @@ A stateful hash-based signature scheme for Ethereum, with a Lean 4 proof of its 
 | Construction     | One Merkle tree `h=32` · WOTS+C `v=72, w=4, T=147` · FIPS 205 addresses    |
 | Security         | 143-bit SUF-CMA in the random permutation model                            |
 | Signature limit  | Up to 2^32 signatures, over any contiguous leaf range `first..=last` (stateful: never sign twice at one) |
-| Signature        | 1,894 B                                                                    |
+| Signature        | 1,890 B                                                                    |
 | Keys             | 36 B public key, 32 B secret seed                                          |
 | Message          | 36 B                                                                       |
-| EVM execution    | ≤ 14,680 gas, any input (warm call; +2,500 cold; 103 Keccak-256 calls)     |
-| EVM calldata     | 2,116 B                                                                    |
+| EVM execution    | ≤ 14,649 gas, any input (warm call; +2,500 cold; 103 Keccak-256 calls)     |
+| EVM calldata     | 2,148 B                                                                    |
 
 ## Start here
 

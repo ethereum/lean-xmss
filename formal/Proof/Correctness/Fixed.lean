@@ -163,70 +163,27 @@ theorem tree_block_eq (P S : Bytes) {first last block c : ℕ} (hd : 2 ^ c ∣ b
     ∀ z ≤ c, ∀ j, block / 2 ^ z ≤ j → j ≤ (block + 2 ^ c - 1) / 2 ^ z →
       tree f g (max first block) (min last (block + 2 ^ c - 1)) P S z j =
         tree f g first last P S z j := by
+  obtain ⟨q, rfl⟩ := hd
+  rw [Nat.mul_comm]
   intro z
   induction z with
   | zero =>
     intro _ j hlo hhi
     simp only [Nat.pow_zero, Nat.div_one] at hlo hhi
-    have hiff : (max first block ≤ j ∧ j ≤ min last (block + 2 ^ c - 1)) ↔
+    have hiff : (max first (q * 2 ^ c) ≤ j ∧ j ≤ min last (q * 2 ^ c + 2 ^ c - 1)) ↔
         (first ≤ j ∧ j ≤ last) := by omega
     simp only [tree, hiff]
   | succ z ih =>
     intro hzc j hlo hhi
-    have hiff : (max first block / 2 ^ (z + 1) ≤ j ∧
-        j ≤ min last (block + 2 ^ c - 1) / 2 ^ (z + 1)) ↔
+    have hiff : (max first (q * 2 ^ c) / 2 ^ (z + 1) ≤ j ∧
+        j ≤ min last (q * 2 ^ c + 2 ^ c - 1) / 2 ^ (z + 1)) ↔
         (first / 2 ^ (z + 1) ≤ j ∧ j ≤ last / 2 ^ (z + 1)) := by
       rw [div_max_eq, div_min_eq]
       omega
-    obtain ⟨q, rfl⟩ := hd
-    have hpow : 2 ^ c = 2 ^ (c - (z + 1)) * 2 ^ (z + 1) := by
-      rw [← pow_add, Nat.sub_add_cancel hzc]
-    have hpow0 : 2 ^ c = (2 * 2 ^ (c - (z + 1))) * 2 ^ z := by
-      rw [Nat.mul_assoc, ← pow_add, show c - (z + 1) + z = c - 1 by omega, ← Nat.pow_succ',
-        show (c - 1).succ = c by omega]
-    have hlo_eq : 2 ^ c * q / 2 ^ (z + 1) = q * 2 ^ (c - (z + 1)) := by
-      rw [hpow, show 2 ^ (c - (z + 1)) * 2 ^ (z + 1) * q = (q * 2 ^ (c - (z + 1))) * 2 ^ (z + 1) by
-        ring, Nat.mul_div_cancel _ (by positivity)]
-    have hlo0_eq : 2 ^ c * q / 2 ^ z = 2 * (q * 2 ^ (c - (z + 1))) := by
-      rw [hpow0, show 2 * 2 ^ (c - (z + 1)) * 2 ^ z * q =
-        (2 * (q * 2 ^ (c - (z + 1)))) * 2 ^ z by ring, Nat.mul_div_cancel _ (by positivity)]
-    have hhi_eq : (2 ^ c * q + 2 ^ c - 1) / 2 ^ (z + 1) =
-        q * 2 ^ (c - (z + 1)) + 2 ^ (c - (z + 1)) - 1 := by
-      have h1 : 1 ≤ 2 ^ (c - (z + 1)) := Nat.one_le_two_pow
-      have h2 : 1 ≤ 2 ^ (z + 1) := Nat.one_le_two_pow
-      have hmul : (q * 2 ^ (c - (z + 1)) + 2 ^ (c - (z + 1)) - 1) * 2 ^ (z + 1) =
-          2 ^ c * q + 2 ^ c - 2 ^ (z + 1) := by
-        rw [Nat.sub_mul, Nat.add_mul, Nat.one_mul, Nat.mul_assoc, ← hpow, Nat.mul_comm q]
-      have hle : 2 ^ (z + 1) ≤ 2 ^ c * q + 2 ^ c := by
-        have : 2 ^ (z + 1) ≤ 2 ^ c := Nat.pow_le_pow_right (by decide) hzc
-        omega
-      have hrew : 2 ^ c * q + 2 ^ c - 1 =
-          (2 ^ (z + 1) - 1) + (q * 2 ^ (c - (z + 1)) + 2 ^ (c - (z + 1)) - 1) * 2 ^ (z + 1) := by
-        omega
-      rw [hrew, Nat.add_mul_div_right _ _ (by positivity), Nat.div_eq_of_lt (by omega), Nat.zero_add]
-    have hhi0_eq : (2 ^ c * q + 2 ^ c - 1) / 2 ^ z =
-        2 * (q * 2 ^ (c - (z + 1)) + 2 ^ (c - (z + 1))) - 1 := by
-      have h1 : 1 ≤ 2 ^ (c - (z + 1)) := Nat.one_le_two_pow
-      have h2 : 1 ≤ 2 ^ z := Nat.one_le_two_pow
-      have hmul : (2 * (q * 2 ^ (c - (z + 1)) + 2 ^ (c - (z + 1))) - 1) * 2 ^ z =
-          2 ^ c * q + 2 ^ c - 2 ^ z := by
-        rw [Nat.sub_mul, Nat.one_mul, show 2 * (q * 2 ^ (c - (z + 1)) + 2 ^ (c - (z + 1))) * 2 ^ z =
-          (2 * 2 ^ (c - (z + 1))) * 2 ^ z * q + (2 * 2 ^ (c - (z + 1))) * 2 ^ z by ring, ← hpow0]
-      have hle : 2 ^ z ≤ 2 ^ c * q + 2 ^ c := by
-        have : 2 ^ z ≤ 2 ^ c := Nat.pow_le_pow_right (by decide) (by omega)
-        omega
-      have hrew : 2 ^ c * q + 2 ^ c - 1 =
-          (2 ^ z - 1) + (2 * (q * 2 ^ (c - (z + 1)) + 2 ^ (c - (z + 1))) - 1) * 2 ^ z := by
-        omega
-      rw [hrew, Nat.add_mul_div_right _ _ (by positivity), Nat.div_eq_of_lt (by omega), Nat.zero_add]
+    obtain ⟨hL_lo, hR_hi⟩ := Calls.aligned_block_children hzc hlo hhi
     simp only [tree, hiff]
     split_ifs with hact
-    · have hj_lo : q * 2 ^ (c - (z + 1)) ≤ j := by omega
-      have hj_hi : j ≤ q * 2 ^ (c - (z + 1)) + 2 ^ (c - (z + 1)) - 1 := by omega
-      have h1 : 1 ≤ 2 ^ (c - (z + 1)) := Nat.one_le_two_pow
-      have hL := ih (by omega) (2 * j) (by omega) (by omega)
-      have hR := ih (by omega) (2 * j + 1) (by omega) (by omega)
-      rw [hL, hR]
+    · rw [ih (by omega) (2 * j) hL_lo (by omega), ih (by omega) (2 * j + 1) (by omega) hR_hi]
     · rfl
 
 /-! ### Key generation -/
@@ -254,24 +211,6 @@ theorem keygenWith_run (S : Bytes) {first last h c : ℕ} (hfl : first ≤ last)
   rw [hroot]
 
 /-! ### Indices -/
-
-/-- Flipping the last bit stays in a block of even size. -/
-theorem xor_one_div (a : ℕ) {b : ℕ} (hb : 0 < b) (h2 : 2 ∣ b) : Nat.xor a 1 / b = a / b := by
-  have hb2 : b % 2 = 0 := Nat.mod_eq_zero_of_dvd h2
-  have hr : a % b % 2 = a % 2 := Nat.mod_mod_of_dvd a h2
-  have hlt := Nat.mod_lt a hb
-  have hdm := Nat.div_add_mod a b
-  generalize a % b = r at hr hlt hdm
-  generalize hq : a / b = q at hdm
-  rcases Nat.even_or_odd a with ha | ha
-  · have ha2 : a % 2 = 0 := Nat.even_iff.mp ha
-    rw [show Nat.xor a 1 = a ^^^ 1 from rfl, Nat.xor_one_of_even ha]
-    have : a + 1 = (r + 1) + b * q := by omega
-    rw [this, Nat.add_mul_div_left _ _ hb, Nat.div_eq_of_lt (by omega), Nat.zero_add]
-  · have ha2 : a % 2 = 1 := Nat.odd_iff.mp ha
-    rw [show Nat.xor a 1 = a ^^^ 1 from rfl, Nat.xor_one_of_odd ha]
-    have : a - 1 = (r - 1) + b * q := by omega
-    rw [this, Nat.add_mul_div_left _ _ hb, Nat.div_eq_of_lt (by omega), Nat.zero_add]
 
 theorem getD_drop {α : Type} (l : List α) (c i : ℕ) (d : α) :
     (l.drop c).getD i d = l.getD (c + i) d := by
@@ -304,37 +243,7 @@ theorem pathWith_run (P S prf root : Bytes) {first last c h e : ℕ}
   split_ifs with hact hzc
   · simp only [Id.run_pure]
     rw [getD_map_range _ (by omega : z < c + 1)]
-    have hB2 : 2 ∣ 2 ^ (c - z) := dvd_pow_self 2 (by omega)
-    have hB : 0 < 2 ^ (c - z) := by positivity
-    have hpow : 2 ^ c = 2 ^ (c - z) * 2 ^ z := by rw [← pow_add, Nat.sub_add_cancel (by omega)]
-    have hblk_lo : block / 2 ^ z = e / 2 ^ c * 2 ^ (c - z) := by
-      dsimp only [block]
-      rw [hpow, ← Nat.mul_assoc, Nat.mul_div_cancel _ (by positivity)]
-    have hblk_hi : (block + 2 ^ c - 1) / 2 ^ z = e / 2 ^ c * 2 ^ (c - z) + 2 ^ (c - z) - 1 := by
-      dsimp only [block]
-      have h1 : 1 ≤ 2 ^ (c - z) := Nat.one_le_two_pow
-      have h2 : 1 ≤ 2 ^ z := Nat.one_le_two_pow
-      have hmul : (e / 2 ^ c * 2 ^ (c - z) + 2 ^ (c - z) - 1) * 2 ^ z =
-          e / 2 ^ c * 2 ^ c + 2 ^ c - 2 ^ z := by
-        rw [Nat.sub_mul, Nat.add_mul, Nat.one_mul, Nat.mul_assoc, ← hpow]
-      have hle : 2 ^ z ≤ e / 2 ^ c * 2 ^ c + 2 ^ c := by
-        have : 2 ^ z ≤ 2 ^ c := Nat.pow_le_pow_right (by decide) (by omega)
-        omega
-      have hrew : e / 2 ^ c * 2 ^ c + 2 ^ c - 1 =
-          (2 ^ z - 1) + (e / 2 ^ c * 2 ^ (c - z) + 2 ^ (c - z) - 1) * 2 ^ z := by omega
-      rw [hrew, Nat.add_mul_div_right _ _ (by positivity), Nat.div_eq_of_lt (by omega), Nat.zero_add]
-    have hxd : Nat.xor (e / 2 ^ z) 1 / 2 ^ (c - z) = e / 2 ^ c := by
-      rw [xor_one_div (e / 2 ^ z) hB hB2, Nat.div_div_eq_div_mul, ← pow_add,
-        Nat.add_sub_of_le (by omega)]
-    have hsib_lo : block / 2 ^ z ≤ Nat.xor (e / 2 ^ z) 1 := by
-      rw [hblk_lo, ← hxd]
-      exact Nat.div_mul_le_self _ _
-    have hsib_hi : Nat.xor (e / 2 ^ z) 1 ≤ (block + 2 ^ c - 1) / 2 ^ z := by
-      rw [hblk_hi, ← hxd]
-      have hdm := Nat.div_add_mod (Nat.xor (e / 2 ^ z) 1) (2 ^ (c - z))
-      rw [Nat.mul_comm] at hdm
-      have := Nat.mod_lt (Nat.xor (e / 2 ^ z) 1) hB
-      omega
+    obtain ⟨hsib_lo, hsib_hi⟩ := Calls.xor_one_in_aligned_block e c z hzc
     have hbf_le : bFirst / 2 ^ z ≤ Nat.xor (e / 2 ^ z) 1 := by
       rw [show bFirst = max first block from rfl, div_max_eq]
       exact max_le hact.1 hsib_lo
@@ -487,7 +396,7 @@ theorem signTriesWith_some {A c h first last : ℕ} (P S prf : Bytes) {e : ℕ} 
       ⟨S, P, prf, tree f g first last P S h 0, first, last,
         (levels f g first last P S h).drop c⟩ e m).run.1 = some sig) :
     first ≤ e ∧ e ≤ last ∧ e < 2 ^ h ∧ m.length = MSG_LEN ∧ ∃ R x, R.length = N ∧
-      x = (digits f P (tree f g first last P S h 0) e m R).run ∧ x.sum = T ∧ sig = le 4 e ++ R ++
+      x = (digits f P (tree f g first last P S h 0) e m R).run ∧ x.sum = T ∧ sig = R ++
         ((List.range V).map fun i ↦ (chain f P e i (start g P S e i) 0 (x.getD i 0)).run).flatten ++
         ((List.range h).map fun z ↦ tree f g first last P S z (Nat.xor (e / 2 ^ z) 1)).flatten := by
   unfold signTriesWith at hsig
@@ -548,7 +457,7 @@ theorem verify_parts (first last : ℕ) (P S : Bytes) (hP : P.length = N) {e : �
     (hlo : first ≤ e) (hhi : e ≤ last) (he : e < 2 ^ H) {m R : Bytes}
     (hm : m.length = MSG_LEN) (hR : R.length = N) {x : List ℕ}
     (hx : x = (digits f P (tree f g first last P S H 0) e m R).run) (hs : x.sum = T) :
-    (verify f (tree f g first last P S H 0 ++ P) m (le 4 e ++ R ++
+    (verify f (tree f g first last P S H 0 ++ P) e m (R ++
       ((List.range V).map fun i ↦ (chain f P e i (start g P S e i) 0 (x.getD i 0)).run).flatten ++
       ((List.range H).map fun z ↦ tree f g first last P S z (Nat.xor (e / 2 ^ z) 1)).flatten)).run =
       true := by
@@ -573,32 +482,24 @@ theorem verify_parts (first last : ℕ) (P S : Bytes) (hP : P.length = N) {e : �
     rw [flatten_length vals hvl, ← hvals, List.length_map, List.length_range]
   have hplen : pth.flatten.length = H * N := by
     rw [flatten_length pth hpl, ← hpth, List.length_map, List.length_range]
-  have hsig : (le 4 e ++ R ++ vals.flatten ++ pth.flatten).length = SIG := by
-    simp only [List.length_append, Calls.le_length, hR, hvlen, hplen]
+  have hsig : (R ++ vals.flatten ++ pth.flatten).length = SIG := by
+    simp only [List.length_append, hR, hvlen, hplen]
     rfl
   have hpk : (tree f g first last P S H 0 ++ P).length = 2 * N := by
     rw [List.length_append, hroot, hP, Nat.two_mul]
-  have h4 : (le 4 e ++ R ++ vals.flatten ++ pth.flatten).take 4 = le 4 e := by
-    rw [List.append_assoc, List.append_assoc, List.take_left' (Calls.le_length 4 e)]
-  have hR' : ((le 4 e ++ R ++ vals.flatten ++ pth.flatten).drop 4).take N = R := by
-    rw [List.append_assoc, List.append_assoc, List.drop_left' (Calls.le_length 4 e),
-      List.take_left' hR]
-  have hv' : ((le 4 e ++ R ++ vals.flatten ++ pth.flatten).drop (4 + N)).take (V * N) =
-      vals.flatten := by
-    rw [List.append_assoc (le 4 e ++ R),
-      List.drop_left' (by rw [List.length_append, Calls.le_length, hR]), List.take_left' hvlen]
-  have hp' : (le 4 e ++ R ++ vals.flatten ++ pth.flatten).drop (4 + N + V * N) = pth.flatten :=
-    List.drop_left' (by rw [List.length_append, List.length_append, Calls.le_length, hR, hvlen])
-  have he' : ofLe (le 4 e) = e := by
-    rw [ofLe_le, Nat.mod_eq_of_lt]
-    exact he.trans_eq (by norm_num [H])
+  have hR' : (R ++ vals.flatten ++ pth.flatten).take N = R := by
+    rw [List.append_assoc, List.take_left' hR]
+  have hv' : ((R ++ vals.flatten ++ pth.flatten).drop N).take (V * N) = vals.flatten := by
+    rw [List.append_assoc, List.drop_left' hR, List.take_left' hvlen]
+  have hp' : (R ++ vals.flatten ++ pth.flatten).drop (N + V * N) = pth.flatten :=
+    List.drop_left' (by rw [List.length_append, hR, hvlen])
   have hclimb : (climb (treeNode f P) (tree f g first last P S 0 e) e (chunks pth.flatten N)).run =
       tree f g first last P S H 0 := by
     rw [chunks_flatten (by decide) pth hpl, ← hpth, climb_run f g first last P S hlo hhi,
       Nat.div_eq_of_lt he]
   unfold verify
-  rw [ite_eq_right (by rw [hpk, hm, hsig]; simp)]
-  simp only [Id.run_bind, List.take_left' hroot, List.drop_left' hroot, h4, hR', hv', hp', he',
+  rw [ite_eq_right (by rw [hpk, hm, hsig]; simp [Nat.not_le.mpr he])]
+  simp only [Id.run_bind, List.take_left' hroot, List.drop_left' hroot, hR', hv', hp',
     hleaf, hclimb, Id.run_pure, beq_self_eq_true]
 
 /-- **A signature that the signer returns verifies**, under the keys of the seed for any valid leaf
@@ -607,7 +508,7 @@ outputs of the length read). -/
 theorem verify_signTries (S : Bytes) {first last : ℕ} (hfl : first ≤ last) (hlast : last < 2 ^ H)
     (e : ℕ) (m sig : Bytes)
     (h : (signTries f g (keygen f g first last S).run.2 e m).run.1 = some sig) :
-    (verify f (keygen f g first last S).run.1 m sig).run = true := by
+    (verify f (keygen f g first last S).run.1 e m sig).run = true := by
   rw [keygen, keygenWith_run f g S hfl hlast] at h ⊢
   rw [signTries] at h
   obtain ⟨hlo, hhi, he, hm, R, x, hR, hx, hs, rfl⟩ := signTriesWith_some f g hg _ _ _ h

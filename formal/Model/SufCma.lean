@@ -69,15 +69,15 @@ noncomputable def countedOracles
       -- answer the adversary
       return answer
 
-/-- The game: key generation, then the adversary with `countedOracles`, which returns a message and
-a signature, then their verification. It returns whether the adversary wins (the verifier accepts,
-no index was requested twice, and the signing oracle never answered that message with that
-signature) and the counts of the run. -/
+/-- The game: key generation, then the adversary with `countedOracles`, which returns an index, a
+message and a signature, then their verification. It returns whether the adversary wins (the
+verifier accepts, no index was requested twice, and the signing oracle never answered that index and
+message with that signature) and the counts of the run. -/
 noncomputable def forgeryGame [DecidableEq Index] [DecidableEq Message] [DecidableEq Signature]
     (scheme : SignatureScheme Seed PublicKey SecretKey Index Message Signature)
     (adversary : PublicKey →
       OracleComp (RandomPermutationOracles + SigningOracle Index Message Signature)
-        (Message × Signature)) :
+        (Index × Message × Signature)) :
       OracleComp RandomPermutationOracles (Bool × QueryCounts) := do
   -- sample the seed
   let seed ← liftM scheme.sampleSeed
@@ -87,16 +87,16 @@ noncomputable def forgeryGame [DecidableEq Index] [DecidableEq Message] [Decidab
   -- run the adversary on the public key, with access to coins, `π`, `π⁻¹` and the signing oracle,
   -- starting from an empty transcript and zero counts; it returns its forgery, and the oracles
   -- leave the signing transcript and the counts `sign`, `direct` and `signer`
-  let ((message, signature), log, counts) ←
+  let ((index, message, signature), log, counts) ←
     (simulateQ (countedOracles scheme secretKey) (adversary publicKey)).run ([], 0)
   -- verify the forgery, counting the verifier's calls of `π`
   let (verified, verifierCalls) ←
-    withQueryCost permutationCallCost (scheme.verify publicKey message signature)
+    withQueryCost permutationCallCost (scheme.verify publicKey index message signature)
   -- the adversary wins if the forgery verifies, it requested no index twice, and the signing oracle
-  -- never answered its message with its signature; the counts of the run are those of the
+  -- never answered its index and message with its signature; the counts of the run are those of the
   -- adversary's phase, of key generation and of the verification
   return (verified && decide (NoIndexReused log) &&
-      decide (¬∃ entry ∈ log, entry.1.2 = message ∧ entry.2 = some signature),
+      decide (¬∃ entry ∈ log, entry.1 = (index, message) ∧ entry.2 = some signature),
     counts + QueryCounts.single .keygen keygenCalls + QueryCounts.single .verifier verifierCalls)
 
 /-- The probability that the adversary wins the game, over the seed, the adversary's coins and the
@@ -105,7 +105,7 @@ noncomputable def advantage [DecidableEq Index] [DecidableEq Message] [Decidable
     (scheme : SignatureScheme Seed PublicKey SecretKey Index Message Signature)
     (adversary : PublicKey →
       OracleComp (RandomPermutationOracles + SigningOracle Index Message Signature)
-        (Message × Signature)) :
+        (Index × Message × Signature)) :
     ℝ≥0∞ :=
   Pr{let result ← runWithRandomPermutation (forgeryGame scheme adversary)}[result.1 = true]
 
@@ -116,7 +116,7 @@ def HasQueryBound [DecidableEq Index] [DecidableEq Message] [DecidableEq Signatu
     (mode : Finset QueryKind)
     (adversary : PublicKey →
       OracleComp (RandomPermutationOracles + SigningOracle Index Message Signature)
-        (Message × Signature))
+        (Index × Message × Signature))
     (q : ℕ) : Prop :=
   Pr{let result ← runWithRandomPermutation (forgeryGame scheme adversary)}[
     (∑ kind ∈ mode, result.2 kind) ≤ q] = 1
@@ -131,7 +131,7 @@ def StronglyUnforgeable [DecidableEq Index] [DecidableEq Message] [DecidableEq S
     (mode : Finset QueryKind) (securityBits : ℕ) : Prop :=
   ∀ q : ℕ, 1 ≤ q → ∀ adversary : PublicKey →
       OracleComp (RandomPermutationOracles + SigningOracle Index Message Signature)
-        (Message × Signature),
+        (Index × Message × Signature),
     HasQueryBound scheme mode adversary q →
       advantage scheme adversary ≤ (q : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ securityBits
 

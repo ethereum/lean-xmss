@@ -44,8 +44,8 @@ below, under the signed leaf. -/
 def CACHED : ℕ := 10
 /-- The bytes of a message. -/
 def MSG_LEN : ℕ := 36
-/-- The bytes of a signature: the leaf index, the randomizer, the chain values and the path, 1,894. -/
-def SIG : ℕ := 4 + N + V * N + H * N
+/-- The bytes of a signature: the randomizer, the chain values and the path, 1,890. -/
+def SIG : ℕ := N + V * N + H * N
 /-- The signer's search stops after this many attempts. -/
 def ATTEMPTS : ℕ := 2 ^ 32
 
@@ -78,15 +78,8 @@ def shake256 (data : Bytes) (length : ℕ) : Perm Bytes :=
 def be (width x : ℕ) : Bytes :=
   (List.range width).reverse.map fun i ↦ (x / 256 ^ i).toUInt8
 
-/-- `x` on `width` bytes, little-endian. -/
-def le (width x : ℕ) : Bytes :=
-  (List.range width).map fun i ↦ (x / 256 ^ i).toUInt8
-
 /-- The number of a byte string, big-endian. -/
 def toNat (x : Bytes) : ℕ := x.foldl (fun n byte ↦ 256 * n + byte.toNat) 0
-
-/-- The number of a byte string, little-endian. -/
-def ofLe (x : Bytes) : ℕ := x.foldr (fun byte n ↦ byte.toNat + 256 * n) 0
 
 def chunks (x : Bytes) (size : ℕ) : List Bytes := x.toChunks size
 
@@ -111,8 +104,12 @@ deriving DecidableEq
 /-- The full tree: all `2^H` leaf indices `0..=2^H - 1`. -/
 def LeafRange.full : LeafRange := ⟨0, 2 ^ H - 1, by decide, by decide⟩
 
-/-- A leaf index inside `r`: `r.first ≤ e ≤ r.last`. -/
-abbrev ActiveIndex (r : LeafRange) := { e : Fin (2 ^ H) // r.first ≤ e.val ∧ e.val ≤ r.last }
+/-- Whether a leaf index `e` lies in the active leaf range `r`: `r.first ≤ e ≤ r.last`. -/
+def LeafRange.contains (r : LeafRange) (e : Fin (2 ^ H)) : Prop :=
+  r.first ≤ e.val ∧ e.val ≤ r.last
+
+instance (r : LeafRange) : DecidablePred r.contains := fun e ↦
+  inferInstanceAs (Decidable (r.first ≤ e.val ∧ e.val ≤ r.last))
 
 /-- The calls of `π` of key generation for a leaf range `r`: `1` for `P ‖ SK.prf`, `236` per
 active one-time key, and for each level `z < H`, the active internal nodes at level `z + 1` plus
@@ -202,10 +199,10 @@ structure SecretKey where
   last : ℕ
   upper : List (List Bytes)
 
-/-- The key of the seed `S` over the leaf range `first..=last`: `P` and the randomizer's secret
-from one SHAKE256 call whose input binds `first` and `last`; the public key is `root ‖ P`. Every
-one-time key in `first..=last` is hashed, and subtrees outside the range are replaced by surrogate
-nodes. -/
+/-- The key of the 32-byte seed `S` over the leaf range `first..=last` (preconditions:
+`S.length = 32` and `first ≤ last < 2 ^ H`): `P` and the randomizer's secret from one SHAKE256 call
+whose input binds `first` and `last`; the public key is `root ‖ P`. Every one-time key in
+`first..=last` is hashed, and subtrees outside the range are replaced by surrogate nodes. -/
 def keygen (S : Bytes) (first : ℕ := 0) (last : ℕ := 2 ^ H - 1) : Perm (Bytes × SecretKey) := do
   let o ← shake256 (TAG ++ List.replicate 2 0 ++ be 4 first ++ be 4 last ++ adrs KEYS ++ S) (N + 32)
   let P := o.take N
@@ -251,27 +248,27 @@ def sign (sk : SecretKey) (e : ℕ) (m : Bytes) : Perm (Option Bytes) := do
     let starts ← wotsSecrets sk.P sk.S e
     let values ← starts.zipIdx.mapM fun (start, i) ↦ chain sk.P e i start 0 (x.getD i 0)
     let path ← path sk e
-    pure (some (le 4 e ++ R ++ values.flatten ++ path.flatten))
+    pure (some (R ++ values.flatten ++ path.flatten))
 
-def verify (pk m sig : Bytes) : Perm Bool := do
-  if pk.length ≠ 2 * N ∨ m.length ≠ MSG_LEN ∨ sig.length ≠ SIG then pure false else do
+def verify (pk : Bytes) (e : ℕ) (m sig : Bytes) : Perm Bool := do
+  if pk.length ≠ 2 * N ∨ 2 ^ H ≤ e ∨ m.length ≠ MSG_LEN ∨ sig.length ≠ SIG then pure false else do
     let root := pk.take N
     let P := pk.drop N
-    let e := ofLe (sig.take 4)
-    let some leaf ← wotsPkFromSig P root e m ((sig.drop 4).take N) ((sig.drop (4 + N)).take (V * N))
+    let some leaf ← wotsPkFromSig P root e m (sig.take N) ((sig.drop N).take (V * N))
       | pure false
-    let top ← climb (treeNode P) leaf e (chunks (sig.drop (4 + N + V * N)) N)
+    let top ← climb (treeNode P) leaf e (chunks (sig.drop (N + V * N)) N)
     pure (top == root)
 
 /-! ### The scheme in the model -/
 
-/-- leanXMSS for a leaf range `r`: a uniform 32-byte seed, leaf indices in `r.first..=r.last`,
-messages of `MSG_LEN` bytes, and signatures as bytes. -/
+/-- leanXMSS for a leaf range `r`: a uniform 32-byte seed, leaf indices below `2^H` (with signing
+active on `r.contains` and returning `none` outside it, while verification accepts any leaf index
+below `2^H`), messages of `MSG_LEN` bytes, and signatures as bytes. -/
 noncomputable def scheme (r : LeafRange) :
-    SignatureScheme (Vector UInt8 32) Bytes SecretKey (ActiveIndex r) (Vector UInt8 MSG_LEN) Bytes where
+    SignatureScheme (Vector UInt8 32) Bytes SecretKey (Fin (2 ^ H)) (Vector UInt8 MSG_LEN) Bytes where
   sampleSeed := $ᵗ Vector UInt8 32
   generateKeys seed := keygen seed.toList r.first r.last
-  sign secretKey e message := sign secretKey e.val.val message.toList
-  verify publicKey message signature := verify publicKey message.toList signature
+  sign secretKey e message := sign secretKey e.val message.toList
+  verify publicKey e message signature := verify publicKey e.val message.toList signature
 
 end leanXMSS.Spec

@@ -92,11 +92,10 @@ def treeFoldWithHash (parameter : PublicParameter) (key : LeafIndex)
     key.val
     fun level ↦ if h : level < logLifetime then path ⟨level, h⟩ else 0
 
-/-- `Ver(pk, m, sigma)`: recover the leaf of the signature's key from the message, fold it and the
-path into a root, and compare it with the public key's. -/
-def verifyWithHash (publicKey : PublicKey) (message : Message) (signature : Signature) :
-    m Bool := do
-  let index := signature.leafIndex
+/-- `Ver(pk, idx, m, sigma)`: recover the leaf of key `idx` from the message, fold it and the path
+into a root, and compare it with the public key's. -/
+def verifyWithHash (publicKey : PublicKey) (index : LeafIndex) (message : Message)
+    (signature : Signature) : m Bool := do
   let some leaf ← otsLeafWithHash publicKey.parameter publicKey.root index message
       signature.randomizer signature.chainValues | return false
   let root ← treeFoldWithHash publicKey.parameter index signature.authenticationPath logLifetime
@@ -190,7 +189,7 @@ def signWithHash (secretKey : SecretKey) (index : LeafIndex) (message : Message)
       secretKey.root index secretKey.seed message
     | return none
   let path ← treePathWithHash secretKey.parameter secretKey.seed index
-  return some ⟨index, randomizer, values, path⟩
+  return some ⟨randomizer, values, path⟩
 
 end KeyGenerationAndSigning
 
@@ -210,11 +209,11 @@ noncomputable def schemeWithHash :
     KeyGenerationAndSigning.signWithHash (m := OracleComp SchemeHashSpec) sk request.leafIndex
         request.message
   verify pk forgery :=
-    Verification.verifyWithHash (m := OracleComp SchemeHashSpec) pk forgery.message
-      forgery.signature
+    Verification.verifyWithHash (m := OracleComp SchemeHashSpec) pk forgery.leafIndex
+      forgery.message forgery.signature
   win log forgery :=
     decide (SigningTranscript.NoLeafIndexReused log ∧
-      ¬SignerReturnedForgery SigningRequest.message log forgery.message forgery.signature)
+      ¬SignerReturnedForgery log ⟨forgery.leafIndex, forgery.message⟩ forgery.signature)
 
 end RandomPermutationModel
 

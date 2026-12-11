@@ -2,7 +2,7 @@ module
 
 public import Proof.Pruned.Range
 public import Proof.Generic.OverPermutation
-public import Proof.Generic.RpmScheme
+public import Proof.Transfer.StatementGame
 public import Proof.Rpm.Cost
 
 @[expose] public section
@@ -27,7 +27,8 @@ namespace leanXMSS.Pruned
 
 open leanXMSS.Model leanXMSS.HashSig leanXMSS.HashSig.OverPermutation
 open leanXMSS.Generic leanXMSS.Generic.Verification leanXMSS.Generic.KeyGenerationAndSigning
-open leanXMSS.Transfer (SchemeWithTwoHashes twoHashOverPermutation isWeightBound_pure)
+open leanXMSS.Transfer (SchemeWithTwoHashes twoHashOverPermutation isWeightBound_pure
+  isWeightBound_map isWeightBound_query)
 open leanXMSS.Transfer.SufCma
 open leanXMSS.Spec (LeafRange)
 
@@ -111,7 +112,7 @@ def signRange (r : LeafRange) (secretKey : Generic.SecretKey) (index : LeafIndex
       index secretKey.seed message
     | return none
   let path ← treePathRange pi r secretKey.parameter secretKey.seed index
-  return some ⟨index, randomizer, values, path⟩
+  return some ⟨randomizer, values, path⟩
 
 end OverPerm
 
@@ -160,7 +161,7 @@ def signRangeWithHash (r : LeafRange) (secretKey : Generic.SecretKey) (index : L
       secretKey.root index secretKey.seed message
     | return none
   let path ← treePathRangeWithHash r secretKey.parameter secretKey.seed index
-  return some ⟨index, randomizer, values, path⟩
+  return some ⟨randomizer, values, path⟩
 
 end WithHash
 
@@ -179,10 +180,12 @@ noncomputable def schemeWithHash (r : LeafRange) :
   sample := sampleMasterSeed
   keygen seed := keygenRangeWithHash (m := OracleComp SchemeHashSpec) r seed
   sign sk req := signRangeWithHash (m := OracleComp SchemeHashSpec) r sk req.leafIndex.val req.message
-  verify pk f := verifyWithHash (m := OracleComp SchemeHashSpec) pk f.message f.signature
+  verify pk f := verifyWithHash (m := OracleComp SchemeHashSpec) pk f.leafIndex f.message f.signature
   win log f :=
     decide ((log.map (fun e ↦ e.1.leafIndex)).Nodup ∧
-      ¬SignerReturnedForgery ActiveSigningRequest.message log f.message f.signature)
+      ¬∃ entry ∈ log,
+        entry.1.leafIndex.val = f.leafIndex ∧ entry.1.message = f.message ∧
+          entry.2 = some f.signature)
 
 /-- The pruned scheme over `π`, in the internal SUF-CMA game form. -/
 noncomputable def sufCmaScheme (r : LeafRange) :
@@ -191,19 +194,23 @@ noncomputable def sufCmaScheme (r : LeafRange) :
   sampleSeed := sampleMasterSeed
   generateKeys := keygenRange queryPermutation r
   sign sk req := signRange queryPermutation r sk req.leafIndex.val req.message
-  verify pk f := verify queryPermutation pk f.message f.signature
+  verify pk f := verify queryPermutation pk f.leafIndex f.message f.signature
   winningCondition log f :=
     decide ((log.map (fun e ↦ e.1.leafIndex)).Nodup ∧
-      ¬SignerReturnedForgery ActiveSigningRequest.message log f.message f.signature)
+      ¬∃ entry ∈ log,
+        entry.1.leafIndex.val = f.leafIndex ∧ entry.1.message = f.message ∧
+          entry.2 = some f.signature)
 
-/-- The pruned scheme over `π`, as a `Model.SignatureScheme`. -/
+/-- The pruned scheme over `π`, as a `Model.SignatureScheme` over all `2^32` leaf indices:
+signing is active on `ActiveLeaf r` and returns `none` outside it, while verification accepts any
+leaf index. -/
 noncomputable def xmssScheme (r : LeafRange) :
-    SignatureScheme MasterSeed PublicKey Generic.SecretKey (ActiveLeafIndex r) Message
+    SignatureScheme MasterSeed PublicKey Generic.SecretKey LeafIndex Message
       Generic.Signature where
   sampleSeed := sampleMasterSeed
   generateKeys := keygenRange queryPermutation r
-  sign sk e m := signRange queryPermutation r sk e.val m
-  verify pk m sig := verify queryPermutation pk m sig
+  sign sk e m := if ActiveLeaf r e then signRange queryPermutation r sk e m else pure none
+  verify pk e m sig := verify queryPermutation pk e m sig
 
 /-! ## Equivalence over `π` -/
 
@@ -272,7 +279,7 @@ theorem scheme_eq (r : LeafRange) :
   congr 1
   · funext seed; exact simulateQ_keygenRange r seed
   · funext sk req; exact simulateQ_signRange r sk req.leafIndex.val req.message
-  · funext pk f; exact Verification.simulateQ_verifyWithHash pk f.message f.signature
+  · funext pk f; exact Verification.simulateQ_verifyWithHash pk f.leafIndex f.message f.signature
 
 theorem advantageAtMost_of_overPermutation (r : LeafRange) {N : ℕ} {bound : ℕ → ℝ≥0∞}
     (h : AdvantageAtMost
@@ -280,16 +287,156 @@ theorem advantageAtMost_of_overPermutation (r : LeafRange) {N : ℕ} {bound : �
     AdvantageAtMost (sufCmaScheme r) N bound :=
   scheme_eq r ▸ h
 
-/-- A bound on `sufCmaScheme r` is a bound on `(xmssScheme r).toSufCma`. -/
+/-- Translate a full-index adversary's queries into active-range queries, answering inactive
+signing requests locally with `none`. -/
+def filterActiveImpl (r : LeafRange) :
+    QueryImpl (RandomPermutationOracles + SigningOracle LeafIndex Message Generic.Signature)
+      (OracleComp (RandomPermutationOracles + (ActiveSigningRequest r →ₒ Option Generic.Signature)))
+  | .inl t => liftM ((RandomPermutationOracles +
+      (ActiveSigningRequest r →ₒ Option Generic.Signature)).query (.inl t))
+  | .inr req =>
+      if h : ActiveLeaf r req.1 then
+        liftM ((RandomPermutationOracles +
+          (ActiveSigningRequest r →ₒ Option Generic.Signature)).query (.inr ⟨⟨req.1, h⟩, req.2⟩))
+      else pure none
+
+/-- Filter a full-index signing transcript to its active-range entries. -/
+def filterActiveLog (r : LeafRange) :
+    QueryLog (SigningOracle LeafIndex Message Generic.Signature) →
+      QueryLog (ActiveSigningRequest r →ₒ Option Generic.Signature)
+  | [] => []
+  | ⟨req, ans⟩ :: rest =>
+      if h : ActiveLeaf r req.1 then ⟨⟨⟨req.1, h⟩, req.2⟩, ans⟩ :: filterActiveLog r rest
+      else filterActiveLog r rest
+
+private theorem phase_filterActive (r : LeafRange) (sk : Generic.SecretKey) {α : Type}
+    (oa : OracleComp (RandomPermutationOracles + SigningOracle LeafIndex Message Generic.Signature) α) :
+    phase ((sufCmaScheme r).sign sk) (simulateQ (filterActiveImpl r) oa) =
+      (fun z ↦ (z.1, filterActiveLog r z.2)) <$>
+        phase (fun req ↦ (xmssScheme r).sign sk req.1 req.2) oa := by
+  induction oa using OracleComp.inductionOn with
+  | pure a => simp [phase_pure, filterActiveLog]
+  | query_bind t k ih =>
+      rcases t with t | req
+      · have hR : simulateQ (filterActiveImpl r)
+            (liftM ((RandomPermutationOracles +
+              SigningOracle LeafIndex Message Generic.Signature).query (.inl t)) >>= k) =
+            liftM ((RandomPermutationOracles +
+              (ActiveSigningRequest r →ₒ Option Generic.Signature)).query (.inl t)) >>= fun u ↦
+              simulateQ (filterActiveImpl r) (k u) := by
+          rw [simulateQ_bind, simulateQ_spec_query]; rfl
+        rw [hR, phase_query_bind_inl, phase_query_bind_inl, map_bind]
+        exact bind_congr fun u ↦ ih u
+      · rw [simulateQ_bind, simulateQ_spec_query]
+        change phase ((sufCmaScheme r).sign sk)
+          ((if h : ActiveLeaf r req.1 then
+              liftM ((RandomPermutationOracles +
+                (ActiveSigningRequest r →ₒ Option Generic.Signature)).query (.inr ⟨⟨req.1, h⟩, req.2⟩))
+            else pure none) >>= fun u ↦ simulateQ (filterActiveImpl r) (k u)) = _
+        rw [phase_query_bind_inr]
+        dsimp only [xmssScheme]
+        split_ifs with hact
+        · rw [phase_query_bind_inr, map_bind]
+          refine bind_congr fun u ↦ ?_
+          rw [ih u, Functor.map_map, Functor.map_map]
+          congr 1; funext z
+          simp [filterActiveLog, hact]
+        · rw [pure_bind, pure_bind, Functor.map_map, ih none]
+          congr 1; funext z
+          simp [filterActiveLog, hact]
+
+private theorem filterActiveLog_sublist (r : LeafRange)
+    (L : QueryLog (SigningOracle LeafIndex Message Generic.Signature)) :
+    ((filterActiveLog r L).map fun e ↦ e.1.leafIndex.val).Sublist (L.map fun e ↦ e.1.1) := by
+  induction L with
+  | nil => simp [filterActiveLog]
+  | cons hd tl ih =>
+      obtain ⟨req, ans⟩ := hd
+      simp only [filterActiveLog, List.map_cons]
+      split_ifs with hact
+      · exact ih.cons_cons _
+      · exact ih.cons _
+
+private theorem mem_of_mem_filterActiveLog (r : LeafRange)
+    {L : QueryLog (SigningOracle LeafIndex Message Generic.Signature)}
+    {e : (_ : ActiveSigningRequest r) × Option Generic.Signature}
+    (he : e ∈ filterActiveLog r L) :
+    ⟨(e.1.leafIndex.val, e.1.message), e.2⟩ ∈ L := by
+  induction L with
+  | nil => simp [filterActiveLog] at he
+  | cons hd tl ih =>
+      obtain ⟨req, ans⟩ := hd
+      simp only [filterActiveLog] at he
+      split_ifs at he with hact
+      · rcases List.mem_cons.mp he with rfl | htl
+        · exact List.mem_cons_self
+        · exact List.mem_cons_of_mem _ (ih htl)
+      · exact List.mem_cons_of_mem _ (ih he)
+
+private theorem filterActiveLog_win (r : LeafRange)
+    (L : QueryLog (SigningOracle LeafIndex Message Generic.Signature))
+    (f : LeafIndex × Message × Generic.Signature)
+    (h : (xmssScheme r).toSufCma.winningCondition L f = true) :
+    (sufCmaScheme r).winningCondition (filterActiveLog r L) ⟨f.1, f.2.1, f.2.2⟩ = true := by
+  simp only [SignatureScheme.toSufCma, NoIndexReused, decide_eq_true_eq] at h
+  simp only [sufCmaScheme, decide_eq_true_eq]
+  refine ⟨?_, ?_⟩
+  · have hnodup : ((filterActiveLog r L).map fun e ↦ e.1.leafIndex.val).Nodup :=
+      h.1.sublist (filterActiveLog_sublist r L)
+    rw [show ((filterActiveLog r L).map fun e ↦ e.1.leafIndex.val) =
+        ((filterActiveLog r L).map fun e ↦ e.1.leafIndex).map Subtype.val by
+      rw [List.map_map]; rfl] at hnodup
+    exact List.Nodup.of_map Subtype.val hnodup
+  · rintro ⟨entry, hentry, hidx, hmsg, hsig⟩
+    have hmem := mem_of_mem_filterActiveLog r hentry
+    exact h.2 ⟨_, hmem, Prod.ext hidx hmsg, hsig⟩
+
+/-- A bound on `sufCmaScheme r` is a bound on `(xmssScheme r).toSufCma` (over all `2^32` leaf
+indices, both active and pruned). -/
 theorem advantageAtMost_xmssScheme (r : LeafRange) {N : ℕ} {bound : ℕ → ℝ≥0∞}
     (h : AdvantageAtMost (sufCmaScheme r) N bound) :
-    AdvantageAtMost (xmssScheme r).toSufCma N bound :=
-  advantageAtMost_toSufCma (xmssScheme r) (sufCmaScheme r)
-    (fun req ↦ ⟨req.1, req.2⟩) (fun f ↦ ⟨f.1, f.2⟩) rfl rfl (fun _ _ ↦ rfl) (fun _ _ ↦ rfl)
-    (fun L f ↦ by
-      rw [Bool.eq_iff_iff]
-      simp [sufCmaScheme, SignatureScheme.toSufCma, NoIndexReused, List.map_map, Function.comp_def])
-    h
+    AdvantageAtMost (xmssScheme r).toSufCma N bound := by
+  intro q adversary hq hn
+  let liftAdv : PublicKey →
+      OracleComp (RandomPermutationOracles + (ActiveSigningRequest r →ₒ Option Generic.Signature))
+        Generic.Forgery :=
+    fun pk ↦ (fun f ↦ ⟨f.1, f.2.1, f.2.2⟩) <$> simulateQ (filterActiveImpl r) (adversary pk)
+  have hle : Pr{let b ← runWithRandomPermutation (forgeryGame (xmssScheme r).toSufCma adversary)}[b = true] ≤
+      Pr{let b ← runWithRandomPermutation (forgeryGame (sufCmaScheme r) liftAdv)}[b = true] := by
+    refine prEvent_runWithRandomPermutation_le _ _ _ _ fun σ ↦ ?_
+    rw [forgeryGame_eq, forgeryGame_eq]
+    simp only [simulateQ_bind]
+    refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun seed ↦ ?_
+    refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun keys ↦ ?_
+    dsimp only [liftAdv]
+    rw [phase_map, phase_filterActive, Functor.map_map, simulateQ_map, bind_map_left]
+    refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun z ↦ ?_
+    simp only [SignatureScheme.toSufCma, xmssScheme, sufCmaScheme, simulateQ_pure,
+      prEvent_bind_eq_tsum]
+    refine tsum_le_tsum fun v ↦ mul_le_mul' le_rfl ?_
+    simp only [prEvent_pure, Bool.and_eq_true]
+    split_ifs with h1 h2
+    · exact le_rfl
+    · exact (h2 ⟨filterActiveLog_win r z.2 z.1 h1.1, h1.2⟩).elim
+    · exact zero_le
+    · exact le_rfl
+  refine hle.trans (h q liftAdv ?_ ?_)
+  · intro pk
+    refine isWeightBound_map _ (queryCostAtMost_simulateQ _ _ _ (fun t ↦ ?_) (hq pk))
+    rcases t with t | req
+    · exact isWeightBound_query _ _
+    · dsimp only [filterActiveImpl, adversaryPermutationCost]
+      split_ifs
+      · exact isWeightBound_query _ _
+      · exact isWeightBound_pure _ _ 0
+  · intro pk
+    refine isWeightBound_map _ (queryCostAtMost_simulateQ _ _ _ (fun t ↦ ?_) (hn pk))
+    rcases t with t | req
+    · exact isWeightBound_query _ _
+    · dsimp only [filterActiveImpl, signingRequestCost]
+      split_ifs
+      · exact isWeightBound_query _ _
+      · exact (isWeightBound_pure _ _ 0).mono (Nat.zero_le _)
 
 /-! ## Worst-case permutation call costs -/
 
@@ -382,6 +529,6 @@ theorem sufCmaScheme_sign_cost (r : LeafRange) (sk : Generic.SecretKey)
 
 theorem sufCmaScheme_verify_cost (r : LeafRange) (pk : PublicKey) (f : Generic.Forgery) :
     QueryCostAtMost ((sufCmaScheme r).verify pk f) permutationCallCost verifyCost :=
-  verify_cost pk f.message f.signature
+  verify_cost pk f.leafIndex f.message f.signature
 
 end leanXMSS.Pruned

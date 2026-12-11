@@ -159,9 +159,10 @@ theorem runFixed_treeFold (P : PublicParameter) (key : LeafIndex) (path : Fin lo
       treeFold (m := Id) (idπ σ) P key path levels value :=
   runFixed_foldPath (fun _ _ _ ↦ runFixed_th σ _ _ _) _ _ _ _
 
-theorem runFixed_verify (pk : PublicKey) (message : Message) (signature : Generic.Signature) :
-    runFixed σ (Verification.verify queryPermutation pk message signature) =
-      Verification.verify (m := Id) (idπ σ) pk message signature := by
+theorem runFixed_verify (pk : PublicKey) (leafIndex : LeafIndex) (message : Message)
+    (signature : Generic.Signature) :
+    runFixed σ (Verification.verify queryPermutation pk leafIndex message signature) =
+      Verification.verify (m := Id) (idπ σ) pk leafIndex message signature := by
   simp only [Verification.verify, runFixed_bind, runFixed_otsLeaf, id_bind]
   split
   · simp only [runFixed_bind, runFixed_pure, runFixed_treeFold, id_pure]
@@ -202,31 +203,6 @@ theorem runFixed_otsSign (P : PublicParameter) (prfKey : PrfKey) (root : Digest)
       otsSign (m := Id) (idπ σ) P prfKey root key seed message := by
   simp only [otsSign, runFixed_bind, runFixed_randomizerBaseOf, runFixed_otsSignFrom, id_bind]
 
-theorem runFixed_treeNode (P : PublicParameter) (seed : MasterSeed) (level index : ℕ) :
-    runFixed σ (treeNode queryPermutation P seed level index) =
-      treeNode (m := Id) (idπ σ) P seed level index :=
-  runFixed_buildTree (fun _ ↦ by
-      simp only [runFixed_bind, runFixed_oneTimePublicKey, leafHash, tweakableHash, runFixed_th]
-      rfl)
-    (fun _ _ _ ↦ runFixed_th σ _ _ _) _ _
-
-theorem runFixed_treePath (P : PublicParameter) (seed : MasterSeed) (key : LeafIndex) :
-    runFixed σ (treePath queryPermutation P seed key) = treePath (m := Id) (idπ σ) P seed key :=
-  runFixed_sequenceFin fun _ ↦ runFixed_treeNode σ _ _ _ _
-
-theorem runFixed_keygenFromSeed (s : MasterSeed) :
-    runFixed σ (keygenFromSeed queryPermutation s) = keygenFromSeed (m := Id) (idπ σ) s := by
-  simp only [keygenFromSeed, runFixed_bind, runFixed_pure, runFixed_deriveKeys, runFixed_treeNode,
-    id_bind, id_pure]
-
-theorem runFixed_sign (sk : Generic.SecretKey) (key : LeafIndex) (message : Message) :
-    runFixed σ (KeyGenerationAndSigning.sign queryPermutation sk key message) =
-      KeyGenerationAndSigning.sign (m := Id) (idπ σ) sk key message := by
-  simp only [KeyGenerationAndSigning.sign, runFixed_bind, runFixed_otsSign, id_bind]
-  split
-  · simp only [runFixed_bind, runFixed_pure, runFixed_treePath, id_pure]
-  · simp only [runFixed_pure, id_pure]
-
 /-! ## The algorithms: certain -/
 
 variable {σ} {impl : QueryImpl RandomPermutationOracles ProbComp} (h : Answers σ impl)
@@ -248,8 +224,9 @@ theorem fixed_chainWalk (P : PublicParameter) (key : LeafIndex) (i : ChainIndex)
     Fixed σ impl (chainWalk queryPermutation P key i start steps value) :=
   Fixed.walkChain (fun _ _ ↦ fixed_xth h _ _ _) _ _ _
 
-theorem fixed_xverify (pk : PublicKey) (message : Message) (signature : Generic.Signature) :
-    Fixed σ impl (Verification.verify queryPermutation pk message signature) := by
+theorem fixed_xverify (pk : PublicKey) (leafIndex : LeafIndex) (message : Message)
+    (signature : Generic.Signature) :
+    Fixed σ impl (Verification.verify queryPermutation pk leafIndex message signature) := by
   refine .bind (.bind (.bind (fixed_keccakHash h _) fun _ ↦ .pure _) fun d ↦ ?_) fun leaf ↦ ?_
   · split
     · exact .bind (.sequenceFin fun _ ↦ fixed_chainWalk h _ _ _ _ _ _) fun _ ↦
@@ -274,24 +251,5 @@ theorem fixed_otsSignFrom (P : PublicParameter) (root : Digest) (key : LeafIndex
     · exact .bind (fixed_otsSecrets h _ _ _) fun _ ↦
         .bind (.sequenceFin fun _ ↦ fixed_chainWalk h _ _ _ _ _ _) fun _ ↦ .pure _
     · exact fixed_otsSignFrom P root key seed message base attempts _
-
-theorem fixed_treeNode (P : PublicParameter) (seed : MasterSeed) (level index : ℕ) :
-    Fixed σ impl (treeNode queryPermutation P seed level index) :=
-  Fixed.buildTree (fun _ ↦ .bind (.bind (fixed_otsSecrets h _ _ _) fun _ ↦
-      .sequenceFin fun _ ↦ fixed_chainWalk h _ _ _ _ _ _) fun _ ↦ fixed_xth h _ _ _)
-    (fun _ _ _ ↦ fixed_xth h _ _ _) _ _
-
-theorem fixed_keygenFromSeed (s : MasterSeed) :
-    Fixed σ impl (keygenFromSeed queryPermutation s) :=
-  .bind (.bind (fixed_xofHash h _ _) fun _ ↦ .pure _) fun _ ↦
-    .bind (fixed_treeNode h _ _ _ _) fun _ ↦ .pure _
-
-theorem fixed_xsign (sk : Generic.SecretKey) (key : LeafIndex) (message : Message) :
-    Fixed σ impl (KeyGenerationAndSigning.sign queryPermutation sk key message) := by
-  refine .bind (.bind (.bind (fixed_keccakHash h _) fun _ ↦ .pure _) fun _ ↦
-    fixed_otsSignFrom h _ _ _ _ _ _ _ _) fun r ↦ ?_
-  rcases r with _ | ⟨R, values⟩
-  · exact .pure _
-  · exact .bind (.sequenceFin fun _ ↦ fixed_treeNode h _ _ _ _) fun _ ↦ .pure _
 
 end leanXMSS.Spec

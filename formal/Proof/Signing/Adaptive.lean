@@ -36,18 +36,18 @@ open Model Transfer HashSig Generic Calls
 
 /-! ### Lines of digest inputs -/
 
-/-- A line for leaf range `r`: an active leaf index and a message. -/
-abbrev Line (r : LeafRange) := ActiveIndex r × Vector UInt8 MSG_LEN
+/-- A line: a leaf index and a message. -/
+abbrev Line := Fin (2 ^ H) × Vector UInt8 MSG_LEN
 
 /-- Point `x` of a line under a parameter and a root: the digest input of the randomizer `x`. -/
-def linePoint (P root : Bytes) {r : LeafRange} (L : Line r) (x : ℕ) : Bytes :=
+def linePoint (P root : Bytes) (L : Line) (x : ℕ) : Bytes :=
   digestInput P root L.1.val L.2.toList (be N x)
 
-theorem dIn_eq_linePoint (P root : Bytes) {r : LeafRange} (L : Line r) (R0 c : ℕ) :
+theorem dIn_eq_linePoint (P root : Bytes) (L : Line) (R0 c : ℕ) :
     dIn P root L.1.val L.2.toList R0 c = linePoint P root L ((R0 + c) % 2 ^ (8 * N)) := rfl
 
 theorem isSearchInput_linePoint {P root : Bytes} (hP : P.length = N)
-    (hroot : root.length = 0 ∨ root.length = N) {r : LeafRange} (L : Line r) (x : ℕ) :
+    (hroot : root.length = 0 ∨ root.length = N) (L : Line) (x : ℕ) :
     IsSearchInput (linePoint P root L x) := by
   unfold IsSearchInput linePoint digestInput
   simp only [List.length_append, Calls.be_length, hP, Vector.length_toList, FRAME_length]
@@ -73,32 +73,32 @@ theorem digestInput_inj {P root : Bytes} {e e' : ℕ} {m m' : Bytes} {x x' : ℕ
   · norm_num [H] at he' ⊢
     omega
 
-theorem linePoint_inj {P root : Bytes} {r : LeafRange} {L L' : Line r} {x x' : ℕ}
+theorem linePoint_inj {P root : Bytes} {L L' : Line} {x x' : ℕ}
     (hx : x < 2 ^ (8 * N)) (hx' : x' < 2 ^ (8 * N))
     (h : linePoint P root L x = linePoint P root L' x') :
     L = L' ∧ x = x' := by
-  obtain ⟨he, hm, hxx⟩ := digestInput_inj L.1.val.isLt L'.1.val.isLt (by simp) hx hx' h
-  exact ⟨Prod.ext (Subtype.ext (Fin.ext he)) (Vector.toList_inj.mp hm), hxx⟩
+  obtain ⟨he, hm, hxx⟩ := digestInput_inj L.1.isLt L'.1.isLt (by simp) hx hx' h
+  exact ⟨Prod.ext (Fin.ext he) (Vector.toList_inj.mp hm), hxx⟩
 
 /-- The cache holds a point of the line. -/
-def LineTouched (P root : Bytes) (c : Cache) {r : LeafRange} (L : Line r) : Prop :=
+def LineTouched (P root : Bytes) (c : Cache) (L : Line) : Prop :=
   ∃ x < 2 ^ (8 * N), c (.inl (linePoint P root L x)) ≠ none
 
 /-! ### The queries of a signature -/
 
 /-- A query that is no point of a line at a leaf index other than `e`. -/
-def OffLines (r : LeafRange) (P root : Bytes) (e : ℕ) (t : Hashes.Domain) : Prop :=
-  ∀ L : Line r, (L.1.val : ℕ) ≠ e → ∀ x < 2 ^ (8 * N), t ≠ .inl (linePoint P root L x)
+def OffLines (P root : Bytes) (e : ℕ) (t : Hashes.Domain) : Prop :=
+  ∀ L : Line, (L.1 : ℕ) ≠ e → ∀ x < 2 ^ (8 * N), t ≠ .inl (linePoint P root L x)
 
-theorem offLines_of_notSearch (r : LeafRange) {P root : Bytes} (hP : P.length = N)
+theorem offLines_of_notSearch {P root : Bytes} (hP : P.length = N)
     (hroot : root.length = 0 ∨ root.length = N) (e : ℕ) {t : Hashes.Domain} (ht : NotSearch t) :
-    OffLines r P root e t := by
+    OffLines P root e t := by
   rintro L - x - rfl
   exact ht (isSearchInput_linePoint hP hroot L x)
 
-theorem allQ_randomizerTries (r : LeafRange) (P root : Bytes) {e : ℕ} (he : e < 2 ^ H) {m : Bytes}
+theorem allQ_randomizerTries (P root : Bytes) {e : ℕ} (he : e < 2 ^ H) {m : Bytes}
     (hm : m.length = MSG_LEN) (R0 : ℕ) :
-    ∀ a c₀, AllQueriesSatisfy (randomizerTries khH P root e m R0 a c₀) (OffLines r P root e)
+    ∀ a c₀, AllQueriesSatisfy (randomizerTries khH P root e m R0 a c₀) (OffLines P root e)
   | 0, _ => allQueriesSatisfy_pure _ _
   | a + 1, c₀ => by
     rw [randomizerTries, digits_khH, bind_assoc]
@@ -108,12 +108,12 @@ theorem allQ_randomizerTries (r : LeafRange) (P root : Bytes) {e : ℕ} (he : e 
     · intro L hL x hx h
       have h' : digestInput P root e m (be N ((R0 + c₀) % 2 ^ (8 * N))) =
           digestInput P root L.1.val L.2.toList (be N x) := Sum.inl.inj h
-      exact hL (digestInput_inj he L.1.val.isLt (by simp [hm])
+      exact hL (digestInput_inj he L.1.isLt (by simp [hm])
         (Nat.mod_lt _ (by positivity)) hx h').1.symm
     · rw [pure_bind]
       split
       · exact allQueriesSatisfy_pure _ _
-      · exact allQ_map _ (allQ_randomizerTries r P root he hm R0 a (c₀ + 1))
+      · exact allQ_map _ (allQ_randomizerTries P root he hm R0 a (c₀ + 1))
 
 /-- The path of a signature hashes no search input. -/
 theorem allQ_pathWith {sk : SecretKey} (hP : sk.P.length = N) (c h : ℕ) (e : ℕ) :
@@ -132,19 +132,19 @@ theorem allQ_pathWith {sk : SecretKey} (hP : sk.P.length = N) (c h : ℕ) (e : �
     · exact ⟨(allQ_surrogate hP sk.S z _).1, fun _ _ ↦ trivial⟩).1
 
 /-- **A signature at leaf index `e` hashes points of lines at `e` only.** -/
-theorem allQ_signTries (r : LeafRange) (sk : SecretKey) (hP : sk.P.length = N) (hprf : sk.prf.length = 32)
+theorem allQ_signTries (sk : SecretKey) (hP : sk.P.length = N) (hprf : sk.prf.length = 32)
     (hroot : sk.root.length = 0 ∨ sk.root.length = N) (e : ℕ) (m : Bytes) :
-    AllQueriesSatisfy (signTries khH shH sk e m) (OffLines r sk.P sk.root e) := by
+    AllQueriesSatisfy (signTries khH shH sk e m) (OffLines sk.P sk.root e) := by
   have hoff : ∀ {α : Type} {Y : OracleComp Hashes α}, NoSearch Y →
-      AllQueriesSatisfy Y (OffLines r sk.P sk.root e) :=
-    fun hY ↦ hY.mono fun _ ht ↦ offLines_of_notSearch r hP hroot e ht
+      AllQueriesSatisfy Y (OffLines sk.P sk.root e) :=
+    fun hY ↦ hY.mono fun _ ht ↦ offLines_of_notSearch hP hroot e ht
   unfold signTries signTriesWith
   split_ifs with h
   · exact allQueriesSatisfy_pure _ _
   · push Not at h
     obtain ⟨hm, -, -, he⟩ := h
     refine allQueriesSatisfy_bind (hoff (allQ_khH (not_isSearchInput_prfInput hP hprf e hm)))
-      fun o ↦ allQueriesSatisfy_bind (allQ_randomizerTries r _ _ he hm _ _ _) fun res ↦ ?_
+      fun o ↦ allQueriesSatisfy_bind (allQ_randomizerTries _ _ he hm _ _ _) fun res ↦ ?_
     rcases res with ⟨_ | ⟨R, x⟩, tries⟩
     · exact allQueriesSatisfy_pure _ _
     · refine hoff ?_
@@ -157,15 +157,15 @@ theorem allQ_signTries (r : LeafRange) (sk : SecretKey) (hP : sk.P.length = N) (
         fun _ ↦ allQueriesSatisfy_pure _ _
 
 /-- A cache after a signature at leaf index `e` touches no other line than before. -/
-theorem lineTouched_of_signTries {r : LeafRange} {sk : SecretKey} (hP : sk.P.length = N)
+theorem lineTouched_of_signTries {sk : SecretKey} (hP : sk.P.length = N)
     (hprf : sk.prf.length = 32) (hroot : sk.root.length = 0 ∨ sk.root.length = N) {e : ℕ}
     {m : Bytes} {α : Type} {f : Option Bytes × ℕ → α} {c : Cache} {o : α × Cache}
-    (ho : o ∈ support (roRun (f <$> signTries khH shH sk e m) c)) {L : Line r}
-    (hL : (L.1.val : ℕ) ≠ e) (ht : LineTouched sk.P sk.root o.2 L) :
+    (ho : o ∈ support (roRun (f <$> signTries khH shH sk e m) c)) {L : Line}
+    (hL : (L.1 : ℕ) ≠ e) (ht : LineTouched sk.P sk.root o.2 L) :
     LineTouched sk.P sk.root c L := by
   obtain ⟨x, hx, hne⟩ := ht
   refine ⟨x, hx, ?_⟩
-  rcases cached_roRun (allQ_map f (allQ_signTries r sk hP hprf hroot e m)) c o ho _ hne with h | h
+  rcases cached_roRun (allQ_map f (allQ_signTries sk hP hprf hroot e m)) c o ho _ hne with h | h
   · exact h
   · exact absurd rfl (h L hL x hx)
 
@@ -173,13 +173,12 @@ theorem lineTouched_of_signTries {r : LeafRange} {sk : SecretKey} (hP : sk.P.len
 
 /-- The chance that the signer of the line `L` under `sk` fails or makes more than `X` attempts,
 from the cache `c`. -/
-noncomputable def slowChance (X : ℕ) (sk : SecretKey) (c : Cache) {r : LeafRange} (L : Line r) :
-    ℝ≥0∞ :=
+noncomputable def slowChance (X : ℕ) (sk : SecretKey) (c : Cache) (L : Line) : ℝ≥0∞ :=
   Pr{let o ← roRun (signTries khH shH sk L.1.val L.2.toList) c}[o.1.1 = none ∨ X < o.1.2]
 
 /-- **The chance is a martingale**: running any computation first leaves its mean. -/
 theorem tsum_slowChance {β : Type} (X : ℕ) (sk : SecretKey)
-    (D : OracleComp (World HashOutput XofOutput) β) (c : Cache) {r : LeafRange} (L : Line r) :
+    (D : OracleComp (World HashOutput XofOutput) β) (c : Cache) (L : Line) :
     ∑' w, Pr{let y ← (simulateQ (RoSpec HashOutput XofOutput).romImpl D).run c}[y = w] *
       slowChance X sk w.2 L = slowChance X sk c L := by
   have hZ : ∀ c', slowChance X sk c' L = Pr{let o ← (simulateQ (RoSpec HashOutput XofOutput).romImpl
@@ -192,28 +191,28 @@ theorem tsum_slowChance {β : Type} (X : ℕ) (sk : SecretKey)
   refine tsum_congr fun w ↦ ?_
   rw [hZ, StateT.run'_eq]
 
-/-- **A line without a cached point**: its signer fails or makes more than `X` attempts with
+/-- **An active line without a cached point**: its signer fails or makes more than `X` attempts with
 probability at most `rho ^ X`. -/
 theorem slowChance_le_of_not_touched {r : LeafRange} {X : ℕ} (hX : X ≤ ATTEMPTS) {sk : SecretKey}
     (hP : sk.P.length = N) (hprf : sk.prf.length = 32)
     (hroot : sk.root.length = 0 ∨ sk.root.length = N)
     (hfirst : sk.first = r.first) (hlast : sk.last = r.last)
-    {c : Cache} {L : Line r}
+    {c : Cache} {L : Line} (hact : r.contains L.1)
     (hL : ¬ LineTouched sk.P sk.root c L) : slowChance X sk c L ≤ rho ^ X := by
-  refine signTriesWith_rom sk hP hprf hroot (by rw [hfirst]; exact L.1.property.1)
-    (by rw [hlast]; exact L.1.property.2)
-    L.1.val.isLt (by simp) (by norm_num [ATTEMPTS, N]) hX c fun R0 j ↦ ?_
+  refine signTriesWith_rom sk hP hprf hroot (by rw [hfirst]; exact hact.1)
+    (by rw [hlast]; exact hact.2)
+    L.1.isLt (by simp) (by norm_num [ATTEMPTS, N]) hX c fun R0 j ↦ ?_
   by_contra hne
   exact hL ⟨_, Nat.mod_lt _ (by positivity), hne⟩
 
 /-! ### The potential -/
 
 open Classical in
-/-- The potential of a cache: the chances of the lines with a cached point, at leaf indices outside
-`U`. -/
-noncomputable def slowPotential (r : LeafRange) (X : ℕ) (sk : SecretKey) (U : List (ActiveIndex r))
+/-- The potential of a cache: the chances of the active lines with a cached point, at leaf indices
+outside `U`. -/
+noncomputable def slowPotential (r : LeafRange) (X : ℕ) (sk : SecretKey) (U : List (Fin (2 ^ H)))
     (c : Cache) : ℝ≥0∞ :=
-  ∑' L : Line r, if LineTouched sk.P sk.root c L ∧ L.1 ∉ U then slowChance X sk c L else 0
+  ∑' L : Line, if r.contains L.1 ∧ LineTouched sk.P sk.root c L ∧ L.1 ∉ U then slowChance X sk c L else 0
 
 theorem tsum_mul_le_of_support {β : Type} (oa : ProbComp β) {f g : β → ℝ≥0∞}
     (h : ∀ w ∈ support oa, f w ≤ g w) :
@@ -224,23 +223,23 @@ theorem tsum_mul_le_of_support {β : Type} (oa : ProbComp β) {f g : β → ℝ�
   · rw [prEvent_eq_zero_of_not_mem_support _ hw, zero_mul, zero_mul]
 
 open Classical in
-/-- The mean of the potential after a computation whose run touches, at leaf indices outside `U'`,
-only lines touched before at leaf indices outside `U`, or lines of `New`. -/
+/-- The mean of the potential after a computation whose run touches, at active leaf indices outside
+`U'`, only lines touched before at active leaf indices outside `U`, or lines of `New`. -/
 theorem tsum_slowPotential_le {β : Type} (r : LeafRange) (X : ℕ) (sk : SecretKey)
-    (D : OracleComp (World HashOutput XofOutput) β) (c : Cache) (U U' : List (ActiveIndex r))
-    (New : Line r → Prop)
-    (h : ∀ w ∈ support ((simulateQ (RoSpec HashOutput XofOutput).romImpl D).run c), ∀ L : Line r,
-      LineTouched sk.P sk.root w.2 L ∧ L.1 ∉ U' →
-        (LineTouched sk.P sk.root c L ∧ L.1 ∉ U) ∨ New L) :
+    (D : OracleComp (World HashOutput XofOutput) β) (c : Cache) (U U' : List (Fin (2 ^ H)))
+    (New : Line → Prop)
+    (h : ∀ w ∈ support ((simulateQ (RoSpec HashOutput XofOutput).romImpl D).run c), ∀ L : Line,
+      r.contains L.1 ∧ LineTouched sk.P sk.root w.2 L ∧ L.1 ∉ U' →
+        (r.contains L.1 ∧ LineTouched sk.P sk.root c L ∧ L.1 ∉ U) ∨ New L) :
     ∑' w, Pr{let y ← (simulateQ (RoSpec HashOutput XofOutput).romImpl D).run c}[y = w] *
         slowPotential r X sk U' w.2 ≤
       slowPotential r X sk U c + ∑' L, if New L then slowChance X sk c L else 0 := by
   set oa := (simulateQ (RoSpec HashOutput XofOutput).romImpl D).run c
   have hpt : ∀ w ∈ support oa, slowPotential r X sk U' w.2 ≤
-      ∑' L, ((if LineTouched sk.P sk.root c L ∧ L.1 ∉ U then slowChance X sk w.2 L else 0) +
+      ∑' L, ((if r.contains L.1 ∧ LineTouched sk.P sk.root c L ∧ L.1 ∉ U then slowChance X sk w.2 L else 0) +
         if New L then slowChance X sk w.2 L else 0) := fun w hw ↦ by
     refine tsum_le_tsum fun L ↦ ?_
-    by_cases h1 : LineTouched sk.P sk.root w.2 L ∧ L.1 ∉ U'
+    by_cases h1 : r.contains L.1 ∧ LineTouched sk.P sk.root w.2 L ∧ L.1 ∉ U'
     · rw [ite_eq_left h1]
       rcases h w hw L h1 with h' | h' <;> simp [h']
     · rw [ite_eq_right h1]
@@ -256,25 +255,25 @@ theorem tsum_slowPotential_le {β : Type} (r : LeafRange) (X : ℕ) (sk : Secret
   · exact tsum_slowChance X sk D c L
   · simp only [mul_zero, tsum_zero]
 
-/-- At most one line holds a given input, and the chance of an untouched line is at most
+/-- At most one line holds a given input, and the chance of an untouched active line is at most
 `rho ^ X`. -/
 theorem tsum_new_le {r : LeafRange} {X : ℕ} (hX : X ≤ ATTEMPTS) {sk : SecretKey}
     (hP : sk.P.length = N) (hprf : sk.prf.length = 32)
     (hroot : sk.root.length = 0 ∨ sk.root.length = N)
     (hfirst : sk.first = r.first) (hlast : sk.last = r.last) (c : Cache)
-    (s : Bytes ⊕ Bytes) [∀ L : Line r, Decidable (¬ LineTouched sk.P sk.root c L ∧
+    (s : Bytes ⊕ Bytes) [∀ L : Line, Decidable (r.contains L.1 ∧ ¬ LineTouched sk.P sk.root c L ∧
       ∃ x < 2 ^ (8 * N), s = .inl (linePoint sk.P sk.root L x))] :
-    ∑' L : Line r, (if ¬ LineTouched sk.P sk.root c L ∧
+    ∑' L : Line, (if r.contains L.1 ∧ ¬ LineTouched sk.P sk.root c L ∧
         ∃ x < 2 ^ (8 * N), s = .inl (linePoint sk.P sk.root L x) then slowChance X sk c L else 0) ≤
       rho ^ X := by
-  by_cases hex : ∃ L₀ : Line r, ¬ LineTouched sk.P sk.root c L₀ ∧
+  by_cases hex : ∃ L₀ : Line, r.contains L₀.1 ∧ ¬ LineTouched sk.P sk.root c L₀ ∧
       ∃ x < 2 ^ (8 * N), s = .inl (linePoint sk.P sk.root L₀ x)
-  · obtain ⟨L₀, hL₀, x₀, hx₀, hs⟩ := hex
+  · obtain ⟨L₀, hact₀, hL₀, x₀, hx₀, hs⟩ := hex
     rw [tsum_eq_single L₀ fun L hL ↦ ?_]
-    · rw [ite_eq_left ⟨hL₀, x₀, hx₀, hs⟩]
-      exact slowChance_le_of_not_touched hX hP hprf hroot hfirst hlast hL₀
+    · rw [ite_eq_left ⟨hact₀, hL₀, x₀, hx₀, hs⟩]
+      exact slowChance_le_of_not_touched hX hP hprf hroot hfirst hlast hact₀ hL₀
     · rw [ite_eq_right]
-      rintro ⟨-, x, hx, hs'⟩
+      rintro ⟨-, -, x, hx, hs'⟩
       rw [hs] at hs'
       exact hL (linePoint_inj hx hx₀ (Sum.inl.inj hs').symm).1
   · rw [tsum_eq_zero_iff.mpr fun L ↦ ite_eq_right fun h ↦ hex ⟨L, h⟩]
@@ -285,11 +284,11 @@ hash query and not at a coin. -/
 theorem tsum_slowPotential_query_le {r : LeafRange} {X : ℕ} (hX : X ≤ ATTEMPTS) {sk : SecretKey}
     (hP : sk.P.length = N) (hprf : sk.prf.length = 32)
     (hroot : sk.root.length = 0 ∨ sk.root.length = N)
-    (hfirst : sk.first = r.first) (hlast : sk.last = r.last) (U : List (ActiveIndex r))
+    (hfirst : sk.first = r.first) (hlast : sk.last = r.last) (U : List (Fin (2 ^ H)))
     (t : (World HashOutput XofOutput).Domain) (c : Cache) :
     ∑' w, Pr{let y ← ((RoSpec HashOutput XofOutput).romImpl t).run c}[y = w] *
         slowPotential r X sk U w.2 ≤
-      slowPotential r X sk U c + (advHashCalls (Sum.inl t : _ ⊕ Line r) : ℝ≥0∞) * rho ^ X := by
+      slowPotential r X sk U c + (advHashCalls (Sum.inl t : _ ⊕ Line) : ℝ≥0∞) * rho ^ X := by
   classical
   have hrun : ((RoSpec HashOutput XofOutput).romImpl t).run c =
       (simulateQ (RoSpec HashOutput XofOutput).romImpl
@@ -302,14 +301,15 @@ theorem tsum_slowPotential_query_le {r : LeafRange} {X : ℕ} (hX : X ≤ ATTEMP
       obtain ⟨u, -, rfl⟩ := hw
       exact hL
     · simp [advHashCalls]
-  · refine (tsum_slowPotential_le r X sk _ c U U (fun L ↦ ¬ LineTouched sk.P sk.root c L ∧
+  · refine (tsum_slowPotential_le r X sk _ c U U (fun L ↦ r.contains L.1 ∧
+      ¬ LineTouched sk.P sk.root c L ∧
       ∃ x < 2 ^ (8 * N), s = .inl (linePoint sk.P sk.root L x)) fun w hw L hL ↦ ?_).trans ?_
     · rw [← hrun, romImpl_inr_run] at hw
       have hs := roStep_support _ c hw
       by_cases hc : LineTouched sk.P sk.root c L
-      · exact Or.inl ⟨hc, hL.2⟩
-      · obtain ⟨x, hx, hne⟩ := hL.1
-        refine Or.inr ⟨hc, x, hx, ?_⟩
+      · exact Or.inl ⟨hL.1, hc, hL.2.2⟩
+      · obtain ⟨x, hx, hne⟩ := hL.2.1
+        refine Or.inr ⟨hL.1, hc, x, hx, ?_⟩
         by_contra hrs
         exact hc ⟨x, hx, by rwa [hs.2.2 _ (Ne.symm hrs)] at hne⟩
     · simp only [advHashCalls, Nat.cast_one, one_mul]
@@ -320,15 +320,15 @@ theorem tsum_slowPotential_query_le {r : LeafRange} {X : ℕ} (hX : X ≤ ATTEMP
 it does not grow. -/
 theorem tsum_slowPotential_sign_le {r : LeafRange} (X : ℕ) {sk : SecretKey} (hP : sk.P.length = N)
     (hprf : sk.prf.length = 32) (hroot : sk.root.length = 0 ∨ sk.root.length = N)
-    (U : List (ActiveIndex r)) (req : Line r) (c : Cache) :
+    (U : List (Fin (2 ^ H))) (req : Line) (c : Cache) :
     ∑' w, Pr{let y ← roRun (Prod.fst <$> signTries khH shH sk req.1.val req.2.toList) c}[y = w] *
         slowPotential r X sk (U ++ [req.1]) w.2 ≤ slowPotential r X sk U c := by
   classical
   refine (tsum_slowPotential_le r X sk _ c U (U ++ [req.1]) (fun _ ↦ False) fun w hw L hL ↦
     Or.inl ?_).trans ?_
-  · have hne : L.1 ≠ req.1 := fun h ↦ hL.2 (by simp [h])
-    exact ⟨lineTouched_of_signTries hP hprf hroot hw (fun h ↦ hne (Subtype.ext (Fin.ext h))) hL.1,
-      fun h ↦ hL.2 (List.mem_append_left _ h)⟩
+  · have hne : L.1 ≠ req.1 := fun h ↦ hL.2.2 (by simp [h])
+    exact ⟨hL.1, lineTouched_of_signTries hP hprf hroot hw (fun h ↦ hne (Fin.ext h)) hL.2.1,
+      fun h ↦ hL.2.2 (List.mem_append_left _ h)⟩
   · simp
 
 /-! ### The game -/
@@ -377,34 +377,34 @@ own included. The signer and the verifier run under a shaped secret key only (ke
 that their costs are bounded under every key. -/
 noncomputable def adaptiveScheme (r : LeafRange) (X : ℕ) :
     SchemeWithTwoHashes HashOutput XofOutput XofRead (Vector UInt8 32) (Bytes × SecretKey)
-      SecretKey (Line r) (Option Bytes) (Line r) where
+      SecretKey Line (Option Bytes) Line where
   sample := $ᵗ Vector UInt8 32
   keygen seed := (fun keys ↦ (keys, keys.2)) <$> keygen khH shH r.first r.last seed.toList
   sign sk req :=
     if Shaped r sk then Prod.fst <$> signTries khH shH sk req.1.val req.2.toList else pure none
   verify pk f :=
     if Shaped r pk.2 then slowFlag X <$> signTries khH shH pk.2 f.1.val f.2.toList else pure false
-  win log f := decide (NoIndexReused (log ++ [⟨f, none⟩]))
+  win log f := decide (r.contains f.1 ∧ NoIndexReused (log ++ [⟨f, none⟩]))
 
 theorem adaptiveScheme_sign (r : LeafRange) (X : ℕ) {sk : SecretKey} (h : Shaped r sk)
-    (req : Line r) :
+    (req : Line) :
     (adaptiveScheme r X).sign sk req = Prod.fst <$> signTries khH shH sk req.1.val req.2.toList := by
   simp only [adaptiveScheme, ite_eq_left h]
 
 theorem adaptiveScheme_verify (r : LeafRange) (X : ℕ) {pk : Bytes × SecretKey} (h : Shaped r pk.2)
-    (f : Line r) :
+    (f : Line) :
     (adaptiveScheme r X).verify pk f = slowFlag X <$> signTries khH shH pk.2 f.1.val f.2.toList := by
   simp only [adaptiveScheme, ite_eq_left h]
 
 /-- The transcript of the signing requests. -/
-abbrev SignLog (r : LeafRange) := QueryLog (Line r →ₒ Option Bytes)
+abbrev SignLog := QueryLog (Line →ₒ Option Bytes)
 
 /-- The adversary with the random oracles and the logged signer. -/
 noncomputable abbrev romPhase (r : LeafRange) (X : ℕ) (sk : SecretKey) {α : Type}
-    (oa : OracleComp (World HashOutput XofOutput + (Line r →ₒ Option Bytes)) α) :
-    OracleComp (World HashOutput XofOutput) (α × SignLog r) :=
+    (oa : OracleComp (World HashOutput XofOutput + (Line →ₒ Option Bytes)) α) :
+    OracleComp (World HashOutput XofOutput) (α × SignLog) :=
   (simulateQ (QueryImpl.ofLift (World HashOutput XofOutput)
-      (WriterT (SignLog r) (OracleComp (World HashOutput XofOutput))) +
+      (WriterT SignLog (OracleComp (World HashOutput XofOutput))) +
     signingOracle xofReadingOf.cut (adaptiveScheme r X) sk) oa).run
 
 theorem romPhase_pure (r : LeafRange) (X : ℕ) (sk : SecretKey) {α : Type} (a : α) :
@@ -414,37 +414,37 @@ theorem romPhase_pure (r : LeafRange) (X : ℕ) (sk : SecretKey) {α : Type} (a 
 theorem romPhase_query_bind_inl (r : LeafRange) (X : ℕ) (sk : SecretKey) {α : Type}
     (t : (World HashOutput XofOutput).Domain)
     (k : (World HashOutput XofOutput).Range t →
-      OracleComp (World HashOutput XofOutput + (Line r →ₒ Option Bytes)) α) :
+      OracleComp (World HashOutput XofOutput + (Line →ₒ Option Bytes)) α) :
     romPhase r X sk
-        (liftM ((World HashOutput XofOutput + (Line r →ₒ Option Bytes)).query (.inl t)) >>= k) =
+        (liftM ((World HashOutput XofOutput + (Line →ₒ Option Bytes)).query (.inl t)) >>= k) =
       liftM ((World HashOutput XofOutput).query t) >>= fun u ↦ romPhase r X sk (k u) := by
   have h : (liftM ((World HashOutput XofOutput).query t) :
-      WriterT (SignLog r) (OracleComp (World HashOutput XofOutput)) _).run =
+      WriterT SignLog (OracleComp (World HashOutput XofOutput)) _).run =
       (fun u ↦ (u, [])) <$> (liftM ((World HashOutput XofOutput).query t) :
         OracleComp (World HashOutput XofOutput) _) := rfl
   simp [romPhase, h]
 
-theorem romPhase_query_bind_inr (r : LeafRange) (X : ℕ) (sk : SecretKey) {α : Type} (req : Line r)
-    (k : Option Bytes → OracleComp (World HashOutput XofOutput + (Line r →ₒ Option Bytes)) α) :
+theorem romPhase_query_bind_inr (r : LeafRange) (X : ℕ) (sk : SecretKey) {α : Type} (req : Line)
+    (k : Option Bytes → OracleComp (World HashOutput XofOutput + (Line →ₒ Option Bytes)) α) :
     romPhase r X sk
-        (liftM ((World HashOutput XofOutput + (Line r →ₒ Option Bytes)).query (.inr req)) >>= k) =
+        (liftM ((World HashOutput XofOutput + (Line →ₒ Option Bytes)).query (.inr req)) >>= k) =
       simulateQ (hashW xofReadingOf.cut) ((adaptiveScheme r X).sign sk req) >>= fun u ↦
-        (fun z ↦ (z.1, (⟨req, u⟩ : (_ : Line r) × Option Bytes) :: z.2)) <$> romPhase r X sk (k u) := by
+        (fun z ↦ (z.1, (⟨req, u⟩ : (_ : Line) × Option Bytes) :: z.2)) <$> romPhase r X sk (k u) := by
   simp [romPhase, signingOracle]
 
 /-- After the adversary: the signer of its line, and whether it wins. -/
 noncomputable abbrev romTail (r : LeafRange) (X : ℕ) (pk : Bytes × SecretKey)
-    (z : Line r × SignLog r) :
+    (z : Line × SignLog) :
     OracleComp (World HashOutput XofOutput) Bool :=
   simulateQ (hashW xofReadingOf.cut) ((adaptiveScheme r X).verify pk z.1) >>= fun v ↦
     pure ((adaptiveScheme r X).win z.2 z.1 && v)
 
-/-- The adversary's line wins only at a leaf index not requested, and then when its signer is
-slow. -/
+/-- The adversary's line wins only at an active leaf index not requested, and then when its signer
+is slow. -/
 theorem prEvent_romTail_le (r : LeafRange) (X : ℕ) {pk : Bytes × SecretKey} (hsh : Shaped r pk.2)
-    (f : Line r) (log : SignLog r) (c : Cache) :
+    (f : Line) (log : SignLog) (c : Cache) :
     Pr{let b ← (simulateQ (RoSpec HashOutput XofOutput).romImpl (romTail r X pk (f, log))).run' c}[
-      b = true] ≤ if f.1 ∉ log.map (fun e ↦ e.1.1) then slowChance X pk.2 c f else 0 := by
+      b = true] ≤ if r.contains f.1 ∧ f.1 ∉ log.map (fun e ↦ e.1.1) then slowChance X pk.2 c f else 0 := by
   have h : (simulateQ (RoSpec HashOutput XofOutput).romImpl (romTail r X pk (f, log))).run' c =
       (fun o ↦ (adaptiveScheme r X).win log f && slowFlag X o.1) <$>
         roRun (signTries khH shH pk.2 f.1.val f.2.toList) c := by
@@ -452,18 +452,18 @@ theorem prEvent_romTail_le (r : LeafRange) (X : ℕ) {pk : Bytes × SecretKey} (
       simulateQ_pure, roRun, StateT.run'_eq, StateT.run_bind, StateT.run_pure, map_bind, map_pure]
     exact bind_pure_comp _ _
   rw [h, prEvent_map]
-  by_cases hf : f.1 ∈ log.map (fun e ↦ e.1.1)
-  · rw [ite_eq_right (not_not_intro hf)]
-    refine le_of_eq (prEvent_eq_zero_of_forall_mem_support _ _ fun o _ ho ↦ ?_)
-    rw [Bool.and_eq_true] at ho
-    have hw := of_decide_eq_true ho.1
-    simp only [NoIndexReused, List.map_append, List.map_cons, List.map_nil, List.nodup_append]
-      at hw
-    exact hw.2.2 _ hf _ (List.mem_singleton_self _) rfl
+  by_cases hf : r.contains f.1 ∧ f.1 ∉ log.map (fun e ↦ e.1.1)
   · rw [ite_eq_left hf, slowChance]
     refine prEvent_mono_of_support _ _ _ fun o _ ho ↦ ?_
     rw [Bool.and_eq_true, slowFlag_eq_true] at ho
     exact ho.2
+  · rw [ite_eq_right hf]
+    refine le_of_eq (prEvent_eq_zero_of_forall_mem_support _ _ fun o _ ho ↦ ?_)
+    rw [Bool.and_eq_true] at ho
+    obtain ⟨hact, hw⟩ := of_decide_eq_true ho.1
+    simp only [NoIndexReused, List.map_append, List.map_cons, List.map_nil, List.nodup_append]
+      at hw
+    exact hf ⟨hact, fun hmem ↦ hw.2.2 _ hmem _ (List.mem_singleton_self _) rfl⟩
 
 /-- A mean of a constant plus a function is the constant plus the mean. -/
 theorem tsum_mul_const_add {β : Type} (oa : ProbComp β) (a : ℝ≥0∞) (f : β → ℝ≥0∞) :
@@ -471,12 +471,12 @@ theorem tsum_mul_const_add {β : Type} (oa : ProbComp β) (a : ℝ≥0∞) (f : 
   simp only [mul_add, tsum_add, ENNReal.tsum_mul_right, tsum_prEvent_eq_one, one_mul]
 
 /-- **The adversary's line, by induction on the adversary**: from a cache and a transcript, an
-adversary of at most `q` hash queries picks a slow line at an unused leaf index with probability at
-most `q · rho ^ X + rho ^ X` plus the potential. -/
+adversary of at most `q` hash queries picks a slow active line at an unused leaf index with
+probability at most `q · rho ^ X + rho ^ X` plus the potential. -/
 theorem prEvent_romPhase_le {r : LeafRange} {X : ℕ} (hX : X ≤ ATTEMPTS) (pk : Bytes × SecretKey)
     (hsh : Shaped r pk.2)
-    (oa : OracleComp (World HashOutput XofOutput + (Line r →ₒ Option Bytes)) (Line r)) :
-    ∀ (q : ℕ) (c : Cache) (log : SignLog r), QueryCostAtMost oa advHashCalls q →
+    (oa : OracleComp (World HashOutput XofOutput + (Line →ₒ Option Bytes)) Line) :
+    ∀ (q : ℕ) (c : Cache) (log : SignLog), QueryCostAtMost oa advHashCalls q →
       Pr{let b ← (simulateQ (RoSpec HashOutput XofOutput).romImpl
           (romPhase r X pk.2 oa >>= fun z ↦ romTail r X pk (z.1, log ++ z.2))).run' c}[b = true] ≤
         q * rho ^ X + rho ^ X + slowPotential r X pk.2 (log.map fun e ↦ e.1.1) c := by
@@ -487,21 +487,21 @@ theorem prEvent_romPhase_le {r : LeafRange} {X : ℕ} (hX : X ≤ ATTEMPTS) (pk 
     intro q c log _
     rw [romPhase_pure, pure_bind, List.append_nil]
     refine (prEvent_romTail_le r X hsh f log c).trans ?_
-    by_cases hf : f.1 ∈ log.map fun e ↦ e.1.1
-    · rw [ite_eq_right (not_not_intro hf)]
-      exact zero_le
+    by_cases hf : r.contains f.1 ∧ f.1 ∉ log.map fun e ↦ e.1.1
     · rw [ite_eq_left hf]
       by_cases ht : LineTouched pk.2.P pk.2.root c f
       · refine le_add_left (le_of_eq_of_le ?_ (le_tsum _ f))
-        rw [ite_eq_left ⟨ht, hf⟩]
-      · exact (slowChance_le_of_not_touched hX hP hprf hroot hfirst hlast ht).trans
+        rw [ite_eq_left ⟨hf.1, ht, hf.2⟩]
+      · exact (slowChance_le_of_not_touched hX hP hprf hroot hfirst hlast hf.1 ht).trans
           (le_add_right (le_add_left le_rfl))
+    · rw [ite_eq_right hf]
+      exact zero_le
   | query_bind t k ih =>
     intro q c log hq
     rw [isWeightBound_query_bind_iff] at hq
     set Ψ := slowPotential r X pk.2
     rcases t with t | req
-    · set n := advHashCalls (Sum.inl t : _ ⊕ Line r)
+    · set n := advHashCalls (Sum.inl t : _ ⊕ Line)
       rw [romPhase_query_bind_inl, bind_assoc, simulateQ_bind, StateT.run'_eq, StateT.run_bind,
         simulateQ_spec_query, map_bind, prEvent_bind_eq_tsum]
       set T := ((RoSpec HashOutput XofOutput).romImpl t).run c
@@ -549,18 +549,18 @@ theorem adaptiveScheme_keygen (r : LeafRange) (X : ℕ) (seed : Vector UInt8 32)
   simp only [adaptiveScheme]
 
 set_option exponentiation.threshold 20000 in
-/-- From key generation on: after it the potential is zero, so the adversary's line is slow at an
-unused leaf index with probability at most `(q + 1) · rho ^ X`. -/
+/-- From key generation on: after it the potential is zero, so the adversary's active line is slow
+at an unused leaf index with probability at most `(q + 1) · rho ^ X`. -/
 theorem prEvent_keygen_le {r : LeafRange} {X : ℕ} (hX : X ≤ ATTEMPTS) (q : ℕ)
     (main : Bytes × SecretKey →
-      OracleComp (World HashOutput XofOutput + (Line r →ₒ Option Bytes)) (Line r))
+      OracleComp (World HashOutput XofOutput + (Line →ₒ Option Bytes)) Line)
     (hq : ∀ pk, QueryCostAtMost (main pk) advHashCalls q) (S : Bytes) (hS : S.length = 32)
     (c₀ : Cache) (hc₀ : KeysIn c₀) :
     Pr{let b ← (roRun ((fun keys : Bytes × SecretKey ↦ (keys, keys.2)) <$>
         keygen khH shH r.first r.last S) c₀ >>=
       fun a ↦ (fun x ↦ x.1) <$> (simulateQ (RoSpec HashOutput XofOutput).romImpl do
         let z ← (simulateQ (QueryImpl.ofLift (World HashOutput XofOutput)
-            (WriterT (SignLog r) (OracleComp (World HashOutput XofOutput))) +
+            (WriterT SignLog (OracleComp (World HashOutput XofOutput))) +
           signingOracle xofReadingOf.cut (adaptiveScheme r X) a.1.2) (main a.1.1)).run
         let v ← simulateQ (hashW xofReadingOf.cut) ((adaptiveScheme r X).verify a.1.1 z.1)
         pure ((adaptiveScheme r X).win z.2 z.1 && v)).run a.2)}[b = true] ≤
@@ -577,9 +577,9 @@ theorem prEvent_keygen_le {r : LeafRange} {X : ℕ} (hX : X ≤ ATTEMPTS) (q : �
     (mem_support_of_roRun ho)
   obtain ⟨-, hP, -, hroot, -, -⟩ := id hsh
   have hk : KeysIn o.2 := keysIn_roRun hkg.1 _ hc₀ o ho
-  have h0 : slowPotential r X o.1.2 (([] : SignLog r).map fun e ↦ e.1.1) o.2 = 0 := by
+  have h0 : slowPotential r X o.1.2 (([] : SignLog).map fun e ↦ e.1.1) o.2 = 0 := by
     refine tsum_eq_zero_iff.mpr fun L ↦ ite_eq_right fun h ↦ ?_
-    obtain ⟨x, -, hne⟩ := h.1
+    obtain ⟨x, -, hne⟩ := h.2.1
     exact hk _ hne (isSearchInput_linePoint hP hroot L x)
   have h := prEvent_romPhase_le hX o.1 hsh (main o.1) q o.2 [] (hq o.1)
   simp only [h0, add_zero, List.nil_append] at h
@@ -588,8 +588,9 @@ theorem prEvent_keygen_le {r : LeafRange} {X : ℕ} (hX : X ≤ ATTEMPTS) (q : �
 
 set_option exponentiation.threshold 20000 in
 /-- **The adversary's line with the random oracles**: an adversary that itself makes at most `q`
-hash queries picks a line at a leaf index it never requested whose signer fails or makes more than
-`X` attempts with probability at most `(q + 1) · rho ^ X`, however many signatures it requests. -/
+hash queries picks an active line at a leaf index it never requested whose signer fails or makes
+more than `X` attempts with probability at most `(q + 1) · rho ^ X`, however many signatures it
+requests. -/
 theorem romBoundAdv_adaptive (r : LeafRange) {X : ℕ} (hX : X ≤ ATTEMPTS) (n : ℕ) :
     RomBoundAdv xofReadingOf.cut (adaptiveScheme r X) (fun q ↦ ((q : ℝ≥0∞) + 1) * rho ^ X) n := by
   intro q main hq _

@@ -1,6 +1,7 @@
 module
 
 public import Proof.Spec.BridgeKeygen
+public import Proof.Spec.CountBlocks
 
 @[expose] public section
 
@@ -18,49 +19,6 @@ namespace leanXMSS.Spec
 open Model HashSig HashSig.OverPermutation Generic Generic.Verification Generic.KeyGenerationAndSigning
 
 variable (σ : Equiv.Perm KeccakState)
-
-/-! ## The sibling's index -/
-
-theorem xor_one_div_two_pow (q : ℕ) {k : ℕ} (hk : 0 < k) : Nat.xor q 1 / 2 ^ k = q / 2 ^ k := by
-  obtain ⟨k, rfl⟩ : ∃ k', k = k' + 1 := ⟨k - 1, by omega⟩
-  rw [pow_succ', ← Nat.div_div_eq_div_mul, ← Nat.div_div_eq_div_mul]
-  congr 1
-  show (q ^^^ 1) / 2 = q / 2
-  rw [Nat.xor_div_two]
-  simp
-
-/-- Below the cached levels the sibling lies in the subtree of `2^CACHED` leaves from `first`. -/
-theorem sibling_low (e z : ℕ) (hz : z < CACHED) :
-    e / 2 ^ CACHED * 2 ^ CACHED / 2 ^ z ≤ Nat.xor (e / 2 ^ z) 1 ∧
-      Nat.xor (e / 2 ^ z) 1 - e / 2 ^ CACHED * 2 ^ CACHED / 2 ^ z < 2 ^ CACHED / 2 ^ z := by
-  have hk : 0 < CACHED - z := by omega
-  have hpow : (2 : ℕ) ^ CACHED = 2 ^ z * 2 ^ (CACHED - z) := by
-    rw [← pow_add]; congr 1; omega
-  have hM : 0 < 2 ^ (CACHED - z) := by positivity
-  have hfirst : e / 2 ^ CACHED * 2 ^ CACHED / 2 ^ z =
-      e / 2 ^ z / 2 ^ (CACHED - z) * 2 ^ (CACHED - z) := by
-    rw [hpow, ← Nat.div_div_eq_div_mul, show e / 2 ^ z / 2 ^ (CACHED - z) * (2 ^ z * 2 ^ (CACHED - z)) =
-      e / 2 ^ z / 2 ^ (CACHED - z) * 2 ^ (CACHED - z) * 2 ^ z by ring,
-      Nat.mul_div_cancel _ (by positivity)]
-  have hx := xor_one_div_two_pow (e / 2 ^ z) hk
-  have hdm := Nat.div_add_mod (Nat.xor (e / 2 ^ z) 1) (2 ^ (CACHED - z))
-  have hlt := Nat.mod_lt (Nat.xor (e / 2 ^ z) 1) hM
-  rw [hfirst, hpow, Nat.mul_div_cancel_left _ (by positivity), ← hx]
-  constructor
-  · rw [mul_comm]; omega
-  · rw [mul_comm]; omega
-
-/-- From the cached levels up the sibling is a node of its level. -/
-theorem sibling_high (e z : ℕ) (he : e < 2 ^ H) (hz : z < H) :
-    Nat.xor (e / 2 ^ z) 1 < 2 ^ H / 2 ^ z := by
-  have hpow : (2 : ℕ) ^ H = 2 ^ z * (2 * 2 ^ (H - z - 1)) := by
-    rw [← pow_succ', ← pow_add]; congr 1; omega
-  rw [hpow, Nat.mul_div_cancel_left _ (by positivity)]
-  have hq : e / 2 ^ z < 2 * 2 ^ (H - z - 1) := by
-    rw [Nat.div_lt_iff_lt_mul (by positivity), mul_comm, ← hpow]; exact he
-  have hx := xor_one_div_two_pow (e / 2 ^ z) (k := 1) (by omega)
-  rw [pow_one] at hx
-  omega
 
 /-! ## The path -/
 
@@ -91,6 +49,8 @@ theorem treeAt_block_eq (r : LeafRange) (P : PublicParameter) (s : MasterSeed)
         lt_of_le_of_lt (min_le_left _ _) r.last_lt⟩
     ∀ z ≤ CACHED, ∀ j, block / 2 ^ z ≤ j → j ≤ (block + 2 ^ CACHED - 1) / 2 ^ z →
       treeAt σ rb P s z j = treeAt σ r P s z j := by
+  obtain ⟨q, hq⟩ := hd
+  have hblock : block = q * 2 ^ CACHED := by rw [hq, Nat.mul_comm]
   intro rb z
   induction z with
   | zero =>
@@ -106,56 +66,14 @@ theorem treeAt_block_eq (r : LeafRange) (P : PublicParameter) (s : MasterSeed)
     have hiff : Pruned.ActiveNode rb (z + 1) j ↔ Pruned.ActiveNode r (z + 1) j := by
       simp only [Pruned.ActiveNode, rb, div_max_eq, div_min_eq]
       omega
-    obtain ⟨q, rfl⟩ := hd
-    have hpow : 2 ^ CACHED = 2 ^ (CACHED - (z + 1)) * 2 ^ (z + 1) := by
-      rw [← pow_add, Nat.sub_add_cancel hzc]
-    have hpow0 : 2 ^ CACHED = (2 * 2 ^ (CACHED - (z + 1))) * 2 ^ z := by
-      rw [Nat.mul_assoc, ← pow_add, show CACHED - (z + 1) + z = CACHED - 1 by omega, ← Nat.pow_succ',
-        show (CACHED - 1).succ = CACHED by omega]
-    have hlo_eq : 2 ^ CACHED * q / 2 ^ (z + 1) = q * 2 ^ (CACHED - (z + 1)) := by
-      rw [hpow, show 2 ^ (CACHED - (z + 1)) * 2 ^ (z + 1) * q = (q * 2 ^ (CACHED - (z + 1))) * 2 ^ (z + 1) by
-        ring, Nat.mul_div_cancel _ (by positivity)]
-    have hlo0_eq : 2 ^ CACHED * q / 2 ^ z = 2 * (q * 2 ^ (CACHED - (z + 1))) := by
-      rw [hpow0, show 2 * 2 ^ (CACHED - (z + 1)) * 2 ^ z * q =
-        (2 * (q * 2 ^ (CACHED - (z + 1)))) * 2 ^ z by ring, Nat.mul_div_cancel _ (by positivity)]
-    have hhi_eq : (2 ^ CACHED * q + 2 ^ CACHED - 1) / 2 ^ (z + 1) =
-        q * 2 ^ (CACHED - (z + 1)) + 2 ^ (CACHED - (z + 1)) - 1 := by
-      have h1 : 1 ≤ 2 ^ (CACHED - (z + 1)) := Nat.one_le_two_pow
-      have h2 : 1 ≤ 2 ^ (z + 1) := Nat.one_le_two_pow
-      have hmul : (q * 2 ^ (CACHED - (z + 1)) + 2 ^ (CACHED - (z + 1)) - 1) * 2 ^ (z + 1) =
-          2 ^ CACHED * q + 2 ^ CACHED - 2 ^ (z + 1) := by
-        rw [Nat.sub_mul, Nat.add_mul, Nat.one_mul, Nat.mul_assoc, ← hpow, Nat.mul_comm q]
-      have hle : 2 ^ (z + 1) ≤ 2 ^ CACHED * q + 2 ^ CACHED := by
-        have : 2 ^ (z + 1) ≤ 2 ^ CACHED := Nat.pow_le_pow_right (by decide) hzc
-        omega
-      have hrew : 2 ^ CACHED * q + 2 ^ CACHED - 1 =
-          (2 ^ (z + 1) - 1) + (q * 2 ^ (CACHED - (z + 1)) + 2 ^ (CACHED - (z + 1)) - 1) * 2 ^ (z + 1) := by
-        omega
-      rw [hrew, Nat.add_mul_div_right _ _ (by positivity), Nat.div_eq_of_lt (by omega), Nat.zero_add]
-    have hhi0_eq : (2 ^ CACHED * q + 2 ^ CACHED - 1) / 2 ^ z =
-        2 * (q * 2 ^ (CACHED - (z + 1)) + 2 ^ (CACHED - (z + 1))) - 1 := by
-      have h1 : 1 ≤ 2 ^ (CACHED - (z + 1)) := Nat.one_le_two_pow
-      have h2 : 1 ≤ 2 ^ z := Nat.one_le_two_pow
-      have hmul : (2 * (q * 2 ^ (CACHED - (z + 1)) + 2 ^ (CACHED - (z + 1))) - 1) * 2 ^ z =
-          2 ^ CACHED * q + 2 ^ CACHED - 2 ^ z := by
-        rw [Nat.sub_mul, Nat.one_mul,
-          show 2 * (q * 2 ^ (CACHED - (z + 1)) + 2 ^ (CACHED - (z + 1))) * 2 ^ z =
-            (2 * 2 ^ (CACHED - (z + 1))) * 2 ^ z * q + (2 * 2 ^ (CACHED - (z + 1))) * 2 ^ z by ring,
-          ← hpow0]
-      have hle : 2 ^ z ≤ 2 ^ CACHED * q + 2 ^ CACHED := by
-        have : 2 ^ z ≤ 2 ^ CACHED := Nat.pow_le_pow_right (by decide) (by omega)
-        omega
-      have hrew : 2 ^ CACHED * q + 2 ^ CACHED - 1 =
-          (2 ^ z - 1) + (2 * (q * 2 ^ (CACHED - (z + 1)) + 2 ^ (CACHED - (z + 1))) - 1) * 2 ^ z := by
-        omega
-      rw [hrew, Nat.add_mul_div_right _ _ (by positivity), Nat.div_eq_of_lt (by omega), Nat.zero_add]
+    obtain ⟨hL_lo, hR_hi⟩ := Calls.aligned_block_children hzc (hblock ▸ hlo) (hblock ▸ hhi)
+    rw [← hblock] at hL_lo hR_hi
     show (if Pruned.ActiveNode rb (z + 1) j then _ else _) =
       (if Pruned.ActiveNode r (z + 1) j then _ else _)
     simp only [hiff]
     split_ifs with hact
-    · have h1 : 1 ≤ 2 ^ (CACHED - (z + 1)) := Nat.one_le_two_pow
-      have hL := ih (by omega) (2 * j) (by omega) (by omega)
-      have hR := ih (by omega) (2 * j + 1) (by omega) (by omega)
+    · have hL := ih (by omega) (2 * j) hL_lo (by omega)
+      have hR := ih (by omega) (2 * j + 1) (by omega) hR_hi
       show tweakableHash (idπ σ) P (.node (z + 1) j) (nodePayload (treeAt σ rb P s z (2 * j))
             (treeAt σ rb P s z (2 * j + 1))) =
           tweakableHash (idπ σ) P (.node (z + 1) j) (nodePayload (treeAt σ r P s z (2 * j))
@@ -200,36 +118,7 @@ theorem runFixed_path (r : LeafRange) (sk : Generic.SecretKey) (key : Pruned.Act
   have hz : z.val < H := z.isLt
   split_ifs with hact hlow
   · rw [runFixed_pure]
-    have hblk_lo : block / 2 ^ z.val ≤ Nat.xor (e / 2 ^ z.val) 1 := (sibling_low e z.val hlow).1
-    have hblk_hi : Nat.xor (e / 2 ^ z.val) 1 ≤ (block + 2 ^ CACHED - 1) / 2 ^ z.val := by
-      have h2 := (sibling_low e z.val hlow).2
-      have hpow : 2 ^ CACHED = 2 ^ (CACHED - z.val) * 2 ^ z.val := by
-        rw [← pow_add, Nat.sub_add_cancel (by omega)]
-      have h2c : 2 ^ CACHED / 2 ^ z.val = 2 ^ (CACHED - z.val) :=
-        Nat.pow_div (by omega) (by norm_num)
-      have hq_lo : block / 2 ^ z.val = e / 2 ^ CACHED * 2 ^ (CACHED - z.val) := by
-        dsimp only [block]
-        rw [hpow, ← Nat.mul_assoc, Nat.mul_div_cancel _ (by positivity)]
-      have hq_hi : (block + 2 ^ CACHED - 1) / 2 ^ z.val =
-          e / 2 ^ CACHED * 2 ^ (CACHED - z.val) + 2 ^ (CACHED - z.val) - 1 := by
-        dsimp only [block]
-        have h1 : 1 ≤ 2 ^ (CACHED - z.val) := Nat.one_le_two_pow
-        have h2' : 1 ≤ 2 ^ z.val := Nat.one_le_two_pow
-        have hmul : (e / 2 ^ CACHED * 2 ^ (CACHED - z.val) + 2 ^ (CACHED - z.val) - 1) * 2 ^ z.val =
-            e / 2 ^ CACHED * 2 ^ CACHED + 2 ^ CACHED - 2 ^ z.val := by
-          rw [Nat.sub_mul, Nat.add_mul, Nat.one_mul, Nat.mul_assoc, ← hpow]
-        have hle : 2 ^ z.val ≤ e / 2 ^ CACHED * 2 ^ CACHED + 2 ^ CACHED := by
-          have : 2 ^ z.val ≤ 2 ^ CACHED := Nat.pow_le_pow_right (by decide) (by omega)
-          omega
-        have hrew : e / 2 ^ CACHED * 2 ^ CACHED + 2 ^ CACHED - 1 =
-            (2 ^ z.val - 1) + (e / 2 ^ CACHED * 2 ^ (CACHED - z.val) + 2 ^ (CACHED - z.val) - 1) * 2 ^ z.val := by
-          omega
-        rw [hrew, Nat.add_mul_div_right _ _ (by positivity), Nat.div_eq_of_lt (by omega), Nat.zero_add]
-      have h2' : (e / 2 ^ z.val).xor 1 - block / 2 ^ z.val < 2 ^ CACHED / 2 ^ z.val := h2
-      rw [hq_hi]
-      rw [hq_lo, h2c] at h2'
-      rw [hq_lo] at hblk_lo
-      omega
+    obtain ⟨hblk_lo, hblk_hi⟩ := Calls.xor_one_in_aligned_block e CACHED z.val hlow
     have hbf_le : bFirst / 2 ^ z.val ≤ Nat.xor (e / 2 ^ z.val) 1 := by
       rw [show bFirst = max r.first block from rfl, div_max_eq]
       exact max_le hact.1 hblk_lo

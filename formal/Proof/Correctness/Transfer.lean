@@ -124,33 +124,33 @@ theorem simulate_fixed_signTries (σ : Equiv.Perm KeccakState) (sk : Spec.Secret
   rw [simulate_fixed_kh, simulate_fixed_sh]
   exact ((pureMap ProbComp).signTries (keccakOf σ) (shakeOf σ) sk e m).symm
 
-theorem simulate_fixed_verify (σ : Equiv.Perm KeccakState) (pk m sig : Bytes) :
-    simulateQ (permutationImpl σ) (Spec.verify pk m sig) =
-      pure (verify (keccakOf σ) pk m sig).run := by
+theorem simulate_fixed_verify (σ : Equiv.Perm KeccakState) (pk : Bytes) (e : ℕ) (m sig : Bytes) :
+    simulateQ (permutationImpl σ) (Spec.verify pk e m sig) =
+      pure (verify (keccakOf σ) pk e m sig).run := by
   rw [verify_eq]
-  refine ((simulateMap (permutationImpl σ)).verify keccak256 pk m sig).trans ?_
-  change verify (fun d ↦ simulateQ (permutationImpl σ) (keccak256 d)) pk m sig = _
+  refine ((simulateMap (permutationImpl σ)).verify keccak256 pk e m sig).trans ?_
+  change verify (fun d ↦ simulateQ (permutationImpl σ) (keccak256 d)) pk e m sig = _
   rw [simulate_fixed_kh]
-  exact ((pureMap ProbComp).verify (keccakOf σ) pk m sig).symm
+  exact ((pureMap ProbComp).verify (keccakOf σ) pk e m sig).symm
 
 /-! ### The two games under a fixed permutation -/
 
-/-- The signer's result under a fixed permutation, for a seed, an active leaf index and a message. -/
+/-- The signer's result under a fixed permutation, for a seed, a leaf index and a message. -/
 def fixedSign (r : LeafRange) (σ : Equiv.Perm KeccakState)
-    (f : Vector UInt8 32 × ActiveIndex r × Vector UInt8 MSG_LEN) :
+    (f : Vector UInt8 32 × Fin (2 ^ H) × Vector UInt8 MSG_LEN) :
     Option Bytes :=
   (signTries (keccakOf σ) (shakeOf σ)
-    (keygen (keccakOf σ) (shakeOf σ) r.first r.last f.1.toList).run.2 f.2.1.val.val
+    (keygen (keccakOf σ) (shakeOf σ) r.first r.last f.1.toList).run.2 f.2.1.val
     f.2.2.toList).run.1
 
 theorem correctnessGame_fixed (r : LeafRange) (σ : Equiv.Perm KeccakState)
     (A : OracleComp RandomPermutationOracles
-      (Vector UInt8 32 × ActiveIndex r × Vector UInt8 MSG_LEN)) :
+      (Vector UInt8 32 × Fin (2 ^ H) × Vector UInt8 MSG_LEN)) :
     simulateQ (permutationImpl σ) (correctnessGame (scheme r) A) =
       simulateQ (permutationImpl σ) A >>= fun f ↦ pure (match fixedSign r σ f with
         | some sig =>
           (verify (keccakOf σ) (keygen (keccakOf σ) (shakeOf σ) r.first r.last f.1.toList).run.1
-            f.2.2.toList sig).run
+            f.2.1.val f.2.2.toList sig).run
         | none => false) := by
   unfold correctnessGame
   simp only [simulateQ_bind]
@@ -163,18 +163,18 @@ theorem correctnessGame_fixed (r : LeafRange) (σ : Equiv.Perm KeccakState)
   generalize (keygen (keccakOf σ) (shakeOf σ) r.first r.last seed.toList).run = keys
   rcases keys with ⟨pk, sk⟩
   dsimp only
-  change simulateQ (permutationImpl σ) (Spec.sign sk e.val.val m.toList) >>= _ = _
+  change simulateQ (permutationImpl σ) (Spec.sign sk e.val m.toList) >>= _ = _
   rw [← signTries_fst, simulateQ_map, simulate_fixed_signTries, map_pure, pure_bind]
-  generalize (signTries (keccakOf σ) (shakeOf σ) sk e.val.val m.toList).run = res
+  generalize (signTries (keccakOf σ) (shakeOf σ) sk e.val m.toList).run = res
   rcases res with ⟨_ | sig, t⟩
   · rfl
-  · exact simulate_fixed_verify σ _ _ _
+  · exact simulate_fixed_verify σ _ _ _ _
 
 theorem signFails_fixed (r : LeafRange) (σ : Equiv.Perm KeccakState)
-    (f : Vector UInt8 32 × ActiveIndex r × Vector UInt8 MSG_LEN) :
+    (f : Vector UInt8 32 × Fin (2 ^ H) × Vector UInt8 MSG_LEN) (hf : r.contains f.2.1) :
     simulateQ (permutationImpl σ) (simulateQ overPi (signFails r f)) =
       pure (fixedSign r σ f).isNone := by
-  rw [signFails, simulateQ_map, simulateQ_bind, simulate_keygen]
+  rw [signFails, ite_eq_left hf, simulateQ_map, simulateQ_bind, simulate_keygen]
   simp only [simulate_signTries]
   rw [simulateQ_map, simulateQ_bind, simulate_fixed_keygen, pure_bind, simulate_fixed_signTries,
     map_pure]
@@ -209,7 +209,7 @@ theorem run_embed {α : Type} (sign : Unit → OracleComp RandomPermutationOracl
 /-- The game of `failScheme r` against the adversary of the correctness game. -/
 theorem forgeryGame_failScheme (r : LeafRange)
     (A : OracleComp RandomPermutationOracles
-      (Vector UInt8 32 × ActiveIndex r × Vector UInt8 MSG_LEN)) :
+      (Vector UInt8 32 × Fin (2 ^ H) × Vector UInt8 MSG_LEN)) :
     SufCma.forgeryGame (failOver r) (fun _ ↦ simulateQ embedImpl A) =
       A >>= fun f ↦ simulateQ overPi (signFails r f) := by
   unfold SufCma.forgeryGame
@@ -221,7 +221,7 @@ theorem forgeryGame_failScheme (r : LeafRange)
 `(q + Vc r) · δ + Q² / 2^509`. -/
 theorem failGame_le (r : LeafRange) (δ : ℝ≥0∞) (hδ : rho ^ 2 ^ 31 ≤ δ) (q : ℕ)
     (A : OracleComp RandomPermutationOracles
-      (Vector UInt8 32 × ActiveIndex r × Vector UInt8 MSG_LEN))
+      (Vector UInt8 32 × Fin (2 ^ H) × Vector UInt8 MSG_LEN))
     (hA : QueryCostAtMost A permutationCallCost q) :
     Pr{let b ← runWithRandomPermutation (A >>= fun f ↦
         simulateQ overPi (signFails r f))}[b = true] ≤
@@ -248,18 +248,18 @@ theorem failGame_le (r : LeafRange) (δ : ℝ≥0∞) (hδ : rho ^ 2 ^ 31 ≤ δ
 calls of `π` and `π⁻¹`, the correctness game rejects with probability at most
 `(q + Vc r) · δ + Q² / 2^509`, when `rho ^ 2^31 ≤ δ`. -/
 theorem correct_of_delta (r : LeafRange) (δ : ℝ≥0∞) (hδ : rho ^ 2 ^ 31 ≤ δ) :
-    Correct (scheme r) fun q ↦
+    Correct (scheme r) r.contains fun q ↦
       ((q + Vc r : ℕ) : ℝ≥0∞) * δ + ((0 + (q + 0 * 0) + Vc r : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509 := by
-  intro q A hA
+  intro q A hA hvalid
   refine le_trans ?_ (failGame_le r δ hδ q A hA)
   refine prEvent_runWithRandomPermutation_le _ _ _ _ fun σ ↦ ?_
-  rw [correctnessGame_fixed, simulateQ_bind]
-  simp only [signFails_fixed]
-  refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun f ↦ ?_
+  rw [correctnessGame_fixed r σ A, simulateQ_bind]
+  refine prEvent_bind_mono_of_forall_le_of_support _ _ _ _ _ fun f hf ↦ ?_
+  rw [signFails_fixed r σ f (hvalid f (support_simulateQ_subset _ _ hf))]
   rcases h : fixedSign r σ f with _ | sig
   · simp
   · have hv := verify_signTries (keccakOf σ) (shakeOf σ) (shakeOf_length σ) (keccakOf_length σ)
-      f.1.toList r.first_le_last r.last_lt f.2.1.val.val f.2.2.toList sig h
+      f.1.toList r.first_le_last r.last_lt f.2.1.val f.2.2.toList sig h
     simp [hv]
 
 end leanXMSS.Correctness

@@ -11,8 +11,8 @@ The statement (`Model/SufCma.lean`) counts the work of a run inside its game and
 with probability one. The proofs bound the adversary's own calls of `π` and `π⁻¹` on every path of
 its computation instead, and play the proofs' game (`Proof/Transfer/SufCma.lean`), which returns the
 winning bit alone. A scheme of the statement is a scheme of that game (`SignatureScheme.toSufCma`):
-a request is an index and a message, a forgery a message and a signature, and a forgery wins when
-no index was requested twice and the signer did not return it. `StronglyUnforgeableOnPaths` is
+a request is an index and a message, a forgery an index, a message and a signature, and a forgery wins
+when no index was requested twice and the signer did not return it. `StronglyUnforgeableOnPaths` is
 security in that game; `Proof/Transfer/VerifierMode.lean` derives the statement's notion from it.
 -/
 
@@ -26,17 +26,17 @@ namespace leanXMSS.Model
 variable {Seed PK SK Index M Sig : Type} [DecidableEq Index] [DecidableEq M] [DecidableEq Sig]
 
 /-- A scheme of the statement in the proofs' game: requests are an index and a message, forgeries
-a message and a signature; a forgery wins when no index of the transcript repeats and the signer
-never answered the forgery's message with its signature. -/
+an index, a message and a signature; a forgery wins when no index of the transcript repeats and the
+signer never answered the forgery's index and message with its signature. -/
 def SignatureScheme.toSufCma (scheme : SignatureScheme Seed PK SK Index M Sig) :
-    Transfer.SufCma.Scheme Seed PK SK (Index × M) (Option Sig) (M × Sig) where
+    Transfer.SufCma.Scheme Seed PK SK (Index × M) (Option Sig) (Index × M × Sig) where
   sampleSeed := scheme.sampleSeed
   generateKeys := scheme.generateKeys
   sign sk request := scheme.sign sk request.1 request.2
-  verify pk forgery := scheme.verify pk forgery.1 forgery.2
+  verify pk forgery := scheme.verify pk forgery.1 forgery.2.1 forgery.2.2
   winningCondition log forgery :=
     decide (NoIndexReused log ∧
-      ¬Transfer.SufCma.SignerReturnedForgery Prod.snd log forgery.1 forgery.2)
+      ¬Transfer.SufCma.SignerReturnedForgery log (forgery.1, forgery.2.1) forgery.2.2)
 
 /-- Every adversary that itself makes at most `q` calls of `π` and `π⁻¹` on every path, and any
 number of signing requests, wins the proofs' game with probability at most
@@ -44,7 +44,7 @@ number of signing requests, wins the proofs' game with probability at most
 def StronglyUnforgeableOnPaths (scheme : SignatureScheme Seed PK SK Index M Sig)
     (slack securityBits : ℕ) : Prop :=
   ∀ q : ℕ, ∀ adversary : PK →
-      OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) (M × Sig),
+      OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) (Index × M × Sig),
     (∀ pk : PK, QueryCostAtMost (adversary pk) Transfer.SufCma.adversaryPermutationCost q) →
       Pr{let b ← runWithRandomPermutation
           (Transfer.SufCma.forgeryGame scheme.toSufCma adversary)}[b = true] ≤

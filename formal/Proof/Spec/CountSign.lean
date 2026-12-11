@@ -40,7 +40,7 @@ def signTries (sk : SecretKey) (e : ℕ) (m : Bytes) : Perm (Option Bytes × ℕ
       let starts ← wotsSecrets sk.P sk.S e
       let values ← starts.zipIdx.mapM fun (start, i) ↦ chain sk.P e i start 0 (x.getD i 0)
       let path ← path sk e
-      pure (some (le 4 e ++ R ++ values.flatten ++ path.flatten), tries)
+      pure (some (R ++ values.flatten ++ path.flatten), tries)
 
 /-- The signer's calls of `π` outside its search (worst case across all leaf ranges): `R0`, the 10
 calls of the secrets, the `T` chain steps up to the digits, the `2^CACHED` one-time public keys and
@@ -202,77 +202,10 @@ theorem runs_path (sk : SecretKey) (hsk : sk.WellFormed) {e : ℕ}
       dsimp only [sibCost]
       by_cases hz : z < CACHED
       · rw [ite_eq_left hz]
-        have hpow : 2 ^ CACHED = 2 ^ (CACHED - z) * 2 ^ z := by
-          rw [← Nat.pow_add, show CACHED - z + z = CACHED by omega]
-        have hposz : 0 < 2 ^ z := by positivity
-        have hposc : 0 < 2 ^ CACHED := by positivity
-        have hq_lo : block / 2 ^ z = (e / 2 ^ CACHED) * 2 ^ (CACHED - z) := by
-          dsimp only [block]
-          rw [hpow, ← Nat.mul_assoc, Nat.mul_div_cancel _ hposz]
-        have hq_hi : (block + 2 ^ CACHED - 1) / 2 ^ z =
-            (e / 2 ^ CACHED) * 2 ^ (CACHED - z) + 2 ^ (CACHED - z) - 1 := by
-          dsimp only [block]
-          have h1 : 1 ≤ 2 ^ (CACHED - z) := Nat.one_le_two_pow
-          have h2 : 1 ≤ 2 ^ z := Nat.one_le_two_pow
-          have hmul1 : (e / 2 ^ CACHED * 2 ^ (CACHED - z) + 2 ^ (CACHED - z) - 1) * 2 ^ z =
-              e / 2 ^ CACHED * 2 ^ CACHED + 2 ^ CACHED - 2 ^ z := by
-            rw [Nat.sub_mul, Nat.add_mul, Nat.one_mul, Nat.mul_assoc, ← hpow]
-          have hle1 : 2 ^ z ≤ e / 2 ^ CACHED * 2 ^ CACHED + 2 ^ CACHED := by
-            have : 2 ^ z ≤ 2 ^ CACHED := Nat.pow_le_pow_right (by decide) (by omega)
-            omega
-          have hrew : e / 2 ^ CACHED * 2 ^ CACHED + 2 ^ CACHED - 1 =
-              (2 ^ z - 1) + (e / 2 ^ CACHED * 2 ^ (CACHED - z) + 2 ^ (CACHED - z) - 1) * 2 ^ z := by
-            omega
-          rw [hrew, Nat.add_mul_div_right _ _ hposz, Nat.div_eq_of_lt (by omega), Nat.zero_add]
-        have hez_lo : (e / 2 ^ CACHED) * 2 ^ (CACHED - z) ≤ e / 2 ^ z := by
-          rw [← hq_lo]
-          exact Nat.div_le_div_right hbe_lo
-        have hez_hi : e / 2 ^ z ≤ (e / 2 ^ CACHED) * 2 ^ (CACHED - z) + 2 ^ (CACHED - z) - 1 := by
-          rw [← hq_hi]
-          exact Nat.div_le_div_right hbe_hi
-        have heven : 2 ∣ 2 ^ (CACHED - z) := by
-          have : CACHED - z = (CACHED - z - 1) + 1 := by omega
-          rw [this, Nat.pow_succ]
-          exact dvd_mul_left 2 _
-        have hxor_in : (e / 2 ^ CACHED) * 2 ^ (CACHED - z) ≤ (e / 2 ^ z).xor 1 ∧
-            (e / 2 ^ z).xor 1 ≤ (e / 2 ^ CACHED) * 2 ^ (CACHED - z) + 2 ^ (CACHED - z) - 1 := by
-          have hxor_even : ∀ k : ℕ, (2 * k).xor 1 = 2 * k + 1 := fun k ↦ by
-            apply Nat.eq_of_testBit_eq; intro i
-            change ((2 * k) ^^^ 1).testBit i = (2 * k + 1).testBit i
-            rw [Nat.testBit_xor]
-            cases i with
-            | zero => simp [Nat.testBit_zero]
-            | succ i => simp [Nat.testBit_succ, show (2 * k + 1) / 2 = k by omega]
-          have hxor_odd : ∀ k : ℕ, (2 * k + 1).xor 1 = 2 * k := fun k ↦ by
-            apply Nat.eq_of_testBit_eq; intro i
-            change ((2 * k + 1) ^^^ 1).testBit i = (2 * k).testBit i
-            rw [Nat.testBit_xor]
-            cases i with
-            | zero => simp [Nat.testBit_zero]
-            | succ i => simp [Nat.testBit_succ, show (2 * k + 1) / 2 = k by omega]
-          have hxor_eq : (e / 2 ^ z).xor 1 = if (e / 2 ^ z) % 2 = 0 then e / 2 ^ z + 1 else e / 2 ^ z - 1 := by
-            by_cases hm2 : (e / 2 ^ z) % 2 = 0
-            · rw [ite_eq_left hm2]
-              have hd := Nat.div_add_mod (e / 2 ^ z) 2
-              have h2 : e / 2 ^ z = 2 * (e / 2 ^ z / 2) := by omega
-              rw [h2, hxor_even]
-            · rw [ite_eq_right hm2]
-              have hd := Nat.div_add_mod (e / 2 ^ z) 2
-              have h2 : e / 2 ^ z = 2 * (e / 2 ^ z / 2) + 1 := by omega
-              rw [h2, hxor_odd]
-              omega
-          obtain ⟨t, ht⟩ := heven
-          have ht_pos : 1 ≤ t := by
-            have : 1 ≤ 2 ^ (CACHED - z) := Nat.one_le_two_pow
-            omega
-          rw [hxor_eq]
-          rw [ht] at hez_lo hez_hi ⊢
-          have hq2 : (e / 2 ^ CACHED) * (2 * t) = 2 * (e / 2 ^ CACHED * t) := by ring
-          rw [hq2] at hez_lo hez_hi ⊢
-          split <;> omega
+        have hxor_in := xor_one_in_aligned_block e CACHED z hz
         have hcond : sk.first / 2 ^ z ≤ (e / 2 ^ z).xor 1 ∧ (e / 2 ^ z).xor 1 ≤ sk.last / 2 ^ z :=
-          ⟨(Nat.div_le_div_right hsk_lo).trans (hq_lo ▸ hxor_in.1),
-            (hq_hi ▸ hxor_in.2).trans (Nat.div_le_div_right hsk_hi)⟩
+          ⟨(Nat.div_le_div_right hsk_lo).trans hxor_in.1,
+            hxor_in.2.trans (Nat.div_le_div_right hsk_hi)⟩
         rw [ite_eq_left hcond]
       · rw [ite_eq_right hz]
         split <;> omega

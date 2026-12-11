@@ -92,7 +92,7 @@ theorem fixed_wotsPkFromSig (P root : Bytes) (e : ℕ) (m R values : Bytes) :
   .bind (fixed_digits h _ _ _ _ _) fun _ ↦ .ite _ (fun _ ↦ .pure _) fun _ ↦
     .bind (.mapM fun _ _ ↦ fixed_chain h _ _ _ _ _ _) fun _ ↦ .map _ (fixed_th h _ _ _)
 
-theorem fixed_verify (pk m sig : Bytes) : Fixed σ impl (verify pk m sig) := by
+theorem fixed_verify (pk : Bytes) (e : ℕ) (m sig : Bytes) : Fixed σ impl (verify pk e m sig) := by
   refine .ite _ (fun _ ↦ .pure _) fun _ ↦ .bind (fixed_wotsPkFromSig h _ _ _ _ _ _) fun leaf ↦ ?_
   rcases leaf with _ | leaf
   · exact .pure _

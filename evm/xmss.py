@@ -1,15 +1,14 @@
 """leanXMSS in Python, used by gen.py to make the EVM test vectors. It is not the specification: that is
-formal/Scheme/Spec.lean, which this file follows definition by definition (Lean's signer also stops its search
-after 2^32 attempts). `keygen_range` makes a key over a range of leaf indices, the subtrees outside it
-replaced by surrogate nodes (`Spec.keygen` with `first` and `last`; `0..=2^32 - 1` is the full key).
-`python3 evm/xmss.py` signs and verifies one message with a key over 2^10 leaf indices, in a few minutes."""
+formal/Scheme/Spec.lean, which this file follows definition by definition. `keygen_range` makes a key over
+a range of leaf indices, the subtrees outside it replaced by surrogate nodes (`Spec.keygen` with `first` and
+`last`; `0..=2^32 - 1` is the full key). `python3 evm/xmss.py` signs and verifies one message with a key over
+2^10 leaf indices, in a few minutes."""
 
 N = 18                  # bytes of a hash value, of the public parameter and of the randomizer
 V, W, T = 72, 4, 147    # WOTS+C: V chains of W positions (2-bit digits), digits of sum T
 H = 32                  # the height of the tree: 2^32 one-time keys
-CACHED = 10             # the secret key keeps the levels of the tree from 10 up; the signer rebuilds the rest
 MSG_LEN = 36            # bytes of a message
-SIG = 4 + N + V * N + H * N     # leaf index, randomizer, chain values, path: 1,894 bytes
+SIG = N + V * N + H * N         # randomizer, chain values, path: 1,890 bytes
 ATTEMPTS = 2**32        # the signer's search stops after this many randomizers
 TAG = b"leanXMSS"
 CONTEXT = b"leanXMSS:n18:h32:w4v72T147"     # 26 bytes: the parameter set
@@ -104,7 +103,7 @@ def chunks(x, size):
 
 def keys(S, first=0, last=2**H - 1):
     """P and SK.prf, from one SHAKE256 call: the tag, two zero bytes and the key's first and last leaf index in P's
-    place (every leaf index for the specification's key), the address of type KEYS, the seed."""
+    place (every leaf index for the full key), the address of type KEYS, the seed."""
     o = shake256(TAG + bytes(2) + be32(first) + be32(last) + adrs(KEYS) + S, N + 32)
     return o[:N], o[N:]
 
@@ -171,6 +170,7 @@ def merkle(P, first, leaves, height, other=None):
 def keygen_range(S, first, last):
     """A key over the leaf indices first..last: the subtrees outside are surrogates, read from SHAKE256 of the seed,
     and P binds the range. Over every leaf index (0..2^H - 1) it is the full key, which hashes 2^32 one-time keys."""
+    assert len(S) == 32 and 0 <= first <= last < 2**H
     P, prf = keys(S, first, last)
 
     def surrogate(z, j):
@@ -186,24 +186,27 @@ def sign(sk, e, m):
     S, P, prf, root, first, last, levels, surrogate = sk
     assert len(m) == MSG_LEN and first <= e <= last
     R0 = int.from_bytes(keccak256(prf + P + FRAME + m + be32(e))[:N], "big")
-    c = 0
-    while sum(x := digits(P, root, e, m, R := ((R0 + c) % 2**(8 * N)).to_bytes(N, "big"))) != T:
-        c += 1
-    assert c < ATTEMPTS
+    for c in range(ATTEMPTS):
+        R = ((R0 + c) % 2**(8 * N)).to_bytes(N, "big")
+        x = digits(P, root, e, m, R)
+        if sum(x) == T:
+            break
+    else:
+        return None
     starts = wots_secrets(P, S, e)
     values = [chain(P, e, i, starts[i], 0, x[i]) for i in range(V)]
     path = [levels[z][(e >> z ^ 1) - (first >> z)] if 0 <= (e >> z ^ 1) - (first >> z) < len(levels[z])
             else surrogate(z, e >> z ^ 1) for z in range(H)]
-    return e.to_bytes(4, "little") + R + b"".join(values) + b"".join(path)
+    return R + b"".join(values) + b"".join(path)
 
 
-def verify(pk, m, sig):
-    if len(pk) != 2 * N or len(m) != MSG_LEN or len(sig) != SIG:
+def verify(pk, e, m, sig):
+    if len(pk) != 2 * N or not 0 <= e < 2**H or len(m) != MSG_LEN or len(sig) != SIG:
         return False
     root, P = pk[:N], pk[N:]
-    e, R = int.from_bytes(sig[:4], "little"), sig[4:4 + N]
-    leaf = wots_pk_from_sig(P, root, e, m, R, chunks(sig[4 + N:4 + N + V * N], N))
-    return leaf is not None and climb(P, leaf, e, chunks(sig[4 + N + V * N:], N)) == root
+    R = sig[:N]
+    leaf = wots_pk_from_sig(P, root, e, m, R, chunks(sig[N:N + V * N], N))
+    return leaf is not None and climb(P, leaf, e, chunks(sig[N + V * N:], N)) == root
 
 
 if __name__ == "__main__":
@@ -212,6 +215,7 @@ if __name__ == "__main__":
     pk, sk = keygen_range(bytes(32), 1024, 2047)
     m = bytes(range(MSG_LEN))
     sig = sign(sk, 1500, m)
-    assert len(sig) == SIG == 1894 and verify(pk, m, sig)
-    assert not verify(pk, m[::-1], sig) and not verify(pk, m, sig[:-1] + bytes([sig[-1] ^ 1]))
+    assert len(sig) == SIG == 1890 and verify(pk, 1500, m, sig)
+    assert not verify(pk, 1501, m, sig) and not verify(pk, 2**H, m, sig)
+    assert not verify(pk, 1500, m[::-1], sig) and not verify(pk, 1500, m, sig[:-1] + bytes([sig[-1] ^ 1]))
     print("ok: public key", pk.hex())

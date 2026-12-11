@@ -25,8 +25,8 @@ open Model
 that an adversary chooses after `q` calls of `π` and `π⁻¹`, the signer returns a signature that
 verifies, except with probability `(q + 2^41)² / 2^508`. -/
 theorem correct (r : LeafRange) :
-    Correct (scheme r) fun q ↦ ((q : ℝ≥0∞) + 2 ^ 41) ^ 2 * (2 : ℝ≥0∞)⁻¹ ^ 508 :=
-  fun q A hA ↦ (Correctness.correct_of_delta r _ Correctness.rho_pow_le q A hA).trans
+    Correct (scheme r) r.contains fun q ↦ ((q : ℝ≥0∞) + 2 ^ 41) ^ 2 * (2 : ℝ≥0∞)⁻¹ ^ 508 :=
+  fun q A hA hvalid ↦ (Correctness.correct_of_delta r _ Correctness.rho_pow_le q A hA hvalid).trans
     (Correctness.bound_le r q)
 
 end leanXMSS.Spec

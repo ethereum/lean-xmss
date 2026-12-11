@@ -48,12 +48,12 @@ end Calls
 /-- The honest parties' worst case for any leaf range `r`: key generation makes at most
 `keygenCalls r` calls of `π` and a verification at most 112. -/
 theorem costsAtMost (r : LeafRange) : CostsAtMost (scheme r) (keygenCalls r) 112 := by
-  refine ⟨fun seed ↦ ?_, fun pk m sig ↦ ?_⟩
+  refine ⟨fun seed ↦ ?_, fun pk e m sig ↦ ?_⟩
   · refine prEvent_run_eq_zero _ _ fun out hout ↦ ?_
     rw [(runs_keygen r seed.toList (by simp) out hout).2.2.2]
     exact lt_irrefl _
   · refine prEvent_run_eq_zero _ _ fun out hout ↦ ?_
-    have := (runs_verify pk m.toList sig out hout).1
+    have := (runs_verify pk e.val m.toList sig out hout).1
     rw [verifyCalls_eq] at this
     exact Nat.not_lt.mpr this
 
@@ -61,21 +61,22 @@ theorem costsAtMost (r : LeafRange) : CostsAtMost (scheme r) (keygenCalls r) 112
 
 /-- An accepting verification makes exactly 112 calls of `π`, whatever `π` answers: the digits, the
 69 steps to the chain ends from digits of sum `T`, the 10 calls of the leaf and the 32 nodes. -/
-theorem verify_accept_calls_eq (r : LeafRange) (pk : Bytes) (message : Vector UInt8 MSG_LEN)
-    (signature : Bytes) :
-    ∀ out ∈ support (withQueryCost permutationCallCost ((scheme r).verify pk message signature)),
+theorem verify_accept_calls_eq (r : LeafRange) (pk : Bytes) (index : Fin (2 ^ H))
+    (message : Vector UInt8 MSG_LEN) (signature : Bytes) :
+    ∀ out ∈ support (withQueryCost permutationCallCost ((scheme r).verify pk index message signature)),
       out.1 = true → out.2 = 112 :=
-  fun out hout hacc ↦ ((runs_verify _ _ _ out hout).2 hacc).trans verifyCalls_eq
+  fun out hout hacc ↦ ((runs_verify _ _ _ _ out hout).2 hacc).trans verifyCalls_eq
 
 /-- Under any answers of the oracles (a fixed permutation, say), an accepting verification makes at
 least 112 calls of `π`. -/
 theorem verify_accept_calls (r : LeafRange) (impl : QueryImpl RandomPermutationOracles ProbComp)
-    (pk : Bytes) (message : Vector UInt8 MSG_LEN) (signature : Bytes) :
+    (pk : Bytes) (index : Fin (2 ^ H)) (message : Vector UInt8 MSG_LEN) (signature : Bytes) :
     ∀ out ∈ support (simulateQ impl
-        (withQueryCost permutationCallCost ((scheme r).verify pk message signature))),
+        (withQueryCost permutationCallCost ((scheme r).verify pk index message signature))),
       out.1 = true → 112 ≤ out.2 :=
   fun out hout hacc ↦
-    (verify_accept_calls_eq r pk message signature out (support_simulateQ_subset impl _ hout) hacc).ge
+    (verify_accept_calls_eq r pk index message signature out
+      (support_simulateQ_subset impl _ hout) hacc).ge
 
 /-! ### Signing within a number of calls -/
 

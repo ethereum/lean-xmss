@@ -26,7 +26,8 @@ open Model Transfer Generic
 
 /-- An accepting verification of `Spec.scheme r` makes at least 112 calls of `π`. -/
 theorem spec_acceptCost (r : Spec.LeafRange) : AcceptCost (Spec.scheme r) 112 :=
-  fun σ pk message signature ↦ Spec.verify_accept_calls r (permutationImpl σ) pk message signature
+  fun σ pk index message signature ↦
+    Spec.verify_accept_calls r (permutationImpl σ) pk index message signature
 
 /-- **Security of `Spec.scheme r`**, from the proofs' bound on `Pruned.sufCmaScheme r` for at most
 `N ≥ 2^32` signing requests, at most `(q + slack) · 2^-bits` below `2^bits` calls with
@@ -41,7 +42,7 @@ theorem stronglyUnforgeable_spec (r : Spec.LeafRange) {N slack bits : ℕ} {boun
     (e.stronglyUnforgeableOnPaths
       (stronglyUnforgeableOnPaths_of_advantageAtMost (Pruned.xmssScheme r)
         (Pruned.advantageAtMost_xmssScheme r h)
-        ((Fintype.card_subtype_le _).trans (by rw [Fintype.card_fin]; exact hN)) hbound))
+        (by rw [Fintype.card_fin]; exact hN) hbound))
     (spec_acceptCost r) hslack
 
 /-- **Security of `Spec.scheme r`** from a bound `(a·q + c) · 2^-(bits + k)` below `2^bits` calls,

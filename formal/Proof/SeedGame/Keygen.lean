@@ -53,10 +53,6 @@ theorem startsOf_bijective : Function.Bijective startsOf :=
 def secretsOf (outputs : LeafIndex → HashOutput) : LeafIndex → ChainIndex → Digest :=
   fun key => startsOf (outputs key)
 
-theorem secret_eq (d : Derivations) : d.secret = secretsOf d.ots := by
-  funext key chain
-  exact secretOf_chains _ _
-
 theorem secretsOf_bijective : Function.Bijective secretsOf :=
   (Equiv.arrowCongr (Equiv.refl LeafIndex) (Equiv.ofBijective startsOf startsOf_bijective)).bijective
 
@@ -125,47 +121,6 @@ theorem run_lift_hash_bind {α β : Type} (c : OracleComp HashSpec α) (next : �
   have h : simulateQ romImpl (liftM c : OracleComp OracleWorld α) = simulateQ randomOracle c :=
     QueryImpl.simulateQ_add_liftM_right _ _ c
   rw [h]
-
-/-! ## The key distribution -/
-
-/-- The game after key generation, on the model key a run of key generation gives. -/
-noncomputable def keyCont {β : Type} (H : PublicKey → leanXMSS.Security.SecretKey → QueryCache HashSpec → ProbComp β)
-    (parameter : PublicParameter) (secret : LeafIndex → ChainIndex → Digest)
-    (p : Digest × QueryCache HashSpec) : ProbComp β :=
-  H ⟨p.1, parameter⟩ (Concrete.precomputedSecretKey parameter p.1 secret p.2) p.2
-
-/-- The prepared model key over a uniform table has the model's key distribution. -/
-theorem evalDist_keygen {β : Type} (H : PublicKey → leanXMSS.Security.SecretKey → QueryCache HashSpec → ProbComp β) :
-    (drawDerivations >>= fun d => (simulateQ randomOracle (honestRun d).withQueryLog).run ∅ >>= fun p =>
-        H (modelPublicKey d p.1) (modelSecretKey d p.1) p.2) =ᵈ
-      ((simulateQ romImpl Concrete.precomputedKeygen).run ∅ >>= fun k => H k.1.1 k.1.2 k.2) := by
-  have hlogged : ∀ (parameter : PublicParameter) (secret : LeafIndex → ChainIndex → Digest),
-      ((simulateQ randomOracle (Concrete.honestKeygen parameter secret :
-          OracleComp HashSpec Digest).withQueryLog).run ∅ >>= fun r =>
-        H ⟨r.1.1, parameter⟩ (Concrete.precomputedSecretKey parameter r.1.1 secret
-          (hashCacheOfLog r.1.2)) r.2) =ᵈ
-      ((simulateQ randomOracle (Concrete.honestKeygen parameter secret :
-          OracleComp HashSpec Digest)).run ∅ >>= keyCont H parameter secret) :=
-    fun parameter secret => evalDist_logged _
-      fun (res : Digest) cacheOfLog cache =>
-      H ⟨res, parameter⟩ (Concrete.precomputedSecretKey parameter res secret cacheOfLog) cache
-  have hleft : ∀ d : Derivations, ((simulateQ randomOracle (honestRun d).withQueryLog).run ∅ >>= fun p =>
-      H (modelPublicKey d p.1) (modelSecretKey d p.1) p.2) =ᵈ
-        ((simulateQ randomOracle (honestRun d)).run ∅ >>= keyCont H d.parameter d.secret) :=
-    fun d => hlogged d.parameter d.secret
-  refine (EvalDistEq.bind_right _ hleft).trans ?_
-  unfold Concrete.precomputedKeygen
-  simp only [run_lift_sample_bind, run_lift_hash_bind, bind_assoc, simulateQ_pure, StateT.run_pure, pure_bind]
-  refine EvalDistEq.trans ?_ (evalDist_samplePublicParameter_bind _).symm
-  unfold drawDerivations
-  simp only [bind_assoc, pure_bind]
-  apply EvalDistEq.bind_right
-  intro param
-  refine EvalDistEq.trans ?_ (evalDist_sampleSecret_bind _).symm
-  apply EvalDistEq.bind_right
-  intro ots
-  simp only [honestRun, Derivations.parameter, secret_eq]
-  exact (evalDist_drop_randomizers _).trans (hlogged _ _).symm
 
 end leanXMSS.Security.Bridge
 end

@@ -57,27 +57,24 @@ theorem flatMap_decDigest {c : ℕ} {l : Bytes} (hl : l.length = c * N) :
 /-- Every string of `SIG` bytes is the encoding of its decoding. -/
 theorem encSignature_decSignature {b : Bytes} (h : b.length = SIG) :
     encSignature (decSignature b) = b := by
-  have hS : SIG = 4 + N + V * N + H * N := rfl
-  have h1 : le 4 (ofLe (b.take 4) % 2 ^ 32) = b.take 4 := by
-    rw [show (2 : ℕ) ^ 32 = 256 ^ 4 by norm_num, le_mod]
-    exact le_ofLe_of_length (by rw [List.length_take]; omega)
-  have h2 : encRandomizer (decRandomizer ((b.drop 4).take N)) = (b.drop 4).take N :=
-    encRandomizer_decRandomizer (by rw [List.length_take, List.length_drop]; omega)
-  have h3 := flatMap_decDigest (c := V) (l := (b.drop (4 + N)).take (V * N))
+  have hS : SIG = N + V * N + H * N := rfl
+  have h1 : encRandomizer (decRandomizer (b.take N)) = b.take N :=
+    encRandomizer_decRandomizer (by rw [List.length_take]; omega)
+  have h2 := flatMap_decDigest (c := V) (l := (b.drop N).take (V * N))
     (by rw [List.length_take, List.length_drop]; omega)
-  have h4 := flatMap_decDigest (c := H) (l := b.drop (4 + N + V * N))
+  have h3 := flatMap_decDigest (c := H) (l := b.drop (N + V * N))
     (by rw [List.length_drop]; omega)
   simp only [encSignature, decSignature]
-  rw [h1, h2]
-  erw [h3, h4]
+  rw [h1]
+  erw [h2, h3]
   simp only [← List.drop_drop, List.append_assoc, List.take_append_drop]
 
 /-- The spec's verifier accepts only signatures of `SIG` bytes. -/
-theorem verify_length (σ : Equiv.Perm KeccakState) (pk m sig : Bytes)
-    (h : runFixed σ (verify pk m sig) = true) : sig.length = SIG := by
+theorem verify_length (σ : Equiv.Perm KeccakState) (pk : Bytes) (e : ℕ) (m sig : Bytes)
+    (h : runFixed σ (verify pk e m sig) = true) : sig.length = SIG := by
   unfold verify at h
   split at h
   · simp at h
-  · next hlen => exact by_contra fun h' ↦ hlen (.inr (.inr h'))
+  · next hlen => exact by_contra fun h' ↦ hlen (.inr (.inr (.inr h')))
 
 end leanXMSS.Spec
