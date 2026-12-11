@@ -75,9 +75,9 @@ def toModelReq (request : leanXMSS.Generic.SigningRequest) : SignRequest := ⟨r
 def toRealReq (request : SignRequest) : leanXMSS.Generic.SigningRequest := ⟨request.leafIndex,
     request.message⟩
 
-/-- A real forgery as the model's: its signature's leaf index moves to the claim. -/
+/-- A real forgery as the model's. -/
 def toModelForgery (forgery : leanXMSS.Generic.Forgery) : Forgery :=
-  ⟨forgery.signature.leafIndex, forgery.message, toModelSig forgery.signature⟩
+  ⟨forgery.leafIndex, forgery.message, toModelSig forgery.signature⟩
 
 /-- Answer the statement adversary's queries with the model's oracles: its two hashes tagged, each
 signature translated. -/
@@ -89,7 +89,7 @@ noncomputable def adversaryImpl :
       liftM ((OracleWorld + SigningSpec).query (.inl (.inr (keccakTag ++ x))))
   | .inl (.inr (.inr y)) => xofAnswer <$>
       liftM ((OracleWorld + SigningSpec).query (.inl (.inr (xofTag ++ y))))
-  | .inr request => Option.map (toRealSig request.leafIndex) <$>
+  | .inr request => Option.map toRealSig <$>
       liftM ((OracleWorld + SigningSpec).query (.inr (toModelReq request)))
 
 /-- The statement's adversary as a model adversary. -/
@@ -99,7 +99,7 @@ noncomputable def toModelAdversary (adversary : leanXMSS.Generic.Security.Advers
 /-- A model transcript entry as the real one. -/
 def toRealEntry (entry : (_ : SignRequest) × Option Signature) :
     (_ : leanXMSS.Generic.SigningRequest) × Option leanXMSS.Generic.Signature :=
-  ⟨toRealReq entry.1, entry.2.map (toRealSig entry.1.leafIndex)⟩
+  ⟨toRealReq entry.1, entry.2.map toRealSig⟩
 
 theorem valid_map (log : QueryLog SigningSpec) :
     leanXMSS.Generic.SigningTranscript.NoLeafIndexReused (log.map toRealEntry) ↔ SigningTranscript.Valid
@@ -110,31 +110,25 @@ theorem valid_map (log : QueryLog SigningSpec) :
 theorem contains_map (log : QueryLog SigningSpec) (forgery : leanXMSS.Generic.Forgery) :
     leanXMSS.Generic.SigningTranscript.Contains (log.map toRealEntry) forgery ↔
       SigningTranscript.Contains log (toModelForgery forgery) := by
-  rcases forgery with ⟨fmessage, fsignature⟩
+  rcases forgery with ⟨findex, fmessage, fsignature⟩
   simp only [leanXMSS.Generic.SigningTranscript.Contains, leanXMSS.Transfer.SufCma.SignerReturnedForgery, SigningTranscript.Contains,
     List.mem_map]
   constructor
-  · rintro ⟨_, ⟨entry, hentry, rfl⟩, hmessage, hsignature⟩
-    obtain ⟨request, answer⟩ := entry
+  · rintro ⟨_, ⟨⟨⟨ridx, rmsg⟩, answer⟩, hentry, rfl⟩, hreq, hsignature⟩
     cases answer with
     | none => simp [toRealEntry] at hsignature
     | some signature =>
-        simp only [toRealEntry, Option.map_some, Option.some.injEq] at hsignature
-        refine ⟨⟨request, some signature⟩, hentry, ?_, ?_⟩
-        · subst hsignature
-          simp only [toModelForgery, Forgery.request, toRealSig_leafIndex]
-          rw [← hmessage]
-          rfl
-        · subst hsignature
-          simp [toModelForgery]
+        simp only [toRealEntry, toRealReq, Option.map_some, Option.some.injEq,
+          leanXMSS.Generic.SigningRequest.mk.injEq] at hreq hsignature
+        obtain ⟨rfl, rfl⟩ := hreq
+        subst hsignature
+        exact ⟨_, hentry, rfl, by simp [toModelForgery]⟩
   · rintro ⟨entry, hentry, hrequest, hsignature⟩
     refine ⟨toRealEntry entry, ⟨entry, hentry, rfl⟩, ?_, ?_⟩
     · simp only [toRealEntry, toRealReq]
       rw [hrequest]
       rfl
-    · simp only [toRealEntry, hsignature, Option.map_some]
-      rw [hrequest]
-      simp [Forgery.request, toModelForgery]
+    · simp only [toRealEntry, hsignature, Option.map_some, toModelForgery, toRealSig_toModelSig]
 
 /-! ## The real game -/
 
@@ -205,7 +199,8 @@ noncomputable def realRest (adversary : leanXMSS.Generic.Security.Adversary)
   let ((forgery, log) : leanXMSS.Generic.Forgery × QueryLog leanXMSS.Generic.SigningOracleSpec) ←
     (simulateQ (realOracles secretKey) (adversary.main publicKey)).run
   let verified ← liftM (simulateQ tagHash (leanXMSS.Generic.Verification.verifyWithHash
-    (m := OracleComp leanXMSS.Generic.SchemeHashSpec) publicKey forgery.message forgery.signature))
+    (m := OracleComp leanXMSS.Generic.SchemeHashSpec) publicKey forgery.leafIndex forgery.message
+    forgery.signature))
   return decide (leanXMSS.Generic.SigningTranscript.NoLeafIndexReused log ∧
     ¬leanXMSS.Generic.SigningTranscript.Contains log forgery) && verified
 

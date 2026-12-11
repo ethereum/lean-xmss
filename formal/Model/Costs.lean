@@ -30,17 +30,17 @@ noncomputable def withQueryCost {ι : Type} {spec : OracleSpec.{0, 0} ι} {α : 
 variable {Seed PublicKey SecretKey Index Message Signature : Type}
 
 /-- The fixed costs of the honest parties: with probability one over the random permutation, key
-generation from any seed makes at most `keygenCalls` calls of `π`, and a verification of any message
-and signature at most `verifyCalls`. -/
+generation from any seed makes at most `keygenCalls` calls of `π`, and a verification of any index,
+message and signature at most `verifyCalls`. -/
 structure CostsAtMost
     (scheme : SignatureScheme Seed PublicKey SecretKey Index Message Signature)
     (keygenCalls verifyCalls : ℕ) : Prop where
   keygen : ∀ seed : Seed,
     Pr{let out ← runWithRandomPermutation
         (withQueryCost permutationCallCost (scheme.generateKeys seed))}[keygenCalls < out.2] = 0
-  verify : ∀ (publicKey : PublicKey) (message : Message) (signature : Signature),
+  verify : ∀ (publicKey : PublicKey) (index : Index) (message : Message) (signature : Signature),
     Pr{let out ← runWithRandomPermutation
-        (withQueryCost permutationCallCost (scheme.verify publicKey message signature))}[
+        (withQueryCost permutationCallCost (scheme.verify publicKey index message signature))}[
       verifyCalls < out.2] = 0
 
 /-- The adversary's own calls of `π` and `π⁻¹`, one each; coins and signing requests cost nothing here. -/

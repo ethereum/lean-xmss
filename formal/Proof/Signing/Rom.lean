@@ -90,10 +90,10 @@ theorem simulate_signTries (sk : SecretKey) (e : ℕ) (m : Bytes) :
   rw [signTries_eq, ← simulate_kh, ← simulate_sh]
   exact (simulateMap overPi).signTries khH shH sk e m
 
-theorem simulate_verify (pk m sig : Bytes) :
-    simulateQ overPi (verify khH pk m sig) = Spec.verify pk m sig := by
+theorem simulate_verify (pk : Bytes) (e : ℕ) (m sig : Bytes) :
+    simulateQ overPi (verify khH pk e m sig) = Spec.verify pk e m sig := by
   rw [verify_eq, ← simulate_kh]
-  exact (simulateMap overPi).verify khH pk m sig
+  exact (simulateMap overPi).verify khH pk e m sig
 
 /-! ### Lengths of answers -/
 
@@ -106,7 +106,7 @@ theorem length_of_mem_support_shH {d v : Bytes} {k : XofRead} (h : v ∈ support
     v.length = k.bytes := by
   rw [shH, support_map] at h
   obtain ⟨u, -, rfl⟩ := h
-  exact Calls.le_length _ _
+  exact le_length _ _
 
 theorem length_of_mem_support_th {P A y v : Bytes} (h : v ∈ support (th khH P A y)) :
     v.length = N := by

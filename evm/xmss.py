@@ -10,7 +10,7 @@ V, W, T = 72, 4, 147    # WOTS+C: V chains of W positions (2-bit digits), digits
 H = 32                  # the height of the tree: 2^32 one-time keys
 CACHED = 10             # the secret key keeps the levels of the tree from 10 up; the signer rebuilds the rest
 MSG_LEN = 36            # bytes of a message
-SIG = 4 + N + V * N + H * N     # leaf index, randomizer, chain values, path: 1,894 bytes
+SIG = N + V * N + H * N         # randomizer, chain values, path: 1,890 bytes
 ATTEMPTS = 2**32        # the signer's search stops after this many randomizers
 TAG = b"leanXMSS"
 CONTEXT = b"leanXMSS:n18:h32:w4v72T147"     # 26 bytes: the parameter set
@@ -195,16 +195,16 @@ def sign(sk, e, m):
     values = [chain(P, e, i, starts[i], 0, x[i]) for i in range(V)]
     path = [levels[z][(e >> z ^ 1) - (first >> z)] if 0 <= (e >> z ^ 1) - (first >> z) < len(levels[z])
             else surrogate(z, e >> z ^ 1) for z in range(H)]
-    return e.to_bytes(4, "little") + R + b"".join(values) + b"".join(path)
+    return R + b"".join(values) + b"".join(path)
 
 
-def verify(pk, m, sig):
-    if len(pk) != 2 * N or len(m) != MSG_LEN or len(sig) != SIG:
+def verify(pk, e, m, sig):
+    if len(pk) != 2 * N or not 0 <= e < 2**H or len(m) != MSG_LEN or len(sig) != SIG:
         return False
     root, P = pk[:N], pk[N:]
-    e, R = int.from_bytes(sig[:4], "little"), sig[4:4 + N]
-    leaf = wots_pk_from_sig(P, root, e, m, R, chunks(sig[4 + N:4 + N + V * N], N))
-    return leaf is not None and climb(P, leaf, e, chunks(sig[4 + N + V * N:], N)) == root
+    R = sig[:N]
+    leaf = wots_pk_from_sig(P, root, e, m, R, chunks(sig[N:N + V * N], N))
+    return leaf is not None and climb(P, leaf, e, chunks(sig[N + V * N:], N)) == root
 
 
 if __name__ == "__main__":
@@ -213,6 +213,7 @@ if __name__ == "__main__":
     pk, sk = keygen_range(bytes(32), 1024, 2047)
     m = bytes(range(MSG_LEN))
     sig = sign(sk, 1500, m)
-    assert len(sig) == SIG == 1894 and verify(pk, m, sig)
-    assert not verify(pk, m[::-1], sig) and not verify(pk, m, sig[:-1] + bytes([sig[-1] ^ 1]))
+    assert len(sig) == SIG == 1890 and verify(pk, 1500, m, sig)
+    assert not verify(pk, 1501, m, sig) and not verify(pk, 2**H, m, sig)
+    assert not verify(pk, 1500, m[::-1], sig) and not verify(pk, 1500, m, sig[:-1] + bytes([sig[-1] ^ 1]))
     print("ok: public key", pk.hex())

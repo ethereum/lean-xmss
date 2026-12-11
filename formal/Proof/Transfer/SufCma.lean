@@ -40,13 +40,12 @@ structure Scheme (Seed PublicKey SecretKey SigningRequest SigningResponse Forger
 
 variable {Seed PublicKey SecretKey SigningRequest SigningResponse Forgery : Type}
 
-/-- The signer returned the forgery: some request with the forgery's message (`messageOfRequest`)
-was answered with its signature. Any other signature of a signed message is a strong forgery. -/
-abbrev SignerReturnedForgery {Message Signature : Type}
-    (messageOfRequest : SigningRequest → Message)
-    (log : QueryLog (SigningRequest →ₒ Option Signature)) (forgedMessage : Message)
+/-- The signer returned the forgery: the request was answered with its signature. Any other
+signature of a signed request is a strong forgery. -/
+abbrev SignerReturnedForgery {SigningRequest Signature : Type}
+    (log : QueryLog (SigningRequest →ₒ Option Signature)) (forgedRequest : SigningRequest)
     (forgedSignature : Signature) : Prop :=
-  ∃ entry ∈ log, messageOfRequest entry.1 = forgedMessage ∧ entry.2 = some forgedSignature
+  ∃ entry ∈ log, entry.1 = forgedRequest ∧ entry.2 = some forgedSignature
 
 /-- **The game**: key generation, then the adversary, which queries coins, `π`, `π⁻¹` and the
 signing oracle (each request and answer logged), then the verification of its forgery. -/

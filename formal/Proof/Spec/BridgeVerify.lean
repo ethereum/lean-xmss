@@ -7,10 +7,10 @@ public import Proof.Spec.BridgeSign
 /-!
 # Verification, spec and proofs
 
-Under a fixed permutation the spec's verifier, on the encodings of a proofs' public key, message
-and signature, returns what the proofs' verifier returns (`runFixed_verify_enc`); every string of
-`SIG` bytes is the encoding of its decoding (`encSignature_decSignature`), and the spec's verifier
-rejects every other length (`verify_length`).
+Under a fixed permutation the spec's verifier, on the encodings of a proofs' public key, leaf index,
+message and signature, returns what the proofs' verifier returns (`runFixed_verify_enc`); every
+string of `SIG` bytes is the encoding of its decoding (`encSignature_decSignature`), and the spec's
+verifier rejects every other length (`verify_length`).
 -/
 
 open OracleComp OracleSpec
@@ -32,41 +32,25 @@ theorem chunks_flatMap_encDigest {n : ℕ} (f : Fin n → Digest) :
   toChunks_flatMap N (by decide) encDigest encDigest_length _
 
 theorem encSignature_length (sig : Generic.Signature) : (encSignature sig).length = SIG := by
-  simp only [encSignature, List.length_append, le_length, encRandomizer_length,
-    flatMap_encDigest_length]
+  simp only [encSignature, List.length_append, encRandomizer_length, flatMap_encDigest_length]
   rfl
 
-theorem take_encSignature (sig : Generic.Signature) : (encSignature sig).take 4 = le 4 sig.leafIndex.val := by
-  simp only [encSignature, List.append_assoc]
-  exact List.take_left' (le_length _ _)
-
-theorem drop_encSignature (sig : Generic.Signature) :
-    (encSignature sig).drop 4 = encRandomizer sig.randomizer ++
-      ((List.ofFn sig.chainValues).flatMap encDigest ++
-        (List.ofFn sig.authenticationPath).flatMap encDigest) := by
-  simp only [encSignature, List.append_assoc]
-  exact List.drop_left' (le_length _ _)
-
 theorem randomizer_encSignature (sig : Generic.Signature) :
-    ((encSignature sig).drop 4).take N = encRandomizer sig.randomizer := by
-  rw [drop_encSignature]
+    (encSignature sig).take N = encRandomizer sig.randomizer := by
+  simp only [encSignature, List.append_assoc]
   exact List.take_left' (encRandomizer_length _)
 
 theorem values_encSignature (sig : Generic.Signature) :
-    ((encSignature sig).drop (4 + N)).take (V * N) = (List.ofFn sig.chainValues).flatMap encDigest := by
-  rw [← List.drop_drop, drop_encSignature, List.drop_left' (encRandomizer_length _)]
+    ((encSignature sig).drop N).take (V * N) = (List.ofFn sig.chainValues).flatMap encDigest := by
+  simp only [encSignature, List.append_assoc]
+  rw [List.drop_left' (encRandomizer_length _)]
   exact List.take_left' (flatMap_encDigest_length _)
 
 theorem path_encSignature (sig : Generic.Signature) :
-    (encSignature sig).drop (4 + N + V * N) = (List.ofFn sig.authenticationPath).flatMap encDigest := by
-  rw [← List.drop_drop, ← List.drop_drop, drop_encSignature,
-    List.drop_left' (encRandomizer_length _)]
+    (encSignature sig).drop (N + V * N) = (List.ofFn sig.authenticationPath).flatMap encDigest := by
+  simp only [encSignature]
+  rw [← List.drop_drop, List.append_assoc, List.drop_left' (encRandomizer_length _)]
   exact List.drop_left' (flatMap_encDigest_length _)
-
-theorem ofLe_take_encSignature (sig : Generic.Signature) :
-    ofLe ((encSignature sig).take 4) = sig.leafIndex.val := by
-  rw [take_encSignature, ofLe_le, Nat.mod_eq_of_lt]
-  exact sig.leafIndex.isLt.trans_le (by decide)
 
 /-! ## Verification -/
 
@@ -102,30 +86,32 @@ theorem runFixed_climb_path (P : Digest) (key : LeafIndex) (path : Fin logLifeti
 
 /-- **Verification**: under a fixed permutation the spec's verifier on encodings is the proofs'
 verifier. -/
-theorem runFixed_verify_enc (pk : PublicKey) (msg : Message) (sig : Generic.Signature) :
-    runFixed σ (verify (encPublicKey pk) (encMessage msg) (encSignature sig)) =
-      Verification.verify (m := Id) (idπ σ) pk msg sig := by
-  have hcond : ¬((encPublicKey pk).length ≠ 2 * N ∨ (encMessage msg).length ≠ MSG_LEN ∨
-      (encSignature sig).length ≠ SIG) := by
+theorem runFixed_verify_enc (pk : PublicKey) (key : LeafIndex) (msg : Message)
+    (sig : Generic.Signature) :
+    runFixed σ (verify (encPublicKey pk) key.val (encMessage msg) (encSignature sig)) =
+      Verification.verify (m := Id) (idπ σ) pk key msg sig := by
+  have hlt : key.val < 2 ^ H := key.isLt
+  have hcond : ¬((encPublicKey pk).length ≠ 2 * N ∨ 2 ^ H ≤ key.val ∨
+      (encMessage msg).length ≠ MSG_LEN ∨ (encSignature sig).length ≠ SIG) := by
     simp only [encPublicKey, List.length_append, encDigest_length, encMessage, le_length,
-      encSignature_length]
-    decide
+      encSignature_length, not_or, not_ne_iff, not_le]
+    exact ⟨by decide, hlt, by decide⟩
   have hroot : (encPublicKey pk).take N = encDigest pk.root := List.take_left' (encDigest_length _)
   have hP : (encPublicKey pk).drop N = encDigest pk.parameter := List.drop_left' (encDigest_length _)
   rw [verify, ite_eq_right hcond]
-  simp only [runFixed_bind, hroot, hP, ofLe_take_encSignature, randomizer_encSignature,
+  simp only [runFixed_bind, hroot, hP, randomizer_encSignature,
     values_encSignature, chunks_flatMap_encDigest, path_encSignature, wotsPkFromSig,
     runFixed_digits]
   simp only [Verification.verify, otsLeaf, id_bind]
   unfold Codeword.decode
-  by_cases hv : Codeword.Valid (messageDigest (m := Id) (idπ σ) pk.parameter pk.root sig.leafIndex msg
+  by_cases hv : Codeword.Valid (messageDigest (m := Id) (idπ σ) pk.parameter pk.root key msg
     sig.randomizer)
-  · have hv' : ¬(digitList (messageDigest (m := Id) (idπ σ) pk.parameter pk.root sig.leafIndex msg
+  · have hv' : ¬(digitList (messageDigest (m := Id) (idπ σ) pk.parameter pk.root key msg
         sig.randomizer)).sum ≠ T := fun h ↦ h ((valid_iff _).mpr hv)
     rw [ite_eq_right hv', ite_eq_left hv]
     simp only [runFixed_bind, runFixed_pure, runFixed_map, runFixed_ends, id_pure, sequenceFin_id]
     rw [runFixed_leaf, runFixed_climb_path, encDigest_beq]
-  · have hv' : (digitList (messageDigest (m := Id) (idπ σ) pk.parameter pk.root sig.leafIndex msg
+  · have hv' : (digitList (messageDigest (m := Id) (idπ σ) pk.parameter pk.root key msg
         sig.randomizer)).sum ≠ T := fun h ↦ hv ((valid_iff _).mp h)
     rw [ite_eq_left hv', ite_eq_right hv]
     simp

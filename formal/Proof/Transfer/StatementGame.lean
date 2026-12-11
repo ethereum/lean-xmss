@@ -78,10 +78,10 @@ through `toReq` and `toF`, and whose winning condition is the statement's on the
 transcript: a bound on its game is a bound on the statement scheme's. -/
 theorem advantageAtMost_toSufCma (scheme : SignatureScheme Seed PK SK Index M Sig)
     (S : SufCma.Scheme Seed PK SK Req (Option Sig) F) (toReq : Index × M → Req)
-    (toF : M × Sig → F)
+    (toF : Index × M × Sig → F)
     (hseed : S.sampleSeed = scheme.sampleSeed) (hkeys : S.generateKeys = scheme.generateKeys)
     (hsign : ∀ sk r, S.sign sk (toReq r) = scheme.sign sk r.1 r.2)
-    (hverify : ∀ pk f, S.verify pk (toF f) = scheme.verify pk f.1 f.2)
+    (hverify : ∀ pk f, S.verify pk (toF f) = scheme.verify pk f.1 f.2.1 f.2.2)
     (hwin : ∀ (L : QueryLog (SigningOracle Index M Sig)) f,
       S.winningCondition (L.map fun e ↦ ⟨toReq e.1, e.2⟩) (toF f) =
         scheme.toSufCma.winningCondition L f)

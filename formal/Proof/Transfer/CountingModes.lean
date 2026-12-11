@@ -204,21 +204,21 @@ variable [DecidableEq Index] [DecidableEq M] [DecidableEq Sig]
 /-- The counted game after the adversary's phase: the verification, the winning condition and the
 counts. -/
 noncomputable def countedTail (pk : PK) (keygenCalls : ℕ)
-    (z : (M × Sig) × (QueryLog (SigningOracle Index M Sig) × QueryCounts)) :
+    (z : (Index × M × Sig) × (QueryLog (SigningOracle Index M Sig) × QueryCounts)) :
     OracleComp RandomPermutationOracles (Bool × QueryCounts) :=
-  withQueryCost permutationCallCost (scheme.verify pk z.1.1 z.1.2) >>= fun v ↦
+  withQueryCost permutationCallCost (scheme.verify pk z.1.1 z.1.2.1 z.1.2.2) >>= fun v ↦
     pure (v.1 && decide (NoIndexReused z.2.1) &&
-        decide (¬∃ entry ∈ z.2.1, entry.1.2 = z.1.1 ∧ entry.2 = some z.1.2),
+        decide (¬∃ entry ∈ z.2.1, entry.1 = (z.1.1, z.1.2.1) ∧ entry.2 = some z.1.2.2),
       z.2.2 + QueryCounts.single .keygen keygenCalls + QueryCounts.single .verifier v.2)
 
 /-- The proofs' game after the adversary's phase. -/
-def plainTail (pk : PK) (z : (M × Sig) × QueryLog (SigningOracle Index M Sig)) :
+def plainTail (pk : PK) (z : (Index × M × Sig) × QueryLog (SigningOracle Index M Sig)) :
     OracleComp RandomPermutationOracles Bool :=
   scheme.toSufCma.verify pk z.1 >>= fun verified ↦
     pure (scheme.toSufCma.winningCondition z.2 z.1 && verified)
 
 theorem countedGame_eq (adversary : PK →
-    OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) (M × Sig)) :
+    OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) (Index × M × Sig)) :
     forgeryGame scheme adversary =
       liftM scheme.sampleSeed >>= fun seed ↦
         withQueryCost permutationCallCost (scheme.generateKeys seed) >>= fun r ↦
@@ -226,7 +226,7 @@ theorem countedGame_eq (adversary : PK →
             countedTail scheme r.1.1 r.2 := rfl
 
 theorem plainGame_eq (adversary : PK →
-    OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) (M × Sig)) :
+    OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) (Index × M × Sig)) :
     SufCma.forgeryGame scheme.toSufCma adversary =
       liftM scheme.sampleSeed >>= fun seed ↦
         scheme.generateKeys seed >>= fun keys ↦
@@ -235,7 +235,7 @@ theorem plainGame_eq (adversary : PK →
 /-- Under a fixed permutation: the counted game won with at most `q` calls of the adversary,
 against the proofs' game won by the adversary cut to `q` calls. -/
 theorem prEvent_countedGame_le_truncate (adversary : PK →
-    OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) (M × Sig)) (q : ℕ) :
+    OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) (Index × M × Sig)) (q : ℕ) :
     Pr{let r ← simulateQ (permutationImpl σ) (forgeryGame scheme adversary)}[
         r.1 = true ∧ r.2 .direct ≤ q] ≤
       Pr{let b ← simulateQ (permutationImpl σ) (SufCma.forgeryGame scheme.toSufCma fun pk ↦

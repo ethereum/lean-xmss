@@ -308,9 +308,9 @@ theorem hashCalls_le {α : Type} :
       have := h2 (blocksOf r.bytes (le r.bytes u.toNat))
       have hread : xofReading (readBlocks r.bytes
           (List.ofFn (blocksOf r.bytes (le r.bytes u.toNat)))).toList = xofPrefix r u := by
-        rw [readBlocks_blocksOf (Calls.le_length _ _)]
+        rw [readBlocks_blocksOf (le_length _ _)]
         apply BitVec.eq_of_toNat_eq
-        rw [xofReading_toNat _ (by rw [Calls.le_length]; exact XofRead.bytes_le r), xofPrefix_toNat,
+        rw [xofReading_toNat _ (by rw [le_length]; exact XofRead.bytes_le r), xofPrefix_toNat,
           ofLe_le, pow256]
       simp only [hread] at this
       exact ih _ (this.mono (by simp only [XofInput.calls]; omega))

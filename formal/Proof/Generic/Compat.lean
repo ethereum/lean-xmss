@@ -31,9 +31,8 @@ theorem thInput_hashDomainFields (parameter : PublicParameter) (domain : HashDom
     thInput parameter (hashDomainFields domain) payload =
       tweakableHashInput parameter domain payload := rfl
 
-/-- The signer returned the forgery (`leanXMSS.Transfer.SufCma.SignerReturnedForgery` at the requests'
-messages). -/
+/-- The signer returned the forgery (`leanXMSS.Transfer.SufCma.SignerReturnedForgery`). -/
 abbrev SigningTranscript.Contains (log : OracleSpec.QueryLog SigningOracleSpec) (forgery : Forgery) : Prop :=
-  leanXMSS.Transfer.SufCma.SignerReturnedForgery SigningRequest.message log forgery.message forgery.signature
+  leanXMSS.Transfer.SufCma.SignerReturnedForgery log ⟨forgery.leafIndex, forgery.message⟩ forgery.signature
 
 end leanXMSS.Generic

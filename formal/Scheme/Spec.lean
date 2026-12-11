@@ -42,8 +42,8 @@ below, under the signed leaf. -/
 def CACHED : ℕ := 10
 /-- The bytes of a message. -/
 def MSG_LEN : ℕ := 36
-/-- The bytes of a signature: the leaf index, the randomizer, the chain values and the path, 1,894. -/
-def SIG : ℕ := 4 + N + V * N + H * N
+/-- The bytes of a signature: the randomizer, the chain values and the path, 1,890. -/
+def SIG : ℕ := N + V * N + H * N
 /-- The signer's search stops after this many attempts. -/
 def ATTEMPTS : ℕ := 2 ^ 32
 
@@ -76,15 +76,8 @@ def shake256 (data : Bytes) (length : ℕ) : Perm Bytes :=
 def be (width x : ℕ) : Bytes :=
   (List.range width).reverse.map fun i ↦ (x / 256 ^ i).toUInt8
 
-/-- `x` on `width` bytes, little-endian. -/
-def le (width x : ℕ) : Bytes :=
-  (List.range width).map fun i ↦ (x / 256 ^ i).toUInt8
-
 /-- The number of a byte string, big-endian. -/
 def toNat (x : Bytes) : ℕ := x.foldl (fun n byte ↦ 256 * n + byte.toNat) 0
-
-/-- The number of a byte string, little-endian. -/
-def ofLe (x : Bytes) : ℕ := x.foldr (fun byte n ↦ byte.toNat + 256 * n) 0
 
 def chunks (x : Bytes) (size : ℕ) : List Bytes := x.toChunks size
 
@@ -200,16 +193,15 @@ def sign (sk : SecretKey) (e : ℕ) (m : Bytes) : Perm (Option Bytes) := do
     let starts ← wotsSecrets sk.P sk.S e
     let values ← starts.zipIdx.mapM fun (start, i) ↦ chain sk.P e i start 0 (x.getD i 0)
     let path ← path sk e
-    pure (some (le 4 e ++ R ++ values.flatten ++ path.flatten))
+    pure (some (R ++ values.flatten ++ path.flatten))
 
-def verify (pk m sig : Bytes) : Perm Bool := do
-  if pk.length ≠ 2 * N ∨ m.length ≠ MSG_LEN ∨ sig.length ≠ SIG then pure false else do
+def verify (pk : Bytes) (e : ℕ) (m sig : Bytes) : Perm Bool := do
+  if pk.length ≠ 2 * N ∨ 2 ^ H ≤ e ∨ m.length ≠ MSG_LEN ∨ sig.length ≠ SIG then pure false else do
     let root := pk.take N
     let P := pk.drop N
-    let e := ofLe (sig.take 4)
-    let some leaf ← wotsPkFromSig P root e m ((sig.drop 4).take N) ((sig.drop (4 + N)).take (V * N))
+    let some leaf ← wotsPkFromSig P root e m (sig.take N) ((sig.drop N).take (V * N))
       | pure false
-    let top ← climb (treeNode P) leaf e (chunks (sig.drop (4 + N + V * N)) N)
+    let top ← climb (treeNode P) leaf e (chunks (sig.drop (N + V * N)) N)
     pure (top == root)
 
 /-! ### The scheme in the model -/
@@ -221,6 +213,6 @@ noncomputable def scheme :
   sampleSeed := $ᵗ Vector UInt8 32
   generateKeys seed := keygen seed.toList
   sign secretKey e message := sign secretKey e message.toList
-  verify publicKey message signature := verify publicKey message.toList signature
+  verify publicKey e message signature := verify publicKey e message.toList signature
 
 end leanXMSS.Spec

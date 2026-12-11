@@ -124,14 +124,14 @@ theorem simulate_fixed_signTries (σ : Equiv.Perm KeccakState) (sk : Spec.Secret
   rw [simulate_fixed_kh, simulate_fixed_sh]
   exact ((pureMap ProbComp).signTries (keccakOf σ) (shakeOf σ) sk e m).symm
 
-theorem simulate_fixed_verify (σ : Equiv.Perm KeccakState) (pk m sig : Bytes) :
-    simulateQ (permutationImpl σ) (Spec.verify pk m sig) =
-      pure (verify (keccakOf σ) pk m sig).run := by
+theorem simulate_fixed_verify (σ : Equiv.Perm KeccakState) (pk : Bytes) (e : ℕ) (m sig : Bytes) :
+    simulateQ (permutationImpl σ) (Spec.verify pk e m sig) =
+      pure (verify (keccakOf σ) pk e m sig).run := by
   rw [verify_eq]
-  refine ((simulateMap (permutationImpl σ)).verify keccak256 pk m sig).trans ?_
-  change verify (fun d ↦ simulateQ (permutationImpl σ) (keccak256 d)) pk m sig = _
+  refine ((simulateMap (permutationImpl σ)).verify keccak256 pk e m sig).trans ?_
+  change verify (fun d ↦ simulateQ (permutationImpl σ) (keccak256 d)) pk e m sig = _
   rw [simulate_fixed_kh]
-  exact ((pureMap ProbComp).verify (keccakOf σ) pk m sig).symm
+  exact ((pureMap ProbComp).verify (keccakOf σ) pk e m sig).symm
 
 /-! ### The two games under a fixed permutation -/
 
@@ -146,7 +146,8 @@ theorem correctnessGame_fixed (σ : Equiv.Perm KeccakState)
     simulateQ (permutationImpl σ) (correctnessGame scheme A) =
       simulateQ (permutationImpl σ) A >>= fun f ↦ pure (match fixedSign σ f with
         | some sig =>
-          (verify (keccakOf σ) (keygen (keccakOf σ) (shakeOf σ) f.1.toList).run.1 f.2.2.toList sig).run
+          (verify (keccakOf σ) (keygen (keccakOf σ) (shakeOf σ) f.1.toList).run.1 f.2.1
+            f.2.2.toList sig).run
         | none => false) := by
   unfold correctnessGame
   simp only [simulateQ_bind]
@@ -164,7 +165,7 @@ theorem correctnessGame_fixed (σ : Equiv.Perm KeccakState)
   generalize (signTries (keccakOf σ) (shakeOf σ) sk e m.toList).run = r
   rcases r with ⟨_ | sig, t⟩
   · rfl
-  · exact simulate_fixed_verify σ _ _ _
+  · exact simulate_fixed_verify σ _ _ _ _
 
 theorem signFails_fixed (σ : Equiv.Perm KeccakState)
     (f : Vector UInt8 32 × Fin (2 ^ H) × Vector UInt8 MSG_LEN) :

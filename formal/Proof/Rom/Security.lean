@@ -83,7 +83,7 @@ theorem adversaryImpl_own {α : Type}
         rw [map_eq_bind_pure_comp, bind_assoc, isQueryBoundP_query_bind_iff]
         exact ⟨by simpa [OnWorld, IsWorldHashQuery, IsGenericHashQuery] using h.1, fun answer => by
           simpa [OnWorld, IsWorldHashQuery, IsGenericHashQuery] using ih _ _ (h.2 (xofAnswer answer))⟩
-      · change IsQueryBoundP ((Option.map (toRealSig request.leafIndex) <$>
+      · change IsQueryBoundP ((Option.map toRealSig <$>
           liftM ((OracleWorld + SigningSpec).query (.inr (toModelReq request)))) >>= fun u =>
             simulateQ adversaryImpl (next u)) _ n
         rw [map_eq_bind_pure_comp, bind_assoc, isQueryBoundP_query_bind_iff,

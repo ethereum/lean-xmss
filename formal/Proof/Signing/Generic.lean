@@ -132,19 +132,18 @@ def signTriesWith (A c h B : ℕ) (sk : SecretKey) (e : ℕ) (m : Bytes) : M (Op
       let starts ← wotsSecrets sh sk.P sk.S e
       let values ← starts.zipIdx.mapM fun (start, i) ↦ chain kh sk.P e i start 0 (x.getD i 0)
       let path ← pathWith kh sh c h sk e
-      pure (some (le 4 e ++ R ++ values.flatten ++ path.flatten), tries)
+      pure (some (R ++ values.flatten ++ path.flatten), tries)
 
 def signTries (sk : SecretKey) (e : ℕ) (m : Bytes) : M (Option Bytes × ℕ) :=
   signTriesWith kh sh ATTEMPTS CACHED H (2 ^ H) sk e m
 
-def verify (pk m sig : Bytes) : M Bool := do
-  if pk.length ≠ 2 * N ∨ m.length ≠ MSG_LEN ∨ sig.length ≠ SIG then pure false else do
+def verify (pk : Bytes) (e : ℕ) (m sig : Bytes) : M Bool := do
+  if pk.length ≠ 2 * N ∨ 2 ^ H ≤ e ∨ m.length ≠ MSG_LEN ∨ sig.length ≠ SIG then pure false else do
     let root := pk.take N
     let P := pk.drop N
-    let e := ofLe (sig.take 4)
-    let some leaf ← wotsPkFromSig kh P root e m ((sig.drop 4).take N) ((sig.drop (4 + N)).take (V * N))
+    let some leaf ← wotsPkFromSig kh P root e m (sig.take N) ((sig.drop N).take (V * N))
       | pure false
-    let top ← climb (treeNode kh P) leaf e (chunks (sig.drop (4 + N + V * N)) N)
+    let top ← climb (treeNode kh P) leaf e (chunks (sig.drop (N + V * N)) N)
     pure (top == root)
 
 end Algorithms
@@ -187,7 +186,8 @@ theorem signTries_eq (sk : SecretKey) (e : ℕ) (m : Bytes) :
   simp only [randomizerTries_eq, path_eq]
   rfl
 
-theorem verify_eq (pk m sig : Bytes) : Spec.verify pk m sig = verify keccak256 pk m sig := rfl
+theorem verify_eq (pk : Bytes) (e : ℕ) (m sig : Bytes) :
+    Spec.verify pk e m sig = verify keccak256 pk e m sig := rfl
 
 /-! ### Maps of monads -/
 
@@ -306,8 +306,8 @@ theorem signTries (sk : SecretKey) (e : ℕ) (m : Bytes) :
     φ.app (Gen.signTries kh sh sk e m) = Gen.signTries (kh') (sh') sk e m :=
   signTriesWith φ kh sh _ _ _ _ sk e m
 
-theorem verify (pk m sig : Bytes) :
-    φ.app (Gen.verify kh pk m sig) = Gen.verify (kh') pk m sig := by
+theorem verify (pk : Bytes) (e : ℕ) (m sig : Bytes) :
+    φ.app (Gen.verify kh pk e m sig) = Gen.verify (kh') pk e m sig := by
   unfold Gen.verify
   simp only [app_ite, φ.app_pure, φ.app_bind, wotsPkFromSig]
   congr 1

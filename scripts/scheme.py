@@ -37,7 +37,7 @@ FRAME = 2 + 26    # 0x00, the length of the context, the context: FIPS 205's fra
 # the digits are the first 144 bits of the digest, all of its N bytes
 assert CHAINS * (CHAIN_LENGTH.bit_length() - 1) == 8 * N
 
-SIZE = 4 + N + CHAINS * N + H * N   # bytes of a signature: leaf index, randomizer, chain values, path
+SIZE = N + CHAINS * N + H * N       # bytes of a signature: randomizer, chain values, path
 PUBLIC_KEY = 2 * N                  # root || P
 RATE = 136                          # bytes Keccak-256 and SHAKE256 absorb per Keccak-f permutation
 
@@ -138,9 +138,9 @@ assert (keygen(), SIGN_FIXED, VERIFY) == (237 * 2**32, 242_845, 112)
 
 # ---------------------------------------------------------------- the EVM
 
-# verify(bytes32 root, bytes32 P, bytes32 m0, bytes32 m1, bytes sig): selector, root, P, the message as two words,
-# offset, length; then the signature, padded to 32 bytes
-CALLDATA_HEAD = 4 + 32 + 32 + 32 + 32 + 32 + 32
+# verify(bytes32 root, bytes32 P, uint32 e, bytes32 m0, bytes32 m1, bytes sig): selector, root, P, leaf index,
+# the message as two words, offset, length; then the signature, padded to 32 bytes
+CALLDATA_HEAD = 4 + 32 + 32 + 32 + 32 + 32 + 32 + 32
 CALLDATA = CALLDATA_HEAD + -(-SIZE // 32) * 32
 
 

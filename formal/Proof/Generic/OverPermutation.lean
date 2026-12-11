@@ -238,10 +238,10 @@ theorem simulateQ_treeFoldWithHash (parameter : PublicParameter) (key : LeafInde
       value) = treeFold queryPermutation parameter key path levels value := by
   simp only [treeFoldWithHash, treeFold, simulateQ_foldPath, simulateQ_tweakableHashWithHash]
 
-theorem simulateQ_verifyWithHash (publicKey : PublicKey) (message : Message)
+theorem simulateQ_verifyWithHash (publicKey : PublicKey) (index : LeafIndex) (message : Message)
     (signature : Signature) :
-    simulateQ σ (verifyWithHash (m := OracleComp SchemeHashSpec) publicKey message signature) =
-      verify queryPermutation publicKey message signature := by
+    simulateQ σ (verifyWithHash (m := OracleComp SchemeHashSpec) publicKey index message signature) =
+      verify queryPermutation publicKey index message signature := by
   simp only [verifyWithHash, verify, simulateQ_bind, simulateQ_otsLeafWithHash]
   congr 1; funext leaf
   rcases leaf with _ | leaf
@@ -346,7 +346,7 @@ theorem scheme_eq :
   · funext secretKey request
     exact (KeyGenerationAndSigning.simulateQ_signWithHash _ _ _).symm
   · funext publicKey forgery
-    exact (Verification.simulateQ_verifyWithHash _ _ _).symm
+    exact (Verification.simulateQ_verifyWithHash _ _ _ _).symm
 
 /-- **leanXMSS in the random-permutation model, from the hash-query scheme over `π`.** -/
 theorem advantageAtMost_of_overPermutation {bound : ℕ → ℝ≥0∞}

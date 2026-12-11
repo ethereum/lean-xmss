@@ -22,8 +22,8 @@ variable {Seed PublicKey SecretKey Index Message Signature : Type}
 
 /-- The correctness game: the adversary queries coins, `π` and `π⁻¹` and chooses a seed, an index
 and a message; then key generation from that seed, the signer on that message at that index, and
-the verifier on the message and the signature. The game rejects when the signer returns no
-signature. -/
+the verifier on that index, that message and the signature. The game rejects when the signer returns
+no signature. -/
 def correctnessGame (scheme : SignatureScheme Seed PublicKey SecretKey Index Message Signature)
     (adversary : OracleComp RandomPermutationOracles (Seed × Index × Message)) :
     OracleComp RandomPermutationOracles Bool := do
@@ -31,7 +31,7 @@ def correctnessGame (scheme : SignatureScheme Seed PublicKey SecretKey Index Mes
   let (publicKey, secretKey) ← scheme.generateKeys seed
   let response ← scheme.sign secretKey index message
   match response with
-  | some signature => scheme.verify publicKey message signature
+  | some signature => scheme.verify publicKey index message signature
   | none => pure false
 
 /-- Correctness up to `failure`: against every adversary that itself makes at most `q` calls of `π`

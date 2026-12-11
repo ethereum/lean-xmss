@@ -159,9 +159,10 @@ theorem runFixed_treeFold (P : PublicParameter) (key : LeafIndex) (path : Fin lo
       treeFold (m := Id) (idπ σ) P key path levels value :=
   runFixed_foldPath (fun _ _ _ ↦ runFixed_th σ _ _ _) _ _ _ _
 
-theorem runFixed_verify (pk : PublicKey) (message : Message) (signature : Generic.Signature) :
-    runFixed σ (Verification.verify queryPermutation pk message signature) =
-      Verification.verify (m := Id) (idπ σ) pk message signature := by
+theorem runFixed_verify (pk : PublicKey) (leafIndex : LeafIndex) (message : Message)
+    (signature : Generic.Signature) :
+    runFixed σ (Verification.verify queryPermutation pk leafIndex message signature) =
+      Verification.verify (m := Id) (idπ σ) pk leafIndex message signature := by
   simp only [Verification.verify, runFixed_bind, runFixed_otsLeaf, id_bind]
   split
   · simp only [runFixed_bind, runFixed_pure, runFixed_treeFold, id_pure]
@@ -248,8 +249,9 @@ theorem fixed_chainWalk (P : PublicParameter) (key : LeafIndex) (i : ChainIndex)
     Fixed σ impl (chainWalk queryPermutation P key i start steps value) :=
   Fixed.walkChain (fun _ _ ↦ fixed_xth h _ _ _) _ _ _
 
-theorem fixed_xverify (pk : PublicKey) (message : Message) (signature : Generic.Signature) :
-    Fixed σ impl (Verification.verify queryPermutation pk message signature) := by
+theorem fixed_xverify (pk : PublicKey) (leafIndex : LeafIndex) (message : Message)
+    (signature : Generic.Signature) :
+    Fixed σ impl (Verification.verify queryPermutation pk leafIndex message signature) := by
   refine .bind (.bind (.bind (fixed_keccakHash h _) fun _ ↦ .pure _) fun d ↦ ?_) fun leaf ↦ ?_
   · split
     · exact .bind (.sequenceFin fun _ ↦ fixed_chainWalk h _ _ _ _ _ _) fun _ ↦
