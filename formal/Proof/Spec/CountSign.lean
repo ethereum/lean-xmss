@@ -7,7 +7,7 @@ public import Proof.Spec.CountKeygen
 /-!
 # The calls of the signer
 
-The signer under a well-formed secret key makes `signFixed = 242,845` calls of `π` plus one per
+The signer under a well-formed secret key makes `signFixed = 272,556` calls of `π` plus one per
 attempt of its search, whatever `π` answers: `R0`, the secrets, the chain steps up to the digits
 (which sum to `T`), and the path's `2^CACHED` one-time public keys and subtree. `signTries` is the
 signer with the number of attempts of its search.
@@ -42,17 +42,17 @@ def signTries (sk : SecretKey) (e : ℕ) (m : Bytes) : Perm (Option Bytes × ℕ
       let path ← path sk e
       pure (some (R ++ values.flatten ++ path.flatten), tries)
 
-/-- The signer's calls of `π` outside its search: `R0`, the 10 calls of the secrets, the `T` chain
+/-- The signer's calls of `π` outside its search: `R0`, the 12 calls of the secrets, the `T` chain
 steps up to the digits, and the `2^CACHED` one-time public keys and the `2^CACHED − 1` nodes of the
 path. -/
-def signFixed : ℕ := 1 + 10 + T + (2 ^ CACHED * 236 + (2 ^ CACHED - 1))
+def signFixed : ℕ := 1 + 12 + T + (2 ^ CACHED * 265 + (2 ^ CACHED - 1))
 
-theorem signFixed_eq : signFixed = 242_845 := by decide
+theorem signFixed_eq : signFixed = 272_556 := by decide
 
 /-- The most calls of `π` of one signature: the search to its limit. -/
 def signCalls : ℕ := signFixed + ATTEMPTS
 
-theorem signCalls_eq : signCalls = 4_295_210_141 := by decide
+theorem signCalls_eq : signCalls = 4_295_239_852 := by decide
 
 theorem randomizerTries_fst (P root : Bytes) (e : ℕ) (m : Bytes) (R0 : ℕ) : ∀ attempts c,
     Prod.fst <$> randomizerTries P root e m R0 attempts c = randomizer P root e m R0 attempts c
@@ -100,10 +100,10 @@ theorem runs_randomizerTries {P root m : Bytes} (e : ℕ) (R0 : ℕ) (hP : P.len
 
 /-- The path: the `2^CACHED` one-time public keys and the `2^CACHED − 1` nodes of the subtree. -/
 theorem runs_path (sk : SecretKey) (hsk : sk.WellFormed) (e : ℕ) :
-    Runs (path sk e) fun _ n ↦ n = 242_687 := by
+    Runs (path sk e) fun _ n ↦ n = 272_383 := by
   unfold path
   dsimp only
-  refine (Runs.mapM (Q := fun _ b ↦ b.length = N) (fun _ ↦ 236) _ fun j _ ↦
+  refine (Runs.mapM (Q := fun _ b ↦ b.length = N) (fun _ ↦ 265) _ fun j _ ↦
     runs_wotsPk _ hsk.P hsk.S).bind fun leaves m hl ↦
       (runs_merkle _ hsk.P CACHED leaves fun v hv ↦ (Forall₂.mem hl.1 v hv).le).bind fun _ k hk ↦
         Runs.pure _ ?_
@@ -142,7 +142,7 @@ theorem runs_signTries (sk : SecretKey) (hsk : sk.WellFormed) (e : ℕ) (m : Byt
         fun _ v hvalues ↦ (runs_path sk hsk e).bind fun _ p hp ↦
           Runs.pure _ ⟨hr.2.1, ?_, fun _ ↦ ?_⟩ <;>
       · rw [hn, hr.1, hs.2.2, hvalues.2, sum_map_zipIdx starts fun i ↦ x.getD i 0, hs.1, ← hlen, map_range_getD, hsum, hp,
-          signFixed_eq, show T = 147 from rfl]
+          signFixed_eq, show T = 160 from rfl]
         clear hr
         omega
 

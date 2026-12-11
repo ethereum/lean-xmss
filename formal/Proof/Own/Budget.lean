@@ -111,11 +111,11 @@ theorem total_authenticationRoot_tree (parameter : PublicParameter) (leafIndex :
   exact h _ _
 
 /-- The verifier's hash calls, on every path: the digest, then, only for a codeword, its chains'
-remaining `verificationChainHashes = 72 · 3 - 147 = 69` steps, the leaf and the path: `103`. A digest
+remaining `verificationChainHashes = 80 · 3 - 160 = 80` steps, the leaf and the path: `114`. A digest
 that is no codeword ends the verification after one call. -/
 def verifyHashCalls : Nat := 1 + (verificationChainHashes + (1 + treeHeight))
 
-theorem verifyHashCalls_eq : verifyHashCalls = 103 := by
+theorem verifyHashCalls_eq : verifyHashCalls = 114 := by
   simp [verifyHashCalls, verificationChainHashes, numChains, chainLength, winternitzBits, targetSum,
     treeHeight]
 

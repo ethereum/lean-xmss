@@ -57,7 +57,7 @@ theorem chainWalk_eq_succ (chainIdx : ChainIndex) (start steps : Nat) (value : D
       let previous ← chainWalkWithHash parameter key chainIdx start steps value
       if hstep : start + steps < chainLength - 1 then
         tweakableHashWithHash parameter (.chain key chainIdx ⟨start + steps, hstep⟩)
-          (littleEndianBytes 18 previous)
+          (littleEndianBytes 20 previous)
       else
         pure 0) := rfl
 

@@ -11,7 +11,7 @@ section
 # A uniform table entry is a fresh randomizer
 
 Lifted to the oracle world, the table signer's trials are the reference signer's bounded attempts
-(`liftM_tableSignFrom`). The randomizer base of a uniform hash output, its first 18 bytes read
+(`liftM_tableSignFrom`). The randomizer base of a uniform hash output, its first 20 bytes read
 big-endian, is uniform (`evalDist_randomizer`), so the table signer reading a uniform entry has the
 reference signer's distribution (`evalDist_tableSign`).
 -/
@@ -40,39 +40,39 @@ theorem liftM_tableSignFrom (base : Randomness) (secretKey : leanXMSS.Security.S
       | none => exact ih (trial + 1)
       | some signature => simp
 
-/-- A randomizer's 18 bytes, read back big-endian. -/
+/-- A randomizer's 20 bytes, read back big-endian. -/
 def readBack (digest : Digest) : Randomness :=
-  leanXMSS.HashSig.ofBigEndianBytes 18 (bytesLE 18 digest)
+  leanXMSS.HashSig.ofBigEndianBytes 20 (bytesLE 20 digest)
 
 theorem readBack_injective : Function.Injective readBack := by
   intro x y h
-  have hn : (leanXMSS.HashSig.ofBigEndianBytes 18 (bytesLE 18 x)).toNat =
-      (leanXMSS.HashSig.ofBigEndianBytes 18 (bytesLE 18 y)).toNat := congrArg BitVec.toNat h
+  have hn : (leanXMSS.HashSig.ofBigEndianBytes 20 (bytesLE 20 x)).toNat =
+      (leanXMSS.HashSig.ofBigEndianBytes 20 (bytesLE 20 y)).toNat := congrArg BitVec.toNat h
   rw [leanXMSS.Spec.ofBigEndianBytes_toNat, leanXMSS.Spec.ofBigEndianBytes_toNat] at hn
-  have hx := leanXMSS.Spec.toNat_lt (bytesLE 18 x)
-  have hy := leanXMSS.Spec.toNat_lt (bytesLE 18 y)
+  have hx := leanXMSS.Spec.toNat_lt (bytesLE 20 x)
+  have hy := leanXMSS.Spec.toNat_lt (bytesLE 20 y)
   rw [length_bytesLE_digest] at hx hy
   rw [Nat.mod_eq_of_lt hx, Nat.mod_eq_of_lt hy] at hn
-  have hb := congrArg (leanXMSS.Spec.be 18) hn
-  have ex := leanXMSS.Spec.be_toNat (bytesLE 18 x)
-  have ey := leanXMSS.Spec.be_toNat (bytesLE 18 y)
+  have hb := congrArg (leanXMSS.Spec.be 20) hn
+  have ex := leanXMSS.Spec.be_toNat (bytesLE 20 x)
+  have ey := leanXMSS.Spec.be_toNat (bytesLE 20 y)
   rw [length_bytesLE_digest] at ex ey
   rw [ex, ey] at hb
-  exact bytesLE_injective 18 hb
+  exact bytesLE_injective 20 hb
 
 theorem readBack_bijective : Function.Bijective readBack :=
   (Finite.injective_iff_bijective).mp readBack_injective
 
 theorem take_bytesLE_keccakAnswer (output : HashOutput) :
-    (bytesLE 32 (Bridge.keccakAnswer output)).take 18 = bytesLE 18 (truncateHash output) := by
+    (bytesLE 32 (Bridge.keccakAnswer output)).take 20 = bytesLE 20 (truncateHash output) := by
   refine List.ext_getElem (by simp [bytesLE]) fun i h1 h2 => ?_
-  have hi : i < 18 := by simpa [bytesLE] using h2
+  have hi : i < 20 := by simpa [bytesLE] using h2
   simp only [bytesLE, List.getElem_take, List.getElem_ofFn]
   congr 1
-  show (BitVec.extractLsb' (8 * i) 8 (output.extractLsb' 0 256)) = BitVec.extractLsb' (8 * i) 8 (output.extractLsb' 0 144)
+  show (BitVec.extractLsb' (8 * i) 8 (output.extractLsb' 0 256)) = BitVec.extractLsb' (8 * i) 8 (output.extractLsb' 0 160)
   ext j hj
   simp only [BitVec.getElem_extractLsb', BitVec.getLsbD_extractLsb']
-  have : 8 * i + j < 144 := by omega
+  have : 8 * i + j < 160 := by omega
   have : 8 * i + j < 256 := by omega
   simp [*]
 

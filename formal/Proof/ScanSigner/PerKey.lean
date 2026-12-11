@@ -12,7 +12,7 @@ section
 From a key cache with no encoding input, the adversary phase followed by a final computation (the
 verification) has a first entry whose selected cached input is partnered, or whose selected digest a
 later query repeats, with probability at most the source game's expected encoding queries over
-`2^144`.
+`2^160`.
 -/
 
 open OracleComp OracleSpec ENNReal
@@ -95,7 +95,7 @@ noncomputable def signedCost : (OracleWorld + SigningSpec).Domain → State → 
 
 include hc0 in
 /-- **Before signing.** -/
-theorem preBad_le {α : Type _} (Q : ℕ) (hQ : Q ≤ 2 ^ 143) (computation : OracleComp (OracleWorld + SigningSpec) α)
+theorem preBad_le {α : Type _} (Q : ℕ) (hQ : Q ≤ 2 ^ 159) (computation : OracleComp (OracleWorld + SigningSpec) α)
     (hover : expectedSimulatedCost (impl publicKey secretKey) (overBudget Q) computation ((cache0, []), 0) = 0) :
     N * N * Pr{let r ← (simulateQ (impl publicKey secretKey) computation).run ((cache0, []), 0)}[PreBad secretKey r.2.1.2] ≤
       ENNReal.ofReal (momentA pReal Q) *
@@ -143,7 +143,7 @@ theorem preBad_le {α : Type _} (Q : ℕ) (hQ : Q ≤ 2 ^ 143) (computation : Or
   exact hpre.trans hcost
 
 /-- **After signing.** The final computation's encoding queries each repeat a selected digest with
-probability `2^-144`. -/
+probability `2^-160`. -/
 theorem postPot_final_le {β : Type _} (trace : SigningCacheTrace) (computation : OracleComp OracleWorld β)
     (cache : QueryCache HashSpec) :
     ∑' y, Pr{let x ← (simulateQ romImpl computation).run cache}[x = y] * (N * N * postPot secretKey.parameter secretKey.root trace y.2) ≤
@@ -164,19 +164,19 @@ theorem postPot_final_le {β : Type _} (trace : SigningCacheTrace) (computation 
     exact mul_le_mul' le_rfl (expectedSimulatedCost_mono romImpl
       (fun w _ => worldSigned_le secretKey.parameter secretKey.root trace w) computation cache)
 
-theorem momentA_le_N {Q : ℕ} (hQ : Q < 2 ^ 143) : ENNReal.ofReal (momentA pReal Q) ≤ N := by
-  have hd : digestBits = 144 := rfl
+theorem momentA_le_N {Q : ℕ} (hQ : Q < 2 ^ 159) : ENNReal.ofReal (momentA pReal Q) ≤ N := by
+  have hd : digestBits = 160 := rfl
   have hN : N = ENNReal.ofReal ((2 : ℝ) ^ digestBits) := by
     rw [ENNReal.ofReal_pow (by norm_num), ENNReal.ofReal_ofNat, Nat.cast_pow, Nat.cast_ofNat]
   rw [hN]
   refine ENNReal.ofReal_le_ofReal ?_
   rw [hd]
-  have hQ' : (Q : ℝ) ≤ 2 ^ 143 := by exact_mod_cast hQ.le
+  have hQ' : (Q : ℝ) ≤ 2 ^ 159 := by exact_mod_cast hQ.le
   have hp := pReal_ge
   have hp1 := pReal_le_one
   have hQ0 : (0 : ℝ) ≤ Q := Nat.cast_nonneg Q
   unfold momentA momentK
-  by_cases hsmall : (Q : ℝ) ≤ 2 ^ 143 - 2 ^ 83
+  by_cases hsmall : (Q : ℝ) ≤ 2 ^ 159 - 2 ^ 99
   · nlinarith
   · nlinarith
 
@@ -204,7 +204,7 @@ theorem openCost_add_signedCost_le (input : (OracleWorld + SigningSpec).Domain) 
 
 include hc0 in
 /-- **One key**, against the adversary's own encoding queries and the final computation's. -/
-theorem collision_le_core {α : Type _} {β : Type _} (Q : ℕ) (hQ : Q < 2 ^ 143) (computation : OracleComp (OracleWorld + SigningSpec) α)
+theorem collision_le_core {α : Type _} {β : Type _} (Q : ℕ) (hQ : Q < 2 ^ 159) (computation : OracleComp (OracleWorld + SigningSpec) α)
     (cont : α → OracleComp OracleWorld β)
     (hover : expectedSimulatedCost (impl publicKey secretKey) (overBudget Q) computation ((cache0, []), 0) = 0) :
     N * N * Pr{let y ← ((simulateQ (impl publicKey secretKey) computation).run ((cache0, []), 0) >>= fun r =>

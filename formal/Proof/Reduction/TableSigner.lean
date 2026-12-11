@@ -56,7 +56,7 @@ def tableSignFrom (base : Randomness) (secretKey : leanXMSS.Security.SecretKey)
       | some signature => return some signature
       | none => tableSignFrom base secretKey leafIndex message attempts (trial + 1)
 
-/-- The randomizer base a derivation's answer gives: the first 18 bytes of Keccak-256's answer, read
+/-- The randomizer base a derivation's answer gives: the first 20 bytes of Keccak-256's answer, read
 big-endian. -/
 def randomizerBase (output : HashOutput) : Randomness :=
   leanXMSS.Generic.randomizerOf (Bridge.keccakAnswer output)

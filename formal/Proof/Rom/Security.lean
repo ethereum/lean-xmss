@@ -125,11 +125,11 @@ theorem runWorldSigning_eq_source (publicKey : PublicKey) (secretKey : SecretKey
 theorem offTweakable_seedShape : OffTweakable (hashBad SeedShape) :=
   ⟨fun _ => id, not_seedShape_tweakableHashInput, not_seedShape_encodingHashInput⟩
 
-/-- **The bound at the adversary's own count**: the model's `(2q + ownModelSlack) / 2^144` (both lanes,
+/-- **The bound at the adversary's own count**: the model's `(2q + ownModelSlack) / 2^160` (both lanes,
 lane 2 paying for the adversary's guesses of the seeds), and the verification's seed-shaped queries,
 at most `verifyHashCalls` guesses over `2^256`. -/
 noncomputable def romAdversaryBound (q : Nat) : ℝ≥0∞ :=
-  ((2 * q + ownModelSlack : Nat) : ℝ≥0∞) / ((2 ^ 144 : Nat) : ℝ≥0∞) +
+  ((2 * q + ownModelSlack : Nat) : ℝ≥0∞) / ((2 ^ 160 : Nat) : ℝ≥0∞) +
     (verifyHashCalls : ℝ≥0∞) / ((2 ^ 256 : Nat) : ℝ≥0∞)
 
 /-- **leanXMSS at the adversary's own hash calls**, for every own count `q`, in the random-oracle
@@ -137,7 +137,7 @@ model: at most `romAdversaryBound q`. -/
 theorem leanXMSS_security (q : Nat) (adversary : leanXMSS.Generic.Security.Adversary)
     (hadv : leanXMSS.Generic.Security.AdversaryHashQueryBound adversary q) :
     leanXMSS.Generic.Security.forgeAdvantage adversary ≤ romAdversaryBound q := by
-  by_cases hq : q < 2 ^ 143
+  by_cases hq : q < 2 ^ 159
   · have hmodel := concreteScheme_security q (modelAdversary adversary)
       (modelAdversary_own adversary q hadv) hq (hashBad SeedShape) offTweakable_seedShape
     have hterm : ∀ keyResult, extraTerm (hashBad SeedShape) (modelAdversary adversary) keyResult =
@@ -158,10 +158,10 @@ theorem leanXMSS_security (q : Nat) (adversary : leanXMSS.Generic.Security.Adver
         simp only [div_eq_mul_inv, one_mul, mul_comm]
       _ ≤ romAdversaryBound q := add_le_add hmodel le_rfl
   · calc leanXMSS.Generic.Security.forgeAdvantage adversary ≤ 1 := prEvent_le_one _
-      _ = ((2 ^ 144 : Nat) : ℝ≥0∞) / ((2 ^ 144 : Nat) : ℝ≥0∞) :=
+      _ = ((2 ^ 160 : Nat) : ℝ≥0∞) / ((2 ^ 160 : Nat) : ℝ≥0∞) :=
         (ENNReal.div_self (by norm_num) (ENNReal.natCast_ne_top _)).symm
-      _ ≤ ((2 * q + ownModelSlack : Nat) : ℝ≥0∞) / ((2 ^ 144 : Nat) : ℝ≥0∞) :=
-        ENNReal.div_le_div (by exact_mod_cast (show 2 ^ 144 ≤ 2 * q + ownModelSlack by omega)) le_rfl
+      _ ≤ ((2 * q + ownModelSlack : Nat) : ℝ≥0∞) / ((2 ^ 160 : Nat) : ℝ≥0∞) :=
+        ENNReal.div_le_div (by exact_mod_cast (show 2 ^ 160 ≤ 2 * q + ownModelSlack by omega)) le_rfl
       _ ≤ romAdversaryBound q := le_self_add
 
 end leanXMSS.Security.Bridge

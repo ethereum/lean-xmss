@@ -13,9 +13,9 @@ section
 # The seed derivations of the real scheme
 
 Every input of the real scheme that contains a secret, in the model's tagged oracle: the keys'
-derivation `P || SK.prf` and the chain starts of each one-time key, SHAKE256 inputs of 73 bytes that
+derivation `P || SK.prf` and the chain starts of each one-time key, SHAKE256 inputs of 75 bytes that
 end with the seed `S` (`SeedHit`); the randomizer base `R0(idx, m)` of every request, a Keccak-256
-input of 119 bytes that starts with `SK.prf` (`PrfHit`). Their answers are presampled into a
+input of 121 bytes that starts with `SK.prf` (`PrfHit`). Their answers are presampled into a
 programmed cache; no input of the model's tweakable hash is one of them, by its length.
 -/
 
@@ -28,7 +28,7 @@ open Seeded
 /-- `SK.prf`, the randomizer's secret. -/
 abbrev PrfKey := leanXMSS.HashSig.PrfKey
 
-/-- Every derivation answer: the keys' (`P` and `SK.prf` its first 50 bytes), the chain starts of
+/-- Every derivation answer: the keys' (`P` and `SK.prf` its first 52 bytes), the chain starts of
 each one-time key, the randomizer base of each request. -/
 structure Derivations where
   param : HashOutput
@@ -60,7 +60,7 @@ theorem length_addressBytes (fields : leanXMSS.Generic.AddressFields) :
     (leanXMSS.Generic.addressBytes fields).length = 22 := by
   rw [addressBytes_eq, length_fieldBytes]
 
-theorem length_keysTag : leanXMSS.Generic.keysTag.length = 18 := rfl
+theorem length_keysTag : leanXMSS.Generic.keysTag.length = 20 := rfl
 
 theorem keysInput_eq (seed : MasterSeed) :
     keysInput seed = (xofTag ++ leanXMSS.Generic.keysTag ++
@@ -69,7 +69,7 @@ theorem keysInput_eq (seed : MasterSeed) :
   rfl
 
 theorem otsInput_eq (parameter : PublicParameter) (seed : MasterSeed) (key : LeafIndex) :
-    otsInput parameter seed key = (xofTag ++ bytesLE 18 parameter ++
+    otsInput parameter seed key = (xofTag ++ bytesLE 20 parameter ++
       leanXMSS.Generic.addressBytes (leanXMSS.Generic.addressFields 5 key 0 0)) ++
         bytesLE 32 seed := by
   simp only [otsInput, leanXMSS.Generic.secretsInput, leanXMSS.Generic.thInput,
@@ -77,19 +77,19 @@ theorem otsInput_eq (parameter : PublicParameter) (seed : MasterSeed) (key : Lea
   rfl
 
 theorem rndInput_eq (parameter : PublicParameter) (prf : PrfKey) (request : SignRequest) :
-    rndInput parameter prf request = keccakTag ++ (bytesLE 32 prf ++ (bytesLE 18 parameter ++
+    rndInput parameter prf request = keccakTag ++ (bytesLE 32 prf ++ (bytesLE 20 parameter ++
       leanXMSS.Generic.frame ++ bytesLE 36 request.message) ++
         bytesBE 4 (BitVec.ofNat 32 request.leafIndex.val)) := by
   simp only [rndInput, leanXMSS.Generic.randomizerInput, List.append_assoc]
   rfl
 
-theorem length_keysInput (seed : MasterSeed) : (keysInput seed).length = 73 := by
+theorem length_keysInput (seed : MasterSeed) : (keysInput seed).length = 75 := by
   rw [keysInput_eq]
   simp only [List.length_append, length_addressBytes, length_keysTag, length_bytesLE]
   rfl
 
 theorem length_otsInput (parameter : PublicParameter) (seed : MasterSeed) (key : LeafIndex) :
-    (otsInput parameter seed key).length = 73 := by
+    (otsInput parameter seed key).length = 75 := by
   rw [otsInput_eq]
   simp only [List.length_append, length_addressBytes, length_bytesLE_parameter, length_bytesLE]
   rfl
@@ -97,7 +97,7 @@ theorem length_otsInput (parameter : PublicParameter) (seed : MasterSeed) (key :
 theorem length_frame : leanXMSS.Generic.frame.length = 28 := rfl
 
 theorem length_rndInput (parameter : PublicParameter) (prf : PrfKey) (request : SignRequest) :
-    (rndInput parameter prf request).length = 119 := by
+    (rndInput parameter prf request).length = 121 := by
   rw [rndInput_eq]
   simp only [List.length_append, length_bytesLE, length_bytesLE_parameter, length_frame,
     length_bytesLE_message, length_bytesBE_leafIndex, length_keccakTag]
@@ -117,12 +117,12 @@ def Tweakable (input : HashInput) : Prop :=
     input = tweakableHashInput parameter domain payload
 
 theorem tweakable_length {input : HashInput} (h : Tweakable input) :
-    input.length = 59 ∨ input.length = 77 ∨ input.length = 1337 := by
+    input.length = 63 ∨ input.length = 83 ∨ input.length = 1643 := by
   obtain ⟨parameter, domain, payload, hlen, rfl⟩ := h
   rw [length_tweakableHashInput]
   rcases hlen with h | h | h <;> rw [h] <;> simp
 
-theorem not_tweakable_of_length {input : HashInput} (h : input.length = 73 ∨ input.length = 119) :
+theorem not_tweakable_of_length {input : HashInput} (h : input.length = 75 ∨ input.length = 121) :
     ¬Tweakable input := fun ht => by
   rcases tweakable_length ht with h' | h' | h' <;> rcases h with h | h <;> rw [h] at h' <;>
     exact absurd h' (by decide)
@@ -189,17 +189,17 @@ theorem rnd_ne_keys (parameter : PublicParameter) (prf : PrfKey) (seed : MasterS
 
 /-! ## Secret hits -/
 
-/-- The input names the seed `S`: 73 bytes ending with `S`, as the keys' and the chain starts'
+/-- The input names the seed `S`: 75 bytes ending with `S`, as the keys' and the chain starts'
 derivations are. -/
 def SeedHit (input : HashInput) (seed : MasterSeed) : Prop :=
-  input.length = 73 ∧ input.drop 41 = bytesLE 32 seed
+  input.length = 75 ∧ input.drop 43 = bytesLE 32 seed
 
-/-- The input names `SK.prf`: 119 bytes with `SK.prf` after the tag, as a randomizer base's
+/-- The input names `SK.prf`: 121 bytes with `SK.prf` after the tag, as a randomizer base's
 derivation is. -/
 def PrfHit (input : HashInput) (prf : PrfKey) : Prop :=
-  input.length = 119 ∧ (input.drop 1).take 32 = bytesLE 32 prf
+  input.length = 121 ∧ (input.drop 1).take 32 = bytesLE 32 prf
 
-theorem seedHit_of_eq {prefix_ : HashInput} (hprefix : prefix_.length = 41) (seed : MasterSeed) :
+theorem seedHit_of_eq {prefix_ : HashInput} (hprefix : prefix_.length = 43) (seed : MasterSeed) :
     SeedHit (prefix_ ++ bytesLE 32 seed) seed := by
   refine ⟨by simp [hprefix, length_bytesLE], ?_⟩
   rw [← hprefix, List.drop_left]

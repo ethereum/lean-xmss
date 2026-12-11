@@ -33,7 +33,7 @@ theorem Concrete.honestKeygen_queryBound_zero_unaddressed
     (Concrete.honestKeygen parameter secret :
       OracleComp HashSpec _).IsQueryBoundP
         (fun input => ¬ KeygenAddressedHashInput parameter input) 0 :=
-  have haddressed (domain : HashDomain) (payload : HashInput) (hpayload : payload.length ≠ 82) :
+  have haddressed (domain : HashDomain) (payload : HashInput) (hpayload : payload.length ≠ 86) :
       ¬ ¬ KeygenAddressedHashInput parameter (tweakableHashInput parameter domain payload) :=
     fun h => h ⟨domain, (atHashAddress_tweakableHashInput_iff parameter _ _ _).2 ⟨rfl, hpayload⟩⟩
   Concrete.honestKeygen_queryBound_zero parameter _

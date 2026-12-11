@@ -55,7 +55,7 @@ theorem isSearchInput_linePoint {P root : Bytes} (hP : P.length = N)
   omega
 
 /-- Digest inputs of messages of one length, leaf indices below `2^32` and randomizers below
-`2^144` are distinct. -/
+`2^160` are distinct. -/
 theorem digestInput_inj {P root : Bytes} {e e' : ℕ} {m m' : Bytes} {r r' : ℕ}
     (he : e < 2 ^ H) (he' : e' < 2 ^ H) (hm : m.length = m'.length) (hr : r < 2 ^ (8 * N))
     (hr' : r' < 2 ^ (8 * N))

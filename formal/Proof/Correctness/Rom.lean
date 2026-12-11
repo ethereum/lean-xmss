@@ -39,7 +39,7 @@ def cellPoint (k : Cell) (j : ℕ) : Bytes :=
 
 /-- A cell has `2^31` points, when its parameter, leaf index, message and high part are a signer's. -/
 def cellSize (k : Cell) : ℕ :=
-  if k.1.length = N ∧ k.2.2.1 < 2 ^ 32 ∧ k.2.2.2.1.length = MSG_LEN ∧ k.2.2.2.2 < 2 ^ 113 then
+  if k.1.length = N ∧ k.2.2.1 < 2 ^ 32 ∧ k.2.2.2.1.length = MSG_LEN ∧ k.2.2.2.2 < 2 ^ 129 then
     2 ^ 31
   else 0
 
@@ -49,7 +49,7 @@ noncomputable def cellGain (_ : Cell) : Option (BitVec 256) → ℝ≥0∞
   | none => rho
 
 theorem of_lt_cellSize {k : Cell} {j : ℕ} (hj : j < cellSize k) :
-    (k.1.length = N ∧ k.2.2.1 < 2 ^ 32 ∧ k.2.2.2.1.length = MSG_LEN ∧ k.2.2.2.2 < 2 ^ 113) ∧
+    (k.1.length = N ∧ k.2.2.1 < 2 ^ 32 ∧ k.2.2.2.1.length = MSG_LEN ∧ k.2.2.2.2 < 2 ^ 129) ∧
       j < 2 ^ 31 := by
   unfold cellSize at hj
   split_ifs at hj with h
@@ -123,7 +123,7 @@ theorem search_none_cached (P root : Bytes) (e : ℕ) (m : Bytes) (R0 : ℕ) :
 
 /-- The block of `2^31` randomizers above `R0`'s: `R0 + c` for an attempt `c < 2^32`. -/
 theorem exists_attempt (R0 j : ℕ) (hj : j < 2 ^ 31) :
-    ∃ c < 2 ^ 32, (R0 + c) % 2 ^ (8 * N) = ((R0 / 2 ^ 31 + 1) % 2 ^ 113) * 2 ^ 31 + j := by
+    ∃ c < 2 ^ 32, (R0 + c) % 2 ^ (8 * N) = ((R0 / 2 ^ 31 + 1) % 2 ^ 129) * 2 ^ 31 + j := by
   refine ⟨2 ^ 31 - R0 % 2 ^ 31 + j, by omega, ?_⟩
   norm_num [N] at hj ⊢
   omega
@@ -164,15 +164,15 @@ theorem full_of_signFails (f : Vector UInt8 32 × Fin (2 ^ H) × Vector UInt8 MS
     subst ho
     have hall := search_none_cached _ _ _ _ _ ATTEMPTS 0 y.2 s hs (by rw [hs1])
     set R0 := toNat (y.1.take N)
-    have hhi : (R0 / 2 ^ 31 + 1) % 2 ^ 113 < 2 ^ 113 := Nat.mod_lt _ (by positivity)
-    refine ⟨(z.1.2.P, z.1.2.root, e, m.toList, (R0 / 2 ^ 31 + 1) % 2 ^ 113), ?_, fun j hj ↦ ?_⟩
+    have hhi : (R0 / 2 ^ 31 + 1) % 2 ^ 129 < 2 ^ 129 := Nat.mod_lt _ (by positivity)
+    refine ⟨(z.1.2.P, z.1.2.root, e, m.toList, (R0 / 2 ^ 31 + 1) % 2 ^ 129), ?_, fun j hj ↦ ?_⟩
     · unfold cellSize
       rw [ite_eq_left ⟨hP, he.trans_eq (by norm_num [H]), hm, hhi⟩]
       positivity
     obtain ⟨-, hj⟩ := of_lt_cellSize hj
     obtain ⟨t, ht, hEq⟩ := exists_attempt R0 j hj
     obtain ⟨u, hu, hcw⟩ := hall t (ht.trans_eq (by norm_num [ATTEMPTS]))
-    have hpt : cellPoint (z.1.2.P, z.1.2.root, e, m.toList, (R0 / 2 ^ 31 + 1) % 2 ^ 113) j =
+    have hpt : cellPoint (z.1.2.P, z.1.2.root, e, m.toList, (R0 / 2 ^ 31 + 1) % 2 ^ 129) j =
         dIn z.1.2.P z.1.2.root e m.toList R0 (0 + t) := by
       rw [cellPoint, dIn, Nat.zero_add, hEq]
     rw [hpt, hu]

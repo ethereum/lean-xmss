@@ -68,17 +68,17 @@ example {bound : ℕ → ℝ≥0∞} {N Kg s V : ℕ} (hrom : RomBoundAdv R.cut 
       bound q + ((Kg + (q + s * N) + V : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509 :=
   advantageAtMost_of_romBoundAdv digestBytesEquivBitVec R S hrom hK hs hV
 
-/-- One Keccak-256 call on 122 bytes and one SHAKE256 call on 72 bytes read to 1296 bytes (ten
-blocks) make eleven permutation calls. -/
-example (a b : List UInt8) (ha : a.length = 122) (hb : b.length = 72) (k : K)
-    (hk : R.len k = 1296) :
+/-- One Keccak-256 call on 128 bytes and one SHAKE256 call on 74 bytes read to 1600 bytes (twelve
+blocks) make thirteen permutation calls. -/
+example (a b : List UInt8) (ha : a.length = 128) (hb : b.length = 74) (k : K)
+    (hk : R.len k = 1600) :
     QueryCostAtMost (simulateQ (twoHashOverPermutation digestBytesEquivBitVec R.len R.rd)
       (do
         let x ← (liftM ((TwoHashSpec (BitVec 256) R₂ K).query (.inl a)) :
           OracleComp (TwoHashSpec (BitVec 256) R₂ K) (BitVec 256))
         let y ← (liftM ((TwoHashSpec (BitVec 256) R₂ K).query (.inr (b, k))) :
           OracleComp (TwoHashSpec (BitVec 256) R₂ K) R₂)
-        pure (x, y))) permutationCallCost 11 := by
+        pure (x, y))) permutationCallCost 13 := by
   refine simulateQ_twoHashOverPermutation_cost _ _ _ ?_
   refine ((isWeightBound_query (hashPermutationCost R.len) (.inl a)).bind fun _ ↦
     (isWeightBound_query (hashPermutationCost R.len) (.inr (b, k))).bind fun _ ↦
@@ -145,16 +145,16 @@ example {bound : ℕ → ℝ≥0∞} {Kg s V : ℕ}
     schemeWithHash hrom (fun seed ↦ scheme_eq ▸ hK seed) (fun sk r ↦ scheme_eq ▸ hs sk r)
     (fun pk f ↦ scheme_eq ▸ hV pk f)
 
-/-- A Keccak-256 call on 122 bytes (the message digest's input) and a SHAKE256 call on 72 bytes
-read to a one-time key's 1296 bytes of chain starts make eleven calls of `π`. -/
-example (a b : List UInt8) (ha : a.length = 122) (hb : b.length = 72) :
+/-- A Keccak-256 call on 128 bytes (the message digest's input) and a SHAKE256 call on 74 bytes
+read to a one-time key's 1600 bytes of chain starts make thirteen calls of `π`. -/
+example (a b : List UInt8) (ha : a.length = 128) (hb : b.length = 74) :
     QueryCostAtMost (simulateQ (twoHashOverPermutation keccakReading xofReadingOf.len xofReadingOf.rd)
       (do
         let x ← (liftM ((TwoHashSpec HashOutput XofOutput XofRead).query (.inl a)) :
           OracleComp (TwoHashSpec HashOutput XofOutput XofRead) HashOutput)
         let y ← (liftM ((TwoHashSpec HashOutput XofOutput XofRead).query (.inr (b, .chains))) :
           OracleComp (TwoHashSpec HashOutput XofOutput XofRead) XofOutput)
-        pure (x, y))) permutationCallCost 11 := by
+        pure (x, y))) permutationCallCost 13 := by
   refine simulateQ_twoHashOverPermutation_cost _ _ _ ?_
   refine ((isWeightBound_query (hashPermutationCost xofReadingOf.len) (.inl a)).bind fun _ ↦
     (isWeightBound_query (hashPermutationCost xofReadingOf.len) (.inr (b, .chains))).bind fun _ ↦
@@ -162,14 +162,14 @@ example (a b : List UInt8) (ha : a.length = 122) (hb : b.length = 72) :
   simp [hashPermutationCost, xofReadingOf, XofRead.bytes, xofBytes, ha, hb]
 
 /-- The honest parties of `Scheme/Spec.lean`: key generation and a verification make at most
-`237 · 2^32` and 112 calls of `π`. -/
-example : CostsAtMost leanXMSS.Spec.scheme 1_017_907_249_152 112 :=
+`266 · 2^32` and 126 calls of `π`. -/
+example : CostsAtMost leanXMSS.Spec.scheme 1_142_461_300_736 126 :=
   leanXMSS.Spec.costsAtMost
 
-/-- An accepting verification of `Scheme/Spec.lean` makes at least 112 calls of `π`, so security on
-every path with a slack of at most 112 is security in the mode `{direct, verifier}`. -/
+/-- An accepting verification of `Scheme/Spec.lean` makes at least 126 calls of `π`, so security on
+every path with a slack of at most 126 is security in the mode `{direct, verifier}`. -/
 example {slack bits : ℕ} (h : StronglyUnforgeableOnPaths leanXMSS.Spec.scheme slack bits)
-    (hslack : slack ≤ 112) :
+    (hslack : slack ≤ 126) :
     StronglyUnforgeable leanXMSS.Spec.scheme {.direct, .verifier} bits :=
   stronglyUnforgeable_directVerifier h
     (fun σ pk e m s ↦ leanXMSS.Spec.verify_accept_calls (permutationImpl σ) pk e m s) hslack

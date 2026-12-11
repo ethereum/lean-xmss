@@ -8,9 +8,9 @@ public import Proof.Spec.Counted
 # The calls of the building blocks
 
 The calls of `π` of the building blocks of `Scheme/Spec.lean`, whatever `π` answers: the tweakable
-hash (one call for an input of at most 95 bytes after the parameter and the address, 10 for a leaf),
-the secrets of a one-time key (10 calls: one absorbed block and 9 more blocks for 1,296 bytes), a
-chain, a one-time public key (236 calls), the digits, a one-time public key from a signature, the
+hash (one call for an input of at most 93 bytes after the parameter and the address, 13 for a leaf),
+the secrets of a one-time key (12 calls: one absorbed block and 11 more blocks for 1,600 bytes), a
+chain, a one-time public key (265 calls), the digits, a one-time public key from a signature, the
 levels of a tree and a climb.
 -/
 
@@ -21,7 +21,7 @@ open Model
 /-- The tweakable hash under an `N`-byte parameter and a 22-byte address. -/
 theorem runs_th_input {P address : Bytes} (x : Bytes) (hP : P.length = N)
     (ha : address.length = 22) :
-    Runs (th P address x) fun h n ↦ h.length = N ∧ n = (40 + x.length) / 136 + 1 :=
+    Runs (th P address x) fun h n ↦ h.length = N ∧ n = (42 + x.length) / 136 + 1 :=
   (runs_th P address x).mono fun _ _ h ↦ ⟨h.1, by
     rw [h.2, List.length_append, List.length_append, hP, ha]
     rfl⟩
@@ -35,7 +35,7 @@ theorem runs_th_short {P address x : Bytes} (hP : P.length = N) (ha : address.le
     omega⟩
 
 /-- `count` secrets under an `N`-byte parameter, a 32-byte seed and a 22-byte address: one absorbed
-block and `⌊(18 count − 1) / 136⌋` more. -/
+block and `⌊(20 count − 1) / 136⌋` more. -/
 theorem runs_secrets {P S address : Bytes} (count : ℕ) (hP : P.length = N) (hS : S.length = 32)
     (ha : address.length = 22) :
     Runs (secrets P S count address) fun v n ↦
@@ -45,9 +45,9 @@ theorem runs_secrets {P S address : Bytes} (count : ℕ) (hP : P.length = N) (hS
       rw [h.2, List.length_append, List.length_append, hP, ha, hS]
       rfl⟩
 
-/-- The `V` secrets of a one-time key: 10 calls. -/
+/-- The `V` secrets of a one-time key: 12 calls. -/
 theorem runs_wotsSecrets {P S : Bytes} (e : ℕ) (hP : P.length = N) (hS : S.length = 32) :
-    Runs (wotsSecrets P S e) fun v n ↦ v.length = V ∧ (∀ x ∈ v, x.length = N) ∧ n = 10 :=
+    Runs (wotsSecrets P S e) fun v n ↦ v.length = V ∧ (∀ x ∈ v, x.length = N) ∧ n = 12 :=
   (runs_secrets V hP hS (adrs_length _ _ _ _)).mono fun _ _ h ↦ ⟨h.1, h.2.1, by rw [h.2.2]; rfl⟩
 
 /-- A chain from `start` to `stop`: one call per step. -/
@@ -59,17 +59,17 @@ theorem runs_chain {P : Bytes} (e i : ℕ) {value : Bytes} (start stop : ℕ) (h
     fun _ _ h ↦ ⟨h.1, by rw [h.2, List.length_range', Nat.mul_one]⟩
   exact runs_th_short hP (adrs_length _ _ _ _) (by rw [hv']; decide)
 
-/-- The leaf of a one-time key, the hash of its `V` chain ends: 10 calls for its `40 + V N` bytes. -/
+/-- The leaf of a one-time key, the hash of its `V` chain ends: 13 calls for its `42 + V N` bytes. -/
 theorem runs_leaf {P : Bytes} (e : ℕ) {ends : List Bytes} (hP : P.length = N)
     (hlen : ends.length = V) (hends : ∀ x ∈ ends, x.length = N) :
-    Runs (th P (adrs WOTS_PK e) ends.flatten) fun v n ↦ v.length = N ∧ n = 10 :=
+    Runs (th P (adrs WOTS_PK e) ends.flatten) fun v n ↦ v.length = N ∧ n = 13 :=
   (runs_th_input _ hP (adrs_length _ _ _ _)).mono fun _ _ h ↦ ⟨h.1, by
     rw [h.2, flatten_length_const N ends hends, hlen]
     rfl⟩
 
-/-- A one-time public key: the secrets, `V · (W − 1)` chain steps and the leaf; 236 calls. -/
+/-- A one-time public key: the secrets, `V · (W − 1)` chain steps and the leaf; 265 calls. -/
 theorem runs_wotsPk {P S : Bytes} (e : ℕ) (hP : P.length = N) (hS : S.length = 32) :
-    Runs (wotsPk P S e) fun v n ↦ v.length = N ∧ n = 236 := by
+    Runs (wotsPk P S e) fun v n ↦ v.length = N ∧ n = 265 := by
   unfold wotsPk
   refine (runs_wotsSecrets e hP hS).bind fun starts n hs ↦
     (Runs.mapM (Q := fun _ b ↦ b.length = N) (fun _ ↦ 3) _ fun p hp ↦
@@ -118,13 +118,13 @@ theorem sum_map_zipIdx {α : Type} (l : List α) (g : ℕ → ℕ) :
   simp
 
 /-- The one-time public key from a signature's `V N` bytes of chain values: the digits, then, once
-they sum to `T`, the `V · (W − 1) − T = 69` steps to the chain ends and the 10 calls of the leaf; 80
+they sum to `T`, the `V · (W − 1) − T = 80` steps to the chain ends and the 13 calls of the leaf; 94
 calls when it returns a key, one when it does not. -/
 theorem runs_wotsPkFromSig {P root m R values : Bytes} (e : ℕ) (hP : P.length = N)
     (hroot : root.length ≤ N) (hm : m.length = MSG_LEN) (hR : R.length = N)
     (hvalues : values.length = V * N) :
     Runs (wotsPkFromSig P root e m R values) fun r n ↦
-      (r = none ∧ n = 1) ∨ ∃ leaf, r = some leaf ∧ leaf.length = N ∧ n = 80 := by
+      (r = none ∧ n = 1) ∨ ∃ leaf, r = some leaf ∧ leaf.length = N ∧ n = 94 := by
   unfold wotsPkFromSig
   refine (runs_digits e hP hroot hm hR).bind fun x n hx ↦ ?_
   split

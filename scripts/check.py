@@ -57,7 +57,7 @@ parameters = dict(N=S.N, V=S.CHAINS, W=S.CHAIN_LENGTH, T=S.TARGET_SUM, H=S.H, CA
                   MSG_LEN=S.MESSAGE, SIG=S.SIZE, ATTEMPTS=S.ATTEMPTS)
 figures = {
     "BITS": S.BITS, "KEYGEN": S.keygen(), "VERIFY": S.VERIFY,
-    "SIGN_WITHIN": S.sign_within(144),
+    "SIGN_WITHIN": S.sign_within(160),
     "PARAMETERS": "".join(f"example : leanXMSS.Spec.{f} = {v} := rfl\n" for f, v in parameters.items()),
 }
 statements = read("scripts", "StatementsCheck.lean.in")

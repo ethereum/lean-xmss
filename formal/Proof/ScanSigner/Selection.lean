@@ -13,7 +13,7 @@ For one message and one cache, the scan `base, base + 1, ...` of
 `Concrete.precomputedSignBoundedAttempts` returns a cached hit `y` with exactly the probability
 `reach nextRand landing (scanStatus ...) y A base` of `LoopWalk`: a fresh position lands with
 probability `landing`, and the cache grows only at positions the walk has left and, within
-`2^144` attempts, never revisits.
+`2^160` attempts, never revisits.
 -/
 
 namespace leanXMSS.Security

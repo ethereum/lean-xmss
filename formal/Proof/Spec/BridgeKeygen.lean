@@ -67,12 +67,12 @@ theorem seed_toList (seed : Vector UInt8 32) : seed.toList = littleEndianBytes 3
   rw [le32_eq]
   exact (le_ofBytes (by simp)).symm
 
-theorem keysTag_eq : TAG ++ List.replicate 2 0 ++ be 4 0 ++ be 4 (2 ^ H - 1) = keysTag := by
+theorem keysTag_eq : TAG ++ List.replicate 4 0 ++ be 4 0 ++ be 4 (2 ^ H - 1) = keysTag := by
   decide +kernel
 
 theorem keysInput_eq (seed : Vector UInt8 32) :
     keysInput (decSeed seed) =
-      TAG ++ List.replicate 2 0 ++ be 4 0 ++ be 4 (2 ^ H - 1) ++ adrs KEYS ++ seed.toList := by
+      TAG ++ List.replicate 4 0 ++ be 4 0 ++ be 4 (2 ^ H - 1) ++ adrs KEYS ++ seed.toList := by
   rw [keysTag_eq, adrs_eq, seed_toList]
   rfl
 
@@ -98,7 +98,7 @@ theorem runFixed_keygen (seed : Vector UInt8 32) :
       (encPublicKey (keygenFromSeed (m := Id) (idπ σ) (decSeed seed)).1,
         encSecretKey σ (keygenFromSeed (m := Id) (idπ σ) (decSeed seed)).2) := by
   set o := runFixed σ (shake256 (keysInput (decSeed seed)) XofRead.keys.bytes) with ho
-  have hlen : o.length = 50 := shake256_length σ _ _
+  have hlen : o.length = 52 := shake256_length σ _ _
   have hP : o.take N = encDigest (keyParameter (xofReading o)) := (encDigest_keyParameter hlen).symm
   have hprf : o.drop N = le 32 (keyPrf (xofReading o)).toNat := (le_keyPrf hlen).symm
   have hs : seed.toList = le 32 (decSeed seed).toNat := by rw [seed_toList, le32_eq]

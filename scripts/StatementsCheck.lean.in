@@ -23,7 +23,7 @@ info: leanXMSS.fixedCosts : leanXMSS.Model.CostsAtMost leanXMSS.Spec.scheme @KEY
 
 /--
 info: leanXMSS.signingCost : leanXMSS.Model.SignsWithin leanXMSS.Spec.scheme @SIGN_WITHIN@ fun q =>
-  (↑q + 1) * 2⁻¹ ^ 144
+  (↑q + 1) * 2⁻¹ ^ 160
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXMSS.signingCost

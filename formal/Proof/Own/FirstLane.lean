@@ -24,16 +24,16 @@ namespace leanXMSS.Security.CappedChain
 /-! ## The verifier's charge in the first lane -/
 
 /-- The first lane's charge on the verifier: its digest, its chains' remaining
-`verificationChainHashes = 69` steps and its leaf; its Merkle nodes are never hazards. -/
+`verificationChainHashes = 80` steps and its leaf; its Merkle nodes are never hazards. -/
 def verifierHazardCalls : Nat := 1 + (verificationChainHashes + 1)
 
-theorem verifierHazardCalls_eq : verifierHazardCalls = 71 := by
+theorem verifierHazardCalls_eq : verifierHazardCalls = 82 := by
   simp [verifierHazardCalls, verificationChainHashes, numChains, chainLength, winternitzBits,
     targetSum]
 
 /-- A Merkle node input is never one the first lane charges. -/
 theorem not_firstLaneHazardInput_merkle (parameter : PublicParameter) (root : Digest) (level : MerkleLevel)
-    (node : MerkleNode) (payload : HashInput) (hpayload : payload.length ≠ 82) :
+    (node : MerkleNode) (payload : HashInput) (hpayload : payload.length ≠ 86) :
     ¬FirstLaneHazardInput parameter root (tweakableHashInput parameter (.merkle level node) payload) := by
   rintro (hencoding | hchain | hleaf)
   · obtain ⟨leafIndex, hleafIndex⟩ := Option.isSome_iff_exists.mp hencoding

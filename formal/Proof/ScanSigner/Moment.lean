@@ -16,9 +16,9 @@ spending one unit of budget), so `X C + (1 - p) X²` is bounded in mean by `A n`
 
 namespace leanXMSS.Security.Partner
 
-noncomputable def momentK : ℝ := 2 ^ 84
+noncomputable def momentK : ℝ := 2 ^ 100
 
-noncomputable def momentκ : ℝ := 1 / 2 ^ 80
+noncomputable def momentκ : ℝ := 1 / 2 ^ 96
 
 noncomputable def momentA (p : ℝ) (Q : ℕ) : ℝ := (2 - p) * Q + momentK
 
@@ -28,16 +28,16 @@ noncomputable def Λ (p : ℝ) (Q V C n F : ℕ) : ℝ :=
     + momentκ * (V / p - n) ^ 2 * F
 
 theorem encoding_step {p : ℝ} {Q V C n F : ℕ} (hp : 1 / 2 ^ 17 ≤ p) (hp' : p ≤ 1 / 2 ^ 16)
-    (hQ : Q ≤ 2 ^ 143) (hC : C ≤ n) (hF : 1 ≤ F) (hnF : n + F ≤ Q) :
+    (hQ : Q ≤ 2 ^ 159) (hC : C ≤ n) (hF : 1 ≤ F) (hnF : n + F ≤ Q) :
     p * Λ p Q (V + 1) (C + 1) (n + 1) (F - 1) + (1 - p) * Λ p Q V (C + 1) (n + 1) (F - 1)
       ≤ Λ p Q V C n F := by
   have hp0 : 0 < p := lt_of_lt_of_le (by positivity) hp
   have hp1 : p ≤ 1 := hp'.trans (by norm_num)
   have hFc : ((F - 1 : ℕ) : ℝ) = F - 1 := by rw [Nat.cast_sub hF, Nat.cast_one]
   have hCn : (C : ℝ) ≤ n := by exact_mod_cast hC
-  have hFQ : (F : ℝ) - 1 ≤ 2 ^ 143 := by
+  have hFQ : (F : ℝ) - 1 ≤ 2 ^ 159 := by
     have : (F : ℝ) ≤ Q := by exact_mod_cast (Nat.le_add_left F n).trans hnF
-    have : (Q : ℝ) ≤ 2 ^ 143 := by exact_mod_cast hQ
+    have : (Q : ℝ) ≤ 2 ^ 159 := by exact_mod_cast hQ
     linarith
   have hF1 : (0 : ℝ) ≤ F - 1 := by
     have : (1 : ℝ) ≤ F := by exact_mod_cast hF
@@ -66,23 +66,23 @@ theorem encoding_step {p : ℝ} {Q V C n F : ℕ} (hp : 1 / 2 ^ 17 ≤ p) (hp' :
         + momentκ * (F - 1) * mul_inv_cancel₀ hp0.ne'
   -- AM-GM on the drift term.
   have hsq := sq_nonneg (momentκ * D - (3 - 2 * p) / 2)
-  have hκ : momentκ = 1 / 2 ^ 80 := rfl
-  have hamgm : (3 - 2 * p) * D - momentκ * D ^ 2 ≤ 9 * 2 ^ 78 := by
+  have hκ : momentκ = 1 / 2 ^ 96 := rfl
+  have hamgm : (3 - 2 * p) * D - momentκ * D ^ 2 ≤ 9 * 2 ^ 94 := by
     have h9 : (3 - 2 * p) ^ 2 ≤ 9 := by
       linarith only [mul_nonneg hp0.le (by linarith only [hp1] : (0 : ℝ) ≤ 3 - p)]
     have h1 : momentκ * ((3 - 2 * p) * D - momentκ * D ^ 2) ≤ 9 / 4 := by linarith only [hsq, h9]
     rw [hκ] at h1 ⊢
     linarith only [h1]
   have hbud : momentκ * (F - 1) * (1 - p) * u ≤ 2 ^ 80 := by
-    have : (F - 1) * (1 - p) * u ≤ 2 ^ 143 * 2 ^ 17 := by
-      have h1 : (F - 1) * (1 - p) ≤ 2 ^ 143 := by linarith only [mul_nonneg hF1 hp0.le, hFQ]
+    have : (F - 1) * (1 - p) * u ≤ 2 ^ 159 * 2 ^ 17 := by
+      have h1 : (F - 1) * (1 - p) ≤ 2 ^ 159 := by linarith only [mul_nonneg hF1 hp0.le, hFQ]
       have h2 : 0 ≤ (F - 1) * (1 - p) := mul_nonneg hF1 (by linarith)
-      calc (F - 1) * (1 - p) * u ≤ 2 ^ 143 * u := mul_le_mul_of_nonneg_right h1 hu0
-        _ ≤ 2 ^ 143 * 2 ^ 17 := by gcongr
+      calc (F - 1) * (1 - p) * u ≤ 2 ^ 159 * u := mul_le_mul_of_nonneg_right h1 hu0
+        _ ≤ 2 ^ 159 * 2 ^ 17 := by gcongr
     rw [hκ, mul_assoc, mul_assoc, ← mul_assoc ((F : ℝ) - 1)]
     linarith only [this]
   have hlin : (1 - p) * u ≤ 2 ^ 17 := by linarith only [hu21, hpu]
-  have hK : momentK = 2 ^ 84 := rfl
+  have hK : momentK = 2 ^ 100 := rfl
   have hCn' : (C : ℝ) - (2 - p) * (2 * n) ≤ -(3 - 2 * p) * n := by linarith only [hCn]
   have : (3 - 2 * p) * x - (3 - 2 * p) * n = (3 - 2 * p) * D := by rw [hD]; ring
   linarith

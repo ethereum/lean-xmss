@@ -45,16 +45,16 @@ noncomputable def enumerateSuffixPositions (x : Encoding) (hx : Valid x) :
     SuffixPosition x ≃ Fin verificationChainHashes :=
   Fintype.equivFinOfCardEq (card_suffixPosition x hx)
 
-/-! A digest is its `v = 72` two-bit digits: `digestEncoding` is injective, and a digest decodes to
+/-! A digest is its `v = 80` two-bit digits: `digestEncoding` is injective, and a digest decodes to
 its digits when they are a codeword (`decodeDigest_eq_some_iff`). -/
 
 theorem digestEncoding_injective : Function.Injective digestEncoding := by
   intro left right hencoding
   apply BitVec.eq_of_getLsbD_eq
   intro bit hbit
-  have hbelow144 : bit < 144 := by simpa [digestBits] using hbit
+  have hbelow160 : bit < 160 := by simpa [digestBits] using hbit
   let chain : ChainIndex := ⟨4 * (bit / 8) + (3 - bit % 8 / 2), by
-    change 4 * (bit / 8) + (3 - bit % 8 / 2) < 72
+    change 4 * (bit / 8) + (3 - bit % 8 / 2) < 80
     omega⟩
   let offsetBit := bit % winternitzBits
   have hoffsetBit : offsetBit < winternitzBits := Nat.mod_lt bit (by decide)
@@ -99,7 +99,7 @@ theorem decodeDigest_zero_eq_none : decodeDigest (0 : Digest) = none := by
       rw [hsum] at hview
       exact (by decide : (0 : Nat) ≠ targetSum) hview.2
 
-/-- A valid target-sum encoding determines one exact 144-bit digest. -/
+/-- A valid target-sum encoding determines one exact 160-bit digest. -/
 theorem digest_eq_of_decodeDigest_eq_some {left right : Digest} {x : Encoding}
     (hleft : decodeDigest left = some x) (hright : decodeDigest right = some x) :
   left = right := by

@@ -10,20 +10,20 @@ is not the one written here.
 
 /--
 info: leanXMSS.security : leanXMSS.Model.StronglyUnforgeable leanXMSS.Spec.scheme
-  {leanXMSS.Model.QueryKind.direct, leanXMSS.Model.QueryKind.verifier} 143
+  {leanXMSS.Model.QueryKind.direct, leanXMSS.Model.QueryKind.verifier} 159
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXMSS.security
 
 /--
-info: leanXMSS.fixedCosts : leanXMSS.Model.CostsAtMost leanXMSS.Spec.scheme 1017907249152 112
+info: leanXMSS.fixedCosts : leanXMSS.Model.CostsAtMost leanXMSS.Spec.scheme 1142461300736 126
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXMSS.fixedCosts
 
 /--
-info: leanXMSS.signingCost : leanXMSS.Model.SignsWithin leanXMSS.Spec.scheme 13214386 fun q =>
-  (↑q + 1) * 2⁻¹ ^ 144
+info: leanXMSS.signingCost : leanXMSS.Model.SignsWithin leanXMSS.Spec.scheme 9627535 fun q =>
+  (↑q + 1) * 2⁻¹ ^ 160
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXMSS.signingCost
@@ -79,14 +79,14 @@ example : leanXMSS.Spec.scheme.verify =
 
 /-! ## The parameters (`Scheme/Spec.lean`) -/
 
-example : leanXMSS.Spec.N = 18 := rfl
-example : leanXMSS.Spec.V = 72 := rfl
+example : leanXMSS.Spec.N = 20 := rfl
+example : leanXMSS.Spec.V = 80 := rfl
 example : leanXMSS.Spec.W = 4 := rfl
-example : leanXMSS.Spec.T = 147 := rfl
+example : leanXMSS.Spec.T = 160 := rfl
 example : leanXMSS.Spec.H = 32 := rfl
 example : leanXMSS.Spec.CACHED = 10 := rfl
 example : leanXMSS.Spec.MSG_LEN = 36 := rfl
-example : leanXMSS.Spec.SIG = 1890 := rfl
+example : leanXMSS.Spec.SIG = 2260 := rfl
 example : leanXMSS.Spec.ATTEMPTS = 4294967296 := rfl
 
 

@@ -4,25 +4,25 @@
     python3 evm/gen.py                 writes src/LeanXmss.sol and test/LeanXmss.t.sol (needs pycryptodome)
     python3 evm/gen.py --measure       runs `forge test` and writes gas.json
 
-The scheme is xmss.py's: hash values, the public parameter P and the randomizer R of 18 bytes; every tweakable hash
-is Keccak-256(P || ADRSc || payload) truncated to 18 bytes, ADRSc FIPS 205's 22-byte compressed address; one tree of
-height 32 over WOTS+C one-time keys of 72 chains of length 4 whose digits sum to 147; messages of 36 bytes, signatures
-of 1,890 bytes. Every key and signature here is made and checked by xmss.py, run with pycryptodome's Keccak-256 and
+The scheme is xmss.py's: hash values, the public parameter P and the randomizer R of 20 bytes; every tweakable hash
+is Keccak-256(P || ADRSc || payload) truncated to 20 bytes, ADRSc FIPS 205's 22-byte compressed address; one tree of
+height 32 over WOTS+C one-time keys of 80 chains of length 4 whose digits sum to 160; messages of 36 bytes, signatures
+of 2,260 bytes. Every key and signature here is made and checked by xmss.py, run with pycryptodome's Keccak-256 and
 hashlib's SHAKE256 in place of its pure-Python sponge. The keys are pruned (xmss.keygen_range: the reference
 signer's key over a range of leaf indices, the subtrees outside replaced by surrogate nodes): a verifier does not
 depend on the range, and the specification's key, over every leaf index, hashes 2^32 one-time keys.
 
 src/LeanXmss.sol is the verifier, `verify(bytes32 root, bytes32 P, uint32 e, bytes32 m0, bytes32 m1, bytes sig)`, in
 inline assembly, the parameters as literals and the loops unrolled (`verifier_source` explains its memory and its code).
-The public key root || P is two words, each value at the start of its word, whose 14 low bytes must be zero; the leaf
+The public key root || P is two words, each value at the start of its word, whose 12 low bytes must be zero; the leaf
 index e is a uint32; the message is two words, m0 its bytes 0 to 31 and m1 its bytes 32 to 35 at the start of its word,
 whose 28 low bytes must be zero: a key, an index and a message have one encoding. The signature must be where the ABI
 encoder puts it, the offset word 0xc0 (it starts at byte 0xe4 of the calldata). A bad signature, one of another length
 included, gives false; bad calldata (low bytes of the key or of m1 that are not zero, high bytes of e that are not
 zero, another offset, an encoding the ABI decoder refuses) reverts.
 
-    calldata: selector (4) | root (32) | P (32) | e (32) | m0 (32) | m1 (32) | 0xc0 (32) | 1,890 (32) | signature, zero-padded (1,920)
-    signature: R (18) | 72 chain values (18 each) | 32 siblings (18 each, bottom first)
+    calldata: selector (4) | root (32) | P (32) | e (32) | m0 (32) | m1 (32) | 0xc0 (32) | 2,260 (32) | signature, zero-padded (2,272)
+    signature: R (20) | 80 chain values (20 each) | 32 siblings (20 each, bottom first)
 
 test/LeanXmss.t.sol is a Foundry test. It checks valid signatures, of two keys and two messages each (one key over
 the leaf indices 0 to 1023, the other over the last 1,024, below 2^32), and one at the second randomizer whose digits
@@ -85,7 +85,7 @@ assert W == 1 << DB and V * DB == 8 * N and 32 < xmss.MSG_LEN <= 64
 TAIL = xmss.MSG_LEN - 32           # 4: the bytes of the message in m1
 
 SIG_AT = scheme.CALLDATA_HEAD       # 0xe4: the signature in the calldata, where the ABI encoder puts it
-MASK = ((1 << 8 * N) - 1) << (256 - 8 * N)          # the 18 bytes of a value at the start of its word
+MASK = ((1 << 8 * N) - 1) << (256 - 8 * N)          # the 20 bytes of a value at the start of its word
 
 
 def digit(d, i):
@@ -105,7 +105,7 @@ def digit_sum():
     No lane carries, for any word. A first fold adds the two digits of each lane of 4 bits, at most 6 < 2^4; a
     second adds the two 4-bit lanes of each byte (four digits), at most 12 < 2^8. Both keep only the first N bytes
     (their masks are zero below). The product by the sum of 2^(8 j), j < N, holds in its byte k the sum of the
-    bytes k to k + N - 1 below it in the word, at most 18 x 12 = 216 < 2^8, so no partial sum reaches the byte above,
+    bytes k to k + N - 1 below it in the word, at most 20 x 12 = 240 < 2^8, so no partial sum reaches the byte above,
     and its top byte, the sum of all the bytes of the code, is the sum of the digits; the product is taken mod 2^256,
     which drops only bits above it, so `shr(248, ...)` reads it whole."""
     assert DB == 2 and N * 4 * (W - 1) < 256
@@ -172,47 +172,47 @@ def address_word(typ, keypair=0, word2=0, word3=0):
 def verifier_source():
     """The Solidity source of the verifier: inline assembly, loops unrolled.
 
-    Memory: every tweakable hash input is P | ADRSc | payload, P (18 bytes) at 0x00, the 22-byte address at 0x12
-    and the payload from 0x28: a chain step hashes 0x3a bytes (one value), a node 0x4c (two). P is the word of the
-    calldata, its low bytes zero, stored at 0. An address is written whole as the top 22 bytes of a word at 0x12,
+    Memory: every tweakable hash input is P | ADRSc | payload, P (20 bytes) at 0x00, the 22-byte address at 0x14
+    and the payload from 0x2a: a chain step hashes 0x3e bytes (one value), a node 0x52 (two). P is the word of the
+    calldata, its low bytes zero, stored at 0. An address is written whole as the top 22 bytes of a word at 0x14,
     whose 10 low bytes fall on the payload's first bytes: it is written before its payload. Its fields (xmss.adrs,
     big-endian) are the type at bits 176 to 183, the key pair at 144 to 175, word 2 at 112 to 143 and word 3 at 80
-    to 111; the layer and the tree are zero. A chain's index is its word 2, set by `mstore8` at 0x23, and a step
-    its word 3, set by `mstore8` at 0x27: the address of the chains, (CHAIN, e) with zero words, is written once,
-    and nothing else writes the bytes 0x20 to 0x27 before the path.
+    to 111; the layer and the tree are zero. A chain's index is its word 2, set by `mstore8` at 0x25, and a step
+    its word 3, set by `mstore8` at 0x29: the address of the chains, (CHAIN, e) with zero words, is written once,
+    and nothing else writes the bytes 0x22 to 0x29 before the path.
 
-    A hash value stays a 32-byte word whose first 18 bytes count: `mstore(0x28, h)` puts it where the next hash
-    reads it (the 14 bytes after it are past the hashed length), so no value is shifted or masked. A value of the
-    calldata (a chain value) is loaded as a word, its 14 bytes after it the next bytes of the signature, which
+    A hash value stays a 32-byte word whose first 20 bytes count: `mstore(0x2a, h)` puts it where the next hash
+    reads it (the 12 bytes after it are past the hashed length), so no value is shifted or masked. A value of the
+    calldata (a chain value) is loaded as a word, its 12 bytes after it the next bytes of the signature, which
     no hash reads either.
 
-    The digest input is R | P | root | FRAME | m | BE32(e) at 0x00, 0x12, 0x24, 0x36, 0x52 and 0x76, 0x7a bytes: R
+    The digest input is R | P | root | FRAME | m | BE32(e) at 0x00, 0x14, 0x28, 0x3c, 0x58 and 0x7c, 0x80 bytes: R
     (a word of the signature), P and the root are words written in that order, each over the tail of the one
-    before, then FRAME (28 bytes, a constant word), m0 at 0x52 over the frame's 4 zero bytes, and m1 with e after
-    its 4 bytes, one word at 0x72. Its digits are the first 144 bits of the Keccak-256 output, 4 per byte, the most
+    before, then FRAME (28 bytes, a constant word), m0 at 0x58 over the frame's 4 zero bytes, and m1 with e after
+    its 4 bytes, one word at 0x78. Its digits are the first 160 bits of the Keccak-256 output, 4 per byte, the most
     significant first in the byte; their sum is taken in lanes over the whole code (`digit_sum`), which the test
     checks against a plain sum. P is then written back at 0, over R.
 
-    The one-time key's input, P | ADRSc(WOTS_PK, e) | the 72 chain ends, is a buffer at LEAF (after the scratch
+    The one-time key's input, P | ADRSc(WOTS_PK, e) | the 80 chain ends, is a buffer at LEAF (after the scratch
     space up to 0x5f; the digest input reaches into it, but the buffer is written after the digest): P, then its
-    address as a word at LEAF + 0x12, then the ends as words at LEAF + 0x28 + 18 i, in the order of i, each over
+    address as a word at LEAF + 0x14, then the ends as words at LEAF + 0x2a + 20 i, in the order of i, each over
     the tail of the one before (the last one's tail is past the hashed length).
 
     The chains: the digit of chain i is two bits of the digest, tested one at a time with a constant, in words
     where a set bit sends the test to its `if` or `default`: n3 = ~(d & (d >> 1)) has the low bit of a digit clear
-    iff the digit is 3 (the commonest, 44%), whose chain stores its value as its end after one test; another chain
+    iff the digit is 3 (the commonest, 42%), whose chain stores its value as its end after one test; another chain
     writes its index and its value to the payload, tests the high bit of the digit in nd = ~d (a digit of 0 or 1
     runs the step 1, the test of the low bit before it the step 0), and runs the last step, 2, whose hash is its
-    end: 1.85 tests per chain on average, the digits weighted by their law in a codeword (their entropy is 1.83
-    bits). A step writes its byte of the address, hashes and stores the hash at 0x28.
+    end: 1.88 tests per chain on average, the digits weighted by their law in a codeword (their entropy is 1.85
+    bits). A step writes its byte of the address, hashes and stores the hash at 0x2a.
 
     The path: at level z (1 to 32) the address (TREE, 0, z, e >> z) is written first, the constant of the level
-    or-ed with e << (80 - z), whose bits below z fall on the payload; then the value goes to 0x28 or 0x3a, byte
-    32 - z of Q (`places`: 0x28 + 0x12 times bit z - 1 of e), and the sibling, 18 bytes copied from the calldata,
-    to the other place (the place xor 0x12): on the right it overwrites the tail of the value, on the left the
+    or-ed with e << (80 - z), whose bits below z fall on the payload; then the value goes to 0x2a or 0x3e, byte
+    32 - z of Q (`places`: 0x2a + 0x14 times bit z - 1 of e), and the sibling, 20 bytes copied from the calldata,
+    to the other place (the place xor 0x14): on the right it overwrites the tail of the value, on the left the
     value's tail is past the hashed length.
 
-    The 14 low bytes of root and P and the 28 low bytes of m1 must be zero, else the call reverts: none enters a
+    The 12 low bytes of root and P and the 28 low bytes of m1 must be zero, else the call reverts: none enters a
     hash (those of P and the root are written over by the next field of the digest, m1's by e and past the hashed
     length, P's at 0 by an address) and the computed root, masked, is compared with the whole word root."""
     AD, PL = N, N + 22                                      # the address and the payload
@@ -226,7 +226,7 @@ def verifier_source():
     M_AT = 3 * N + len(FRAME)                               # the message in the digest input
     DIGEST = M_AT + xmss.MSG_LEN + 4
     assert AD + 32 > PL and LEAF >= PAIR - N + 32 and LEAF >= PL + 32 and W == 4 and PER == 4 and V <= 256
-    assert len(FRAME) <= 32 and 3 * N + 32 <= M_AT + 4 and TAIL == 4 and DIGEST == 122 and H == 32
+    assert len(FRAME) <= 32 and 3 * N + 32 <= M_AT + 4 and TAIL == 4 and DIGEST == 128 and H == 32
     assert max(xmss.CHAIN, xmss.WOTS_PK, xmss.TREE) < 256
     at_r, at_v, at_path = SIG_AT, SIG_AT + N, SIG_AT + N + N * V
     assert at_path + N * H == SIG_AT + SIG
@@ -674,8 +674,8 @@ REJECTED_RANDOMIZERS = 2**16    # the randomizers searched for the least digit s
 def rejected_calls(seed):
     """Two calls the verifier rejects, of a valid signature at leaf index 500 of the key of seed `seed` over 0..1023:
     with its randomizer replaced by the one of the first REJECTED_RANDOMIZERS from R0 whose digits sum least (the
-    verifier returns false after the digest; were the chains run first, a sum s would run 216 - s steps, a
-    codeword's 69), and with a bit of its first chain value flipped, which keeps its digits (the verifier runs to
+    verifier returns false after the digest; were the chains run first, a sum s would run 240 - s steps, a
+    codeword's 80), and with a bit of its first chain value flipped, which keeps its digits (the verifier runs to
     the end and returns false at the root). The calls, the least sum, and the digits of the second call."""
     e = 500
     pk, sk = xmss.keygen_range(seed, 0, 1023)

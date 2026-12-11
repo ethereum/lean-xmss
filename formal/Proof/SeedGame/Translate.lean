@@ -51,7 +51,7 @@ theorem encoding_input (parameter : PublicParameter) (root : Digest) (leafIndex 
 
 theorem truncate_keccakAnswer (output : HashOutput) :
     leanXMSS.HashSig.truncateHash (keccakAnswer output) = truncateHash output := by
-  show (output.extractLsb' 0 256).extractLsb' 0 144 = output.extractLsb' 0 144
+  show (output.extractLsb' 0 256).extractLsb' 0 160 = output.extractLsb' 0 160
   ext i hi
   simp [BitVec.getElem_extractLsb']
 

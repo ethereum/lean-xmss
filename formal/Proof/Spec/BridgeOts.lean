@@ -28,7 +28,7 @@ theorem le32_eq (s : MasterSeed) : littleEndianBytes 32 s = le 32 s.toNat := lit
 theorem runFixed_chainStep (P : Digest) (key : LeafIndex) (ci : ChainIndex) (j : ℕ)
     (hj : j < chainLength - 1) (w : Digest) :
     runFixed σ (th (encDigest P) (adrs CHAIN key.val ci.val j) (encDigest w)) =
-      encDigest (tweakableHash (idπ σ) P (.chain key ci ⟨j, hj⟩) (littleEndianBytes 18 w)) := by
+      encDigest (tweakableHash (idπ σ) P (.chain key ci ⟨j, hj⟩) (littleEndianBytes 20 w)) := by
   rw [adrs_eq, encDigest_eq w, runFixed_th_enc]
   rfl
 
@@ -88,7 +88,7 @@ theorem oneTimePublicKey_id (P : Digest) (key : LeafIndex) (s : MasterSeed) :
 
 theorem flatten_map_encDigest {n : ℕ} (f : Fin n → Digest) :
     ((List.ofFn f).map encDigest).flatten = digestsPayload f := by
-  have h : encDigest = littleEndianBytes 18 := funext encDigest_eq
+  have h : encDigest = littleEndianBytes 20 := funext encDigest_eq
   rw [h]
   rfl
 
@@ -153,20 +153,20 @@ theorem runFixed_digits (P root : Digest) (key : LeafIndex) (msg : Message) (R :
   simp only [digits, runFixed_bind, runFixed_pure]
   rw [← digestInput_eq, ← le_keccakHash]
   refine map_range_eq_ofFn (n := chainCount) _ _ fun i ↦ ?_
-  have hi : i.val < 72 := i.isLt
-  have hq : i.val / 4 < 18 := by omega
+  have hi : i.val < 80 := i.isLt
+  have hq : i.val / 4 < 20 := by omega
   rw [digestDigits_val]
   simp only [messageDigest, id_bind, id_pure, truncateHash, BitVec.extractLsb'_toNat,
     Nat.shiftRight_zero]
   rw [getD_eq_getElem' (by rw [le_length]; omega)]
   simp only [le, List.getElem_map, List.getElem_range, UInt8.toNat_ofNat', Nat.toUInt8_eq]
-  rw [digits_byte _ _ (Nat.mod_lt _ (by norm_num)), show (2 : ℕ) ^ digestBits = 256 ^ 18 by decide]
+  rw [digits_byte _ _ (Nat.mod_lt _ (by norm_num)), show (2 : ℕ) ^ digestBits = 256 ^ 20 by decide]
   set x := (keccakHash (m := Id) (idπ σ) (digestInput R P root msg key)).toNat
   set q := i.val / 4
   set r := 3 - i.val % 4 with hr
   have hr3 : r ≤ 3 := by omega
-  have h18 : (256 : ℕ) ^ 18 = 256 ^ q * 256 ^ (18 - q) := by rw [← pow_add]; congr 1; omega
-  have hK : (256 : ℕ) ^ (18 - q) = 4 ^ r * (4 * 4 ^ (3 - r) * 256 ^ (17 - q)) := by
+  have h18 : (256 : ℕ) ^ 20 = 256 ^ q * 256 ^ (20 - q) := by rw [← pow_add]; congr 1; omega
+  have hK : (256 : ℕ) ^ (20 - q) = 4 ^ r * (4 * 4 ^ (3 - r) * 256 ^ (19 - q)) := by
     rw [show (256 : ℕ) = 4 ^ 4 by norm_num, ← pow_mul, ← pow_mul, ← pow_succ', ← pow_add, ← pow_add]
     congr 1
     omega

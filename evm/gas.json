@@ -2,20 +2,20 @@
  "forge": "1.9.0",
  "solc": "0.8.39",
  "verifier": "LeanXmss",
- "n": 18,
+ "n": 20,
  "height": 32,
  "wots": [
-  72,
+  80,
   4,
-  147
+  160
  ],
- "signature_bytes": 1890,
- "calldata_bytes": 2148,
- "hash_calls": 103,
- "permutations": 112,
- "execution_gas": 14649,
+ "signature_bytes": 2260,
+ "calldata_bytes": 2500,
+ "hash_calls": 114,
+ "permutations": 126,
+ "execution_gas": 16129,
  "execution_gas_model": {
-  "base": 15884,
+  "base": 17439,
   "digit_costs": [
    {
     "chains": [
@@ -32,7 +32,7 @@
    {
     "chains": [
      1,
-     70
+     78
     ],
     "costs": [
      0,
@@ -43,8 +43,8 @@
    },
    {
     "chains": [
-     71,
-     71
+     79,
+     79
     ],
     "costs": [
      0,
@@ -54,34 +54,34 @@
     ]
    }
   ],
-  "worst_digits": "311111111111111111111111111111111112333333333333333333333333333333333333"
+  "worst_digits": "31111111111111111111111111111111111111111333333333333333333333333333333333333333"
  },
  "execution_gas_of_each_vector": [
-  14415,
-  14406,
-  14391,
-  14376,
-  14337
+  15814,
+  15898,
+  15784,
+  15778,
+  15835
  ],
  "execution_gas_sample": {
   "signatures": 1024,
-  "least": 14261,
-  "mean": 14371,
-  "largest": 14478
+  "least": 15679,
+  "mean": 15801,
+  "largest": 15910
  },
  "execution_gas_rejected": {
   "randomizers": 65536,
-  "least_digit_sum": 69,
+  "least_digit_sum": 80,
   "at_the_least_digit_sum": 795,
-  "at_the_root": 14366
+  "at_the_root": 15732
  },
- "verifier_sha256": "c153c581601dd3468308f6e7232fe54e0f8a811a58ab74edffc612320ba46854",
- "test_sha256": "4a68b31a4c2a7d227fe02507bc4be03b283315e82de2b61a6d38c7ed913c318d",
+ "verifier_sha256": "46a53efd0b817d9e2da3af6637e10a90d10703ae8ede0b74cee24c50910888e8",
+ "test_sha256": "76bea25211edb8645ba04d088b2a0648a32e645ebfa9ad372bc68fae5dfd4366",
  "calldata_zero_bytes_of_each_vector": [
-  183,
-  189,
-  183,
-  183,
-  184
+  166,
+  164,
+  160,
+  166,
+  163
  ]
 }

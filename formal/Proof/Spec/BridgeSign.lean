@@ -118,10 +118,10 @@ theorem runFixed_randomizerBase (prf : PrfKey) (P : Digest) (key : LeafIndex) (m
         be 4 key.val))).take N) =
       (randomizerBaseOf (m := Id) (idπ σ) prf P msg key).toNat := by
   rw [← randomizerInput_eq, ← le_keccakHash]
-  show _ = (ofBigEndianBytes 18 ((littleEndianBytes 32
-    (keccakHash (m := Id) (idπ σ) (randomizerInput prf P msg key))).take 18)).toNat
+  show _ = (ofBigEndianBytes 20 ((littleEndianBytes 32
+    (keccakHash (m := Id) (idπ σ) (randomizerInput prf P msg key))).take 20)).toNat
   have h := toNat_lt ((le 32 (keccakHash (m := Id) (idπ σ) (randomizerInput prf P msg key)).toNat).take N)
-  rw [List.length_take, le_length, show min N 32 = 18 by decide] at h
+  rw [List.length_take, le_length, show min N 32 = 20 by decide] at h
   rw [ofBigEndianBytes_toNat, littleEndianBytes_eq]
   exact (Nat.mod_eq_of_lt h).symm
 

@@ -7,8 +7,8 @@ public import Proof.Rpm.Keys
 /-!
 # leanXMSS: the security theorem
 
-The scheme (`Scheme/Spec.lean`): 18-byte hash values, one tree of height 32 over `2^32` WOTS+C keys
-of 72 chains of length 4 and target sum 147, Keccak-256 and SHAKE256.
+The scheme (`Scheme/Spec.lean`): 20-byte hash values, one tree of height 32 over `2^32` WOTS+C keys
+of 80 chains of length 4 and target sum 160, Keccak-256 and SHAKE256.
 
 The model (`Model/RandomPermutationModel.lean`): Keccak-f[1600] is a uniformly random permutation `π`
 that every party queries, the adversary in both directions. Keccak-256 is the sponge over `π`, and
@@ -19,7 +19,7 @@ and a run that requests one leaf index twice is a loss. The game counts the work
 and a counting mode says which kinds are charged to the adversary. The theorem is in the mode
 `{direct, verifier}`: the adversary's own calls of `π` and `π⁻¹` and the calls of `π` of the final
 verification are charged; key generation and the signer are not. An adversary whose charged work is
-at most `q ≥ 1`, with probability one, forges with probability at most `q · 2^-143`. The same bound
+at most `q ≥ 1`, with probability one, forges with probability at most `q · 2^-159`. The same bound
 holds in every mode that charges more kinds (`StronglyUnforgeable.mono_mode`).
 
 Obligation: the scheme is stateful, so the application must never sign at one leaf index twice.
@@ -34,11 +34,11 @@ namespace leanXMSS
 
 open Model
 
-/-- leanXMSS has 143 bits of security in the mode `{direct, verifier}`: an adversary that chooses the
+/-- leanXMSS has 159 bits of security in the mode `{direct, verifier}`: an adversary that chooses the
 leaf index of each signing request, never twice the same, and whose calls of `π` and `π⁻¹`, with the
 calls of `π` of the final verification, are at most `q`, forges with probability at most
-`q · 2^-143`. Key generation and the signer are not charged to `q`. -/
-theorem security : StronglyUnforgeable Spec.scheme {.direct, .verifier} 143 :=
-  Rpm.spec_stronglyUnforgeable_143
+`q · 2^-159`. Key generation and the signer are not charged to `q`. -/
+theorem security : StronglyUnforgeable Spec.scheme {.direct, .verifier} 159 :=
+  Rpm.spec_stronglyUnforgeable_159
 
 end leanXMSS

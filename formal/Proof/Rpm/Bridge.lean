@@ -57,7 +57,7 @@ theorem romBoundAdv :
 open leanXMSS.Generic.Cost.KeyGenerationAndSigning leanXMSS.Generic.Cost.Verification in
 /-- **The bound in the random-permutation model** at the adversary's own `q` calls of `π` and `π⁻¹`
 and at most `lifetime = 2^32` signing requests: the ROM bound at own count `q`
-(`Bridge.romAdversaryBound`: `(2q + ownModelSlack) / 2^144` and `verifyHashCalls / 2^256`), plus the
+(`Bridge.romAdversaryBound`: `(2q + ownModelSlack) / 2^160` and `verifyHashCalls / 2^256`), plus the
 sponge's `Q² / 2^509` for the game's worst-case permutation calls `Q`. -/
 noncomputable def rpmBound (q : Nat) : ℝ≥0∞ :=
   Bridge.romAdversaryBound q +

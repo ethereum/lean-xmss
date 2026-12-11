@@ -43,16 +43,16 @@ theorem length_bytesBE (byteCount : Nat) (value : BitVec (8 * byteCount)) :
   simp [bytesBE]
 
 @[simp]
-theorem length_bytesLE_digest (value : Digest) : (bytesLE 18 value).length = 18 :=
-  length_bytesLE 18 value
+theorem length_bytesLE_digest (value : Digest) : (bytesLE 20 value).length = 20 :=
+  length_bytesLE 20 value
 
 @[simp]
-theorem length_bytesLE_parameter (value : PublicParameter) : (bytesLE 18 value).length = 18 :=
-  length_bytesLE 18 value
+theorem length_bytesLE_parameter (value : PublicParameter) : (bytesLE 20 value).length = 20 :=
+  length_bytesLE 20 value
 
 @[simp]
-theorem length_bytesBE_randomness (value : Randomness) : (bytesBE 18 value).length = 18 :=
-  length_bytesBE 18 value
+theorem length_bytesBE_randomness (value : Randomness) : (bytesBE 20 value).length = 20 :=
+  length_bytesBE 20 value
 
 @[simp]
 theorem length_bytesLE_message (value : Message) : (bytesLE 36 value).length = 36 :=
@@ -63,8 +63,8 @@ theorem length_bytesBE_leafIndex (value : Nat) : (bytesBE 4 (BitVec.ofNat 32 val
   length_bytesBE 4 _
 
 @[simp]
-theorem length_valueBytes (value : Digest) : (Concrete.valueBytes value).length = 18 :=
-  length_bytesLE 18 value
+theorem length_valueBytes (value : Digest) : (Concrete.valueBytes value).length = 20 :=
+  length_bytesLE 20 value
 
 @[simp]
 theorem length_keccakTag : keccakTag.length = 1 := rfl
@@ -162,7 +162,7 @@ theorem domain_eq_of_hashDomainFields_eq {left right : HashDomain}
 theorem tweakableHashInput_append (parameter : PublicParameter) (domain : HashDomain)
     (payload : HashInput) :
     tweakableHashInput parameter domain payload =
-      (keccakTag ++ bytesLE 18 parameter ++ tweakBytes domain) ++ payload := rfl
+      (keccakTag ++ bytesLE 20 parameter ++ tweakBytes domain) ++ payload := rfl
 
 theorem domain_eq_of_tweakableHashInput_eq (parameter : PublicParameter)
     {leftDomain rightDomain : HashDomain} {leftMessage rightMessage : HashInput}
@@ -172,7 +172,7 @@ theorem domain_eq_of_tweakableHashInput_eq (parameter : PublicParameter)
   rw [tweakableHashInput_append, tweakableHashInput_append] at heq
   have hprefix := (List.append_inj heq (by simp [tweakBytes])).1
   exact domain_eq_of_hashDomainFields_eq
-    (fieldBytes_injective (List.append_right_injective (keccakTag ++ bytesLE 18 parameter) hprefix))
+    (fieldBytes_injective (List.append_right_injective (keccakTag ++ bytesLE 20 parameter) hprefix))
 
 theorem payload_eq_of_tweakableHashInput_eq (parameter : PublicParameter)
     (domain : HashDomain) {left right : HashInput}
@@ -184,7 +184,7 @@ theorem payload_eq_of_tweakableHashInput_eq (parameter : PublicParameter)
 
 theorem length_tweakableHashInput (parameter : PublicParameter) (domain : HashDomain)
     (payload : HashInput) :
-    (tweakableHashInput parameter domain payload).length = 41 + payload.length := by
+    (tweakableHashInput parameter domain payload).length = 43 + payload.length := by
   simp only [tweakableHashInput, tweakBytes, List.length_append, length_keccakTag,
     length_bytesLE_parameter, length_fieldBytes]
 
@@ -192,8 +192,8 @@ theorem length_encodingFrame : Concrete.encodingFrame.length = 28 := rfl
 
 @[simp]
 theorem length_leafPayload (endpoints : ChainIndex → Digest) :
-    (Concrete.leafPayload endpoints).length = 1296 := by
-  have h : ∀ l : List Digest, (l.flatMap Concrete.valueBytes).length = 18 * l.length := by
+    (Concrete.leafPayload endpoints).length = 1600 := by
+  have h : ∀ l : List Digest, (l.flatMap Concrete.valueBytes).length = 20 * l.length := by
     intro l
     induction l with
     | nil => rfl
@@ -205,22 +205,22 @@ theorem length_leafPayload (endpoints : ChainIndex → Digest) :
 
 @[simp]
 theorem length_nodePayload (left right : Digest) :
-    (Concrete.nodePayload left right).length = 36 := by
+    (Concrete.nodePayload left right).length = 40 := by
   simp only [Concrete.nodePayload, List.length_append, length_valueBytes]
 
 theorem length_encodingHashInput (parameter : PublicParameter) (root : Digest) (leafIndex : LeafIndex)
     (message : Message) (randomness : Randomness) :
-    (Concrete.encodingHashInput parameter root leafIndex message randomness).length = 123 := by
+    (Concrete.encodingHashInput parameter root leafIndex message randomness).length = 129 := by
   simp only [Concrete.encodingHashInput, List.length_append, length_keccakTag,
     length_bytesBE_randomness, length_bytesLE_parameter, length_bytesLE_digest, length_encodingFrame,
     length_bytesLE_message, length_bytesBE_leafIndex]
 
-/-- An encoding input is no tweakable input whose payload is not `82` bytes long: the two have
-`123` and `41 + payload.length` bytes. The honest payloads have `18`, `36` and `1296` bytes. -/
+/-- An encoding input is no tweakable input whose payload is not `86` bytes long: the two have
+`129` and `43 + payload.length` bytes. The honest payloads have `20`, `40` and `1600` bytes. -/
 theorem encodingHashInput_ne_tweakableHashInput (parameter : PublicParameter) (root : Digest)
     (leafIndex : LeafIndex) (message : Message) (randomness : Randomness)
     (parameter' : PublicParameter) (domain : HashDomain) (payload : HashInput)
-    (hpayload : payload.length ≠ 82) :
+    (hpayload : payload.length ≠ 86) :
     Concrete.encodingHashInput parameter root leafIndex message randomness ≠
       tweakableHashInput parameter' domain payload := by
   intro heq
@@ -231,13 +231,13 @@ theorem encodingHashInput_ne_tweakableHashInput (parameter : PublicParameter) (r
 namespace Concrete
 
 theorem digestBytes_injective : Function.Injective digestBytes :=
-  bytesLE_injective 18
+  bytesLE_injective 20
 
 theorem messageBytes_injective : Function.Injective messageBytes :=
   bytesLE_injective 36
 
 theorem randomnessBytes_injective : Function.Injective randomnessBytes :=
-  bytesBE_injective 18
+  bytesBE_injective 20
 
 theorem flatMap_injective_of_eq_length {α β : Type}
     (encode : α → List β) (hinjective : Function.Injective encode)
@@ -278,7 +278,7 @@ theorem encodingHashInput_injective (parameter : PublicParameter) (root : Digest
   obtain ⟨-, heq⟩ := List.append_inj heq rfl
   obtain ⟨hM, he⟩ := List.append_inj heq
     ((length_bytesLE_message _).trans (length_bytesLE_message _).symm)
-  refine ⟨Fin.ext ?_, bytesLE_injective 36 hM, bytesBE_injective 18 hR⟩
+  refine ⟨Fin.ext ?_, bytesLE_injective 36 hM, bytesBE_injective 20 hR⟩
   have h := congrArg BitVec.toNat (bytesBE_injective 4 he)
   have hl := leftLeafIndex.isLt
   have hr := rightLeafIndex.isLt
@@ -289,7 +289,7 @@ theorem encodingHashInput_injective (parameter : PublicParameter) (root : Digest
 theorem leafPayload_injective : Function.Injective leafPayload := by
   intro left right heq
   apply List.ofFn_injective
-  exact flatMap_injective_of_eq_length valueBytes digestBytes_injective 18
+  exact flatMap_injective_of_eq_length valueBytes digestBytes_injective 20
     (fun value => length_valueBytes value) (by simp) heq
 
 theorem nodePayload_injective :

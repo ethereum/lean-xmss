@@ -10,8 +10,8 @@ trusted base of the theorems) against known answers:
 * Keccak-256: the empty message and `"abc"` (Ethereum's values), and the byte ramps `0, 1, …, n - 1`
   around the 136-byte block boundary, from OpenSSL 3.5.5's `openssl dgst -keccak-256`.
 * SHAKE256: Python's `hashlib.shake_256(data).digest(L)`, read within the first block of output (126
-  bytes) and past it, up to 1,296 bytes (the read of a WOTS+C key's secrets), on the empty message,
-  `"abc"` and byte ramps, the 72-byte one included (the length of the scheme's SHAKE256 inputs).
+  bytes) and past it, up to 1,600 bytes (the read of a WOTS+C key's secrets), on the empty message,
+  `"abc"` and byte ramps, the 74-byte one included (the length of the scheme's SHAKE256 inputs).
 -/
 
 namespace Tests
@@ -98,10 +98,10 @@ def shake126Abc : List UInt8 := hex (
 
 /-- SHAKE256 of the byte ramps, 126 bytes: the lengths and the answers. -/
 def shake126Ramps : List (ℕ × List UInt8) := [
-  (72, hex (
-    "2bb9aade91b40cfced14ad1fd7e26aa839b5140227fad20311d24db1578a8a554e11cdc53600e451ea0cebcca9b700ee" ++
-    "7636d47934192c46d6cd4a27c148f8c62f1f4c7d12b56c7bd4d44dee8fffa5b03cc20cdfde2f503bd19b624e50bf194c" ++
-    "7e52d77b5fb201de3fabced1a0b35b06bff458100f8e54bcb26f2725f720")),
+  (74, hex (
+    "611b9e9cd1ba6dfca3119bab36a2eb5cdb1f41b3088e432d783b72bec02da47c8951f9dbe7c93d5b2180e74bb7d1366f" ++
+    "d5767e0cbbff17f98c7fc501bbf39a55117bff2a34350b5d345f36c683ba2c96057d38d0f13dbd433a08c6f5ee2ffb8c" ++
+    "c471d51da296701fcfcff6798158ee9c51717c1563b29c7a1bfe59be7f39")),
   (80, hex (
     "c2a11a26513bc86d6251bb14da1e7dd654e1072daa0bc8f06eadc4e6bf0d5a50ca54790545b0f2f9ca4204572c1256bf" ++
     "dd2742d3990021fb02e1395f17076393d4ab270d0ed110304610cfb086f27d1922b15d3a4a00595952120e29581c7cdc" ++
@@ -142,9 +142,9 @@ def shake126Ramps : List (ℕ × List UInt8) := [
 
 #guard (shake256 [0x61, 0x62, 0x63] 126).toList = shake126Abc
 
-/- 72 bytes is the length of the scheme's SHAKE256 inputs (`P ‖ ADRS ‖ S`, and the key's); the other
+/- 74 bytes is the length of the scheme's SHAKE256 inputs (`P ‖ ADRS ‖ S`, and the key's); the other
 lengths lie around it and around the block boundary. -/
-#guard shake126Ramps.map (·.1) = [72, 80, 82, 84, 135, 136, 137, 272, 300]
+#guard shake126Ramps.map (·.1) = [74, 80, 82, 84, 135, 136, 137, 272, 300]
 
 #guard shake126Ramps.all fun v ↦ (shake256 (ramp v.1) 126).toList = v.2
 
@@ -216,28 +216,29 @@ def shakeLongRamps : List (ℕ × ℕ × List UInt8) := [
 -- A longer read extends a shorter one: the output is one stream.
 #guard (shake256 (ramp 82) 300).toList.take 126 = (shake256 (ramp 82) 126).toList
 
-/-- Windows of SHAKE256 of the 72-byte ramp read to 1,296 bytes (10 blocks): the offset and the
+/-- Windows of SHAKE256 of the 74-byte ramp read to 1,600 bytes (12 blocks): the offset and the
 bytes. -/
-def shakeWindows1296 : List (ℕ × List UInt8) := [
+def shakeWindows1600 : List (ℕ × List UInt8) := [
   (0, hex (
-    "2bb9aade91b40cfced14ad1fd7e26aa839b5140227fad20311d24db1578a8a554e11cdc53600e451")),
+    "611b9e9cd1ba6dfca3119bab36a2eb5cdb1f41b3088e432d783b72bec02da47c8951f9dbe7c93d5b")),
   (126, hex (
-    "821fb58244c4b85fdf3ed65e04688bbfd41b50b9")),
+    "83f5377100cce533680d89cdb6e119c7a6215260")),
   (130, hex (
-    "44c4b85fdf3ed65e04688bbfd41b50b9cac08fbb")),
-  (1224, hex (
-    "0837d266cae557c41af652f8e281cb979f205a99")),
-  (1278, hex (
-    "f942a96c7ec68aad4df697a703bf027ee82c"))]
+    "00cce533680d89cdb6e119c7a621526030659022")),
+  (1496, hex (
+    "e1e447a9507a0a581c1faa8c591aaaca89672e5d")),
+  (1580, hex (
+    "5aa5b1babc8e479a092083fbe6149f8e86cec66c"))]
 
-#guard shakeWindows1296.all fun v ↦
-  ((shake256 (ramp 72) 1296).toList.drop v.1).take v.2.length = v.2
+#guard shakeWindows1600.all fun v ↦
+  ((shake256 (ramp 74) 1600).toList.drop v.1).take v.2.length = v.2
 
-#guard (shake256 (ramp 72) 1296).toList.take 126 = (shake256 (ramp 72) 126).toList
+#guard (shake256 (ramp 74) 1600).toList.take 126 = (shake256 (ramp 74) 126).toList
 
-/- The read of the key's `P ‖ SK.prf`: 50 bytes. -/
-#guard (shake256 (ramp 72) 50).toList = hex (
-  "2bb9aade91b40cfced14ad1fd7e26aa839b5140227fad20311d24db1578a8a554e11cdc53600e451ea0cebcca9b700ee7636")
+/- The read of the key's `P ‖ SK.prf`: 52 bytes. -/
+#guard (shake256 (ramp 74) 52).toList = hex (
+  "611b9e9cd1ba6dfca3119bab36a2eb5cdb1f41b3088e432d783b72bec02da47c8951f9dbe7c93d5b2180e74bb7d1366f" ++
+  "d5767e0c")
 
 -- Mutations: one byte of the message changed; and SHAKE256 is not Keccak-256 on the first 32 bytes.
 #guard (shake256 [0x61, 0x62, 0x64] 126).toList ≠ shake126Abc

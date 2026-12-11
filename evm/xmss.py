@@ -4,14 +4,14 @@ key, over a range of leaf indices, the subtrees outside it replaced by surrogate
 specification, whose key, over every leaf index, hashes 2^32 one-time keys. `python3 evm/xmss.py` signs
 and verifies one message with a key over 2^10 leaf indices, in a few minutes."""
 
-N = 18                  # bytes of a hash value, of the public parameter and of the randomizer
-V, W, T = 72, 4, 147    # WOTS+C: V chains of W positions (2-bit digits), digits of sum T
+N = 20                  # bytes of a hash value, of the public parameter and of the randomizer
+V, W, T = 80, 4, 160    # WOTS+C: V chains of W positions (2-bit digits), digits of sum T
 H = 32                  # the height of the tree: 2^32 one-time keys
 MSG_LEN = 36            # bytes of a message
-SIG = N + V * N + H * N         # randomizer, chain values, path: 1,890 bytes
+SIG = N + V * N + H * N         # randomizer, chain values, path: 2,260 bytes
 ATTEMPTS = 2**32        # the signer's search stops after this many randomizers
 TAG = b"leanXMSS"
-CONTEXT = b"leanXMSS:n18:h32:w4v72T147"     # 26 bytes: the parameter set
+CONTEXT = b"leanXMSS:n20:h32:w4v80T160"     # 26 bytes: the parameter set
 FRAME = b"\x00\x1a" + CONTEXT   # FIPS 205's framing of a message under a context: 0x00 || len(CONTEXT) || CONTEXT
 
 # Address types. 0, 1, 2 and 5 are FIPS 205's.
@@ -102,9 +102,9 @@ def chunks(x, size):
 
 
 def keys(S, first=0, last=2**H - 1):
-    """P and SK.prf, from one SHAKE256 call: the tag, two zero bytes and the key's first and last leaf index in P's
+    """P and SK.prf, from one SHAKE256 call: the tag, four zero bytes and the key's first and last leaf index in P's
     place (every leaf index for the specification's key), the address of type KEYS, the seed."""
-    o = shake256(TAG + bytes(2) + be32(first) + be32(last) + adrs(KEYS) + S, N + 32)
+    o = shake256(TAG + bytes(4) + be32(first) + be32(last) + adrs(KEYS) + S, N + 32)
     return o[:N], o[N:]
 
 
@@ -215,7 +215,7 @@ if __name__ == "__main__":
     pk, sk = keygen_range(bytes(32), 1024, 2047)
     m = bytes(range(MSG_LEN))
     sig = sign(sk, 1500, m)
-    assert len(sig) == SIG == 1890 and verify(pk, 1500, m, sig)
+    assert len(sig) == SIG == 2260 and verify(pk, 1500, m, sig)
     assert not verify(pk, 1501, m, sig) and not verify(pk, 2**H, m, sig)
     assert not verify(pk, 1500, m[::-1], sig) and not verify(pk, 1500, m, sig[:-1] + bytes([sig[-1] ^ 1]))
     print("ok: public key", pk.hex())

@@ -24,7 +24,7 @@ def tweakBytes (domain : HashDomain) : HashInput :=
 /-- The hash input `P || A || payload` of every tweakable hash call. -/
 def tweakableHashInput (parameter : PublicParameter) (domain : HashDomain)
     (payload : HashInput) : HashInput :=
-  littleEndianBytes 18 parameter ++ tweakBytes domain ++ payload
+  littleEndianBytes 20 parameter ++ tweakBytes domain ++ payload
 
 theorem thInput_hashDomainFields (parameter : PublicParameter) (domain : HashDomain)
     (payload : HashInput) :

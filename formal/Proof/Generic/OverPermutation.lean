@@ -91,7 +91,7 @@ theorem xofPrefix_toNat (read : XofRead) (output : XofOutput) :
 /-- How SHAKE256 is read in the two models: over the permutation as a little-endian number
 (`xofReading`), with the random oracle as the prefix that a call reads of its answer (`xofPrefix`).
 The two agree. -/
-noncomputable def xofReadingOf : XofReading XofOutput XofRead 136 10 xofBytes where
+noncomputable def xofReadingOf : XofReading XofOutput XofRead 136 12 xofBytes where
   e₂ := bytesEquivBitVec xofBytes
   len := XofRead.bytes
   cut := xofPrefix

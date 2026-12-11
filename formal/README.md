@@ -16,7 +16,7 @@ Reviewing `Statements/` and `Model/` shows that there is a scheme with the prope
 ### Security and correctness
 
 - `security` (`Statements/Security.lean`): proof of strong unforgeability (SUF-CMA) in the random permutation
-  model, at 143 bits. The adversary chooses the leaf index of each signing request; a run that requests one leaf
+  model, at 159 bits. The adversary chooses the leaf index of each signing request; a run that requests one leaf
   index twice is a loss. See below for nuances on the bit-security notion.
 - `correctness` (`Statements/Correctness.lean`): for a seed, a leaf index and a message, the signer returns a valid
   signature, except with negligible probability.
@@ -40,8 +40,8 @@ Wagner and Wambsgans, [*The Exact Bit Security of Hash-Based Signatures*](https:
 definition is their *Definition 5*.
 
 Our SUF-CMA proof uses their counting mode `{q_H, q_Ver}`: `q` counts the adversary's calls to the random permutation
-oracle (`π` and `π⁻¹`), and also the 112 calls to `π` that are needed to verify the forgery (see `QueryKind`). In their
-most conservative mode, `{q_H}`, our bound becomes `(q + 112) / 2^143`.
+oracle (`π` and `π⁻¹`), and also the 126 calls to `π` that are needed to verify the forgery (see `QueryKind`). In their
+most conservative mode, `{q_H}`, our bound becomes `(q + 126) / 2^159`.
 
 ## Check
 
@@ -53,7 +53,7 @@ lake build            # every proof
 The build also runs `AxiomsCheck.lean` (the theorems, and every module `leanXMSS.lean` imports, use only
 `propext`, `Classical.choice` and `Quot.sound`), `StatementsCheck.lean` (the statements and the definitions they
 are stated with are the ones written there) and the known answers of `Tests/` (`Tests/Spec.lean` signs once with
-the interpreted Keccak-f: about 8 minutes).
+the interpreted Keccak-f: about 7 minutes).
 
 The security proof is adapted from leanVM's `formal/lean_xmss`, and parts of the Keccak and permutation models
 from leanVM's `formal/`.

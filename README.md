@@ -9,14 +9,14 @@ A stateful hash-based signature scheme for Ethereum, with a Lean 4 proof of its 
 
 | Property         | Value                                                                      |
 | ---------------- | -------------------------------------------------------------------------- |
-| Construction     | One Merkle tree `h=32` · WOTS+C `v=72, w=4, T=147` · FIPS 205 addresses    |
-| Security         | 143-bit SUF-CMA in the random permutation model                            |
+| Construction     | One Merkle tree `h=32` · WOTS+C `v=80, w=4, T=160` · FIPS 205 addresses    |
+| Security         | 159-bit SUF-CMA in the random permutation model                            |
 | Signature limit  | 2^32 signatures, one per leaf index (stateful: never sign twice at one)    |
-| Signature        | 1,890 B                                                                    |
-| Keys             | 36 B public key, 32 B secret seed                                          |
+| Signature        | 2,260 B                                                                    |
+| Keys             | 40 B public key, 32 B secret seed                                          |
 | Message          | 36 B                                                                       |
-| EVM execution    | ≤ 14,649 gas, any input (warm call; +2,500 cold; 103 Keccak-256 calls)     |
-| EVM calldata     | 2,148 B                                                                    |
+| EVM execution    | ≤ 16,129 gas, any input (warm call; +2,500 cold; 114 Keccak-256 calls)     |
+| EVM calldata     | 2,500 B                                                                    |
 
 ## Start here
 

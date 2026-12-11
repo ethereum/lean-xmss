@@ -10,9 +10,9 @@ public import Proof.Spec.CountVerify
 # The costs of the honest parties
 
 The worst-case calls of `π` of the scheme of `Scheme/Spec.lean` (`costsAtMost`): key generation
-`237 · 2^32`, a verification 112. An accepting verification makes exactly 112 calls, whatever `π`
-answers (`verify_accept_calls_eq`), so at least 112 under any answers of the oracles
-(`verify_accept_calls`). A signature makes `signFixed = 242,845` calls plus one per attempt of its
+`266 · 2^32`, a verification 126. An accepting verification makes exactly 126 calls, whatever `π`
+answers (`verify_accept_calls_eq`), so at least 126 under any answers of the oracles
+(`verify_accept_calls`). A signature makes `signFixed = 272,556` calls plus one per attempt of its
 search (`slow_of_tries`).
 
 Every bound holds on every run, whatever `π` answers: on the support of the computation counted by
@@ -45,9 +45,9 @@ theorem wellFormed_of_mem_support {seed : Vector UInt8 32} {keys : Bytes × Secr
 
 end Calls
 
-/-- The honest parties' worst case: key generation makes at most `237 · 2^32` calls of `π` and a
-verification at most 112. -/
-theorem costsAtMost : CostsAtMost scheme 1_017_907_249_152 112 := by
+/-- The honest parties' worst case: key generation makes at most `266 · 2^32` calls of `π` and a
+verification at most 126. -/
+theorem costsAtMost : CostsAtMost scheme 1_142_461_300_736 126 := by
   refine ⟨fun seed ↦ ?_, fun pk e m sig ↦ ?_⟩
   · refine prEvent_run_eq_zero _ _ fun out hout ↦ ?_
     rw [(runs_keygen seed.toList (by simp) out hout).2, keygenCalls_eq]
@@ -59,21 +59,21 @@ theorem costsAtMost : CostsAtMost scheme 1_017_907_249_152 112 := by
 
 /-! ### Accepting verifications -/
 
-/-- An accepting verification makes exactly 112 calls of `π`, whatever `π` answers: the digits, the
-69 steps to the chain ends from digits of sum `T`, the 10 calls of the leaf and the 32 nodes. -/
+/-- An accepting verification makes exactly 126 calls of `π`, whatever `π` answers: the digits, the
+80 steps to the chain ends from digits of sum `T`, the 13 calls of the leaf and the 32 nodes. -/
 theorem verify_accept_calls_eq (pk : Bytes) (index : Fin (2 ^ H)) (message : Vector UInt8 MSG_LEN)
     (signature : Bytes) :
     ∀ out ∈ support (withQueryCost permutationCallCost (scheme.verify pk index message signature)),
-      out.1 = true → out.2 = 112 :=
+      out.1 = true → out.2 = 126 :=
   fun out hout hacc ↦ ((runs_verify _ _ _ _ out hout).2 hacc).trans verifyCalls_eq
 
 /-- Under any answers of the oracles (a fixed permutation, say), an accepting verification makes at
-least 112 calls of `π`. -/
+least 126 calls of `π`. -/
 theorem verify_accept_calls (impl : QueryImpl RandomPermutationOracles ProbComp) (pk : Bytes)
     (index : Fin (2 ^ H)) (message : Vector UInt8 MSG_LEN) (signature : Bytes) :
     ∀ out ∈ support (simulateQ impl
         (withQueryCost permutationCallCost (scheme.verify pk index message signature))),
-      out.1 = true → 112 ≤ out.2 :=
+      out.1 = true → 126 ≤ out.2 :=
   fun out hout hacc ↦
     (verify_accept_calls_eq pk index message signature out
       (support_simulateQ_subset impl _ hout) hacc).ge

@@ -9,8 +9,8 @@ python3 evm/gen.py --measure         # the gas of the verifier: gas.json
 ```
 
 `verify(bytes32 root, bytes32 P, uint32 e, bytes32 m0, bytes32 m1, bytes sig)`: the public key root ‖ P as two words
-(each value at the start of its word, the 14 bytes after it zero), the leaf index `e`, the 36-byte message as two words
-(its bytes 0 to 31 in `m0`, its bytes 32 to 35 at the start of `m1`, the 28 bytes after them zero), the 1,890-byte
+(each value at the start of its word, the 12 bytes after it zero), the leaf index `e`, the 36-byte message as two words
+(its bytes 0 to 31 in `m0`, its bytes 32 to 35 at the start of `m1`, the 28 bytes after them zero), the 2,260-byte
 signature at the place the ABI encoder gives it. A bad signature gives false; bad calldata reverts. [gas.json](gas.json) records the most gas a warm
 call takes for any input (`execution_gas`), from a model of the verifier's gas that `gen.py --measure` fits exactly on
 a sample of signatures, and the gas it measured on the test vectors, the sample and rejected calls, none above it.

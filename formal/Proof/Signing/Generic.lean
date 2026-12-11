@@ -80,7 +80,7 @@ def climb (node : ℕ → ℕ → Bytes → M Bytes) (value : Bytes) (e : ℕ) (
 
 /-- The input of the SHAKE256 call of the keys. -/
 def keysInput (S : Bytes) : Bytes :=
-  TAG ++ List.replicate 2 0 ++ be 4 0 ++ be 4 (2 ^ H - 1) ++ adrs KEYS ++ S
+  TAG ++ List.replicate 4 0 ++ be 4 0 ++ be 4 (2 ^ H - 1) ++ adrs KEYS ++ S
 
 /-- Key generation over `n` one-time keys, a tree of height `h`, the levels from `c` up kept (the
 scheme's: `2^H`, `H`, `CACHED`). -/

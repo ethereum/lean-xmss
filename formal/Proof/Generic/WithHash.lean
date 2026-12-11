@@ -42,7 +42,7 @@ variable {m : Type → Type} [Monad m] [HasQuery HashSpec m]
 def oracleHashWithHash (input : HashInput) : m HashOutput :=
   HasQuery.query (spec := HashSpec) (m := m) input
 
-/-- `Th(P, A, M) = Truncate_18(H(P || A || M))` (`Spec.th`). -/
+/-- `Th(P, A, M) = Truncate_20(H(P || A || M))` (`Spec.th`). -/
 def thWithHash (parameter : PublicParameter) (fields : AddressFields) (payload : HashInput) :
     m Digest := do
   return truncateHash (← oracleHashWithHash (thInput parameter fields payload))
@@ -56,7 +56,7 @@ abbrev tweakableHashWithHash (parameter : PublicParameter) (domain : HashDomain)
 def chainWalkWithHash (parameter : PublicParameter) (key : LeafIndex) (chainIdx : ChainIndex) :
     Nat → Nat → Digest → m Digest :=
   walkChain fun step value ↦
-    tweakableHashWithHash parameter (.chain key chainIdx step) (littleEndianBytes 18 value)
+    tweakableHashWithHash parameter (.chain key chainIdx step) (littleEndianBytes 20 value)
 
 /-- The verifier's half of a chain: walk the remaining `3 - x_i` steps. -/
 def recoverChainWithHash (parameter : PublicParameter) (key : LeafIndex) (chainIdx : ChainIndex)
@@ -68,7 +68,7 @@ def leafHashWithHash (parameter : PublicParameter) (key : LeafIndex)
     (endpoints : ChainIndex → Digest) : m Digest :=
   tweakableHashWithHash parameter (.leaf key) (digestsPayload endpoints)
 
-/-- `D`, the first 18 bytes of `H(R || P || root || M' || BE_32(e))` (`Spec.digits`). -/
+/-- `D`, the first 20 bytes of `H(R || P || root || M' || BE_32(e))` (`Spec.digits`). -/
 def messageDigestWithHash (parameter : PublicParameter) (root : Digest) (key : LeafIndex)
     (message : Message) (randomizer : Randomizer) : m Digest := do
   return truncateHash (← oracleHashWithHash (digestInput randomizer parameter root message key))
@@ -149,7 +149,7 @@ def otsSignFromWithHash (parameter : PublicParameter) (root : Digest) (key : Lea
           return some (randomizer, values)
       | none => otsSignFromWithHash parameter root key seed message base attempts (trial + 1)
 
-/-- `R0 = Truncate_18(H(SK.prf || P || M' || BE_32(e)))`, read big-endian. -/
+/-- `R0 = Truncate_20(H(SK.prf || P || M' || BE_32(e)))`, read big-endian. -/
 def randomizerBaseWithHash (prfKey : PrfKey) (parameter : PublicParameter) (message : Message)
     (key : LeafIndex) : m Randomizer := do
   return randomizerOf (← oracleHashWithHash (randomizerInput prfKey parameter message key))

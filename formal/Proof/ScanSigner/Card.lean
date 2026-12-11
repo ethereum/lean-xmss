@@ -52,13 +52,13 @@ theorem card_valid_eq_codeCount :
       ⟨x, Finset.mem_filter.mpr ⟨Finset.mem_univ _, (hv x).mpr (Finset.mem_filter.mp hx).2⟩, rfl⟩)
 
 theorem validDigests_card :
-    validDigests.card = 171599407929672932648141304823101934536 := by
+    validDigests.card = 17326145386381819991965458544813820423464375 := by
   rw [validDigests_card_eq, card_valid_eq_codeCount, leanXMSS.Generic.Codeword.codeCount_target]
 
-theorem two_pow_127_le_validDigests_card : 2 ^ 127 ≤ validDigests.card := by
+theorem two_pow_143_le_validDigests_card : 2 ^ 143 ≤ validDigests.card := by
   rw [validDigests_card]; norm_num
 
-theorem validDigests_card_le_two_pow_128 : validDigests.card ≤ 2 ^ 128 := by
+theorem validDigests_card_le_two_pow_144 : validDigests.card ≤ 2 ^ 144 := by
   rw [validDigests_card]; norm_num
 
 end leanXMSS.Security.TargetSum

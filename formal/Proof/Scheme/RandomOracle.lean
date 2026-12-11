@@ -9,14 +9,14 @@ section
 /-!
 # A 256-bit oracle answer as a residual and a digest
 
-A random-oracle answer is 256 bits, and the scheme keeps its low 144 bits (`truncateHash`).
-`hashOutputEquivDigestPair` splits an answer into its 112 high bits (a `Residual`) and that digest:
+A random-oracle answer is 256 bits, and the scheme keeps its low 160 bits (`truncateHash`).
+`hashOutputEquivDigestPair` splits an answer into its 96 high bits (a `Residual`) and that digest:
 a uniform answer gives an independent uniform residual and digest
 (`evalDist_split_uniformHashOutput_eq_independent`) and a uniform digest
 (`evalDist_truncate_uniformHashOutput`). Choosing the digest first and then a uniform residual
 (`sampledHashOutputWithDigest`) is distributed as a uniform answer with its truncation
 (`evalDist_sampledHashOutputWithDigest_eq_uniform`), which lets a proof program a digest in place
-of an oracle answer. Exactly `2^112` answers truncate to a given digest (`card_matchingOutputs`).
+of an oracle answer. Exactly `2^96` answers truncate to a given digest (`card_matchingOutputs`).
 -/
 
 open OracleComp OracleSpec ENNReal
@@ -65,7 +65,7 @@ def digestFiberEquiv (target : Digest) :
           (BitVec.extractLsb'_append_extractLsb' (x := splitHashOutput output.val))
       _ = output.val := by simp [splitHashOutput]
 
-/-- A 256-bit random-oracle answer is equivalently an independent 112-bit residual and the 144-bit digest used by XMSS. -/
+/-- A 256-bit random-oracle answer is equivalently an independent 96-bit residual and the 160-bit digest used by XMSS. -/
 def hashOutputEquivDigestPair : HashOutput ≃ Residual × Digest where
   toFun output := (highDigest output, truncateHash output)
   invFun halves := joinDigest halves.1 halves.2

@@ -11,8 +11,8 @@ public import Proof.Generic.Definitions
 Bounds on every path (`QueryCostAtMost`, in calls of `π`) of the proofs' leanXMSS over `π`:
 key generation (`keygenFromSeed_cost`), the signer of one request, its randomizer grinding at the
 cap of `2^32` trials included (`sign_cost`), and the verifier (`verify_cost`). Every tweakable hash
-hashes at most `40 + 1296` bytes, so makes at most `10` calls (`th_cost`); a SHAKE256 call of the
-scheme makes at most `10`. The bounds are crude, and only enter the sponges' term `Q² / 2^509` of
+hashes at most `42 + 1600` bytes, so makes at most `13` calls (`th_cost`); a SHAKE256 call of the
+scheme makes at most `12`. The bounds are crude, and only enter the sponges' term `Q² / 2^509` of
 the transfer to the random-permutation model (`leanXMSS.Transfer.advantageAtMost_of_romBoundAdv`).
 The exact costs of `Scheme/Spec.lean` are `Proof/Spec/Costs.lean`'s.
 -/
@@ -115,40 +115,40 @@ theorem keccakHash_cost_le (d : HashInput) {k : ℕ} (h : d.length < 136 * (k + 
     have : d.length / 136 < k + 1 := Nat.div_lt_of_lt_mul (by omega)
     omega)
 
-/-- SHAKE256 of at most `135` bytes, read to at most `1296` bytes, makes at most `10` calls. -/
+/-- SHAKE256 of at most `135` bytes, read to at most `1600` bytes, makes at most `12` calls. -/
 theorem xofHash_cost (d : HashInput) (read : XofRead) (h : d.length < 136) :
-    QueryCostAtMost (xofHash queryPermutation d read) permutationCallCost 10 :=
+    QueryCostAtMost (xofHash queryPermutation d read) permutationCallCost 12 :=
   (isWeightBound_map _ (shake256With_cost d read.bytes)).mono (by
     have h1 : d.length / 136 = 0 := Nat.div_eq_of_lt h
-    have h2 : (read.bytes - 1) / 136 ≤ 9 := by cases read <;> simp [XofRead.bytes, xofBytes]
+    have h2 : (read.bytes - 1) / 136 ≤ 11 := by cases read <;> simp [XofRead.bytes, xofBytes]
     omega)
 
-/-- The permutation calls of a tweakable hash, at most: `⌊(40 + 1296) / 136⌋ + 1`. -/
-def thCost : ℕ := 10
+/-- The permutation calls of a tweakable hash, at most: `⌊(42 + 1600) / 136⌋ + 1`. -/
+def thCost : ℕ := 13
 
 theorem thInput_length (parameter : PublicParameter) (fields : AddressFields) (payload : HashInput) :
-    (thInput parameter fields payload).length = 40 + payload.length := by
+    (thInput parameter fields payload).length = 42 + payload.length := by
   simp [thInput, hasherInput, addressBytes, littleEndianBytes, bigEndianBytes]
   omega
 
-theorem flatMap_bytes_length : ∀ l : List (BitVec (8 * 18)),
-    (l.flatMap (littleEndianBytes 18)).length = 18 * l.length
+theorem flatMap_bytes_length : ∀ l : List (BitVec (8 * 20)),
+    (l.flatMap (littleEndianBytes 20)).length = 20 * l.length
   | [] => rfl
   | x :: l => by
     rw [List.flatMap_cons, List.length_append, flatMap_bytes_length l, List.length_cons]
     simp [littleEndianBytes]
     ring
 
-theorem digestsPayload_length {n : ℕ} (d : Fin n → Digest) : (digestsPayload d).length = 18 * n := by
-  show (List.flatMap (littleEndianBytes 18) (List.ofFn (d : Fin n → BitVec (8 * 18)))).length = 18 * n
+theorem digestsPayload_length {n : ℕ} (d : Fin n → Digest) : (digestsPayload d).length = 20 * n := by
+  show (List.flatMap (littleEndianBytes 20) (List.ofFn (d : Fin n → BitVec (8 * 20)))).length = 20 * n
   rw [flatMap_bytes_length]
-  exact congrArg (18 * ·) List.length_ofFn
+  exact congrArg (20 * ·) List.length_ofFn
 
 theorem th_cost (parameter : PublicParameter) (fields : AddressFields) (payload : HashInput)
-    (h : payload.length ≤ 1296) :
+    (h : payload.length ≤ 1600) :
     QueryCostAtMost (th queryPermutation parameter fields payload) permutationCallCost thCost := by
   unfold th
-  exact ((keccakHash_cost_le _ (k := 9) (by rw [thInput_length]; omega)).bind fun _ ↦
+  exact ((keccakHash_cost_le _ (k := 12) (by rw [thInput_length]; omega)).bind fun _ ↦
     isWeightBound_pure _ _ 0).mono (by simp [thCost])
 
 /-! ## The verifier -/
@@ -231,7 +231,7 @@ namespace KeyGenerationAndSigning
 open leanXMSS.Generic.Verification leanXMSS.Generic.KeyGenerationAndSigning
 
 /-- The calls of a one-time key's secrets: one SHAKE256 call. -/
-def otsSecretsCost : ℕ := 10
+def otsSecretsCost : ℕ := 12
 
 theorem otsSecrets_cost (parameter : PublicParameter) (key : LeafIndex) (seed : MasterSeed) :
     QueryCostAtMost (otsSecrets queryPermutation parameter key seed) permutationCallCost
@@ -315,7 +315,7 @@ theorem treePath_cost (parameter : PublicParameter) (seed : MasterSeed) (key : L
   sequenceFin_cost _ _ fun level ↦ treeNode_cost _ _ _ _ level.isLt.le
 
 /-- Key generation's calls: the keys, then the tree. -/
-def keygenCost : ℕ := 10 + treeNodeCost
+def keygenCost : ℕ := 12 + treeNodeCost
 
 theorem keygenFromSeed_cost (s : MasterSeed) :
     QueryCostAtMost (keygenFromSeed queryPermutation s) permutationCallCost keygenCost := by

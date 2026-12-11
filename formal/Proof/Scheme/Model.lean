@@ -11,7 +11,7 @@ section
 
 The scheme of `Proof/Generic/Definitions.lean` with precomputed keys: one Merkle tree of height 32 over
 the `2^32` one-time keys. Every hash input is byte for byte the one of `leanXMSS.Generic` (and of
-`Scheme/Spec.lean`): 18-byte values, unpadded; an addressed input `P || A || payload` with FIPS 205's
+`Scheme/Spec.lean`): 20-byte values, unpadded; an addressed input `P || A || payload` with FIPS 205's
 22-byte address, the message digest's `R || P || root || F || m || BE_32(idx)`.
 -/
 
@@ -21,18 +21,18 @@ namespace leanXMSS.Security
 
 /-! ## The instance: parameters, types, and hash-input layout -/
 
-def digestBits : Nat := 144
-/-- The bits of the random oracle's answer: the longest SHAKE256 read, `1296` bytes. Keccak-256's
+def digestBits : Nat := 160
+/-- The bits of the random oracle's answer: the longest SHAKE256 read, `1600` bytes. Keccak-256's
 answer is its low `256` bits. -/
-def hashOutputBits : Nat := 10368
+def hashOutputBits : Nat := 12800
 /-- The bits of a hash output above its digest, which the scheme never reads. -/
-def residualBits : Nat := 10224
+def residualBits : Nat := 12640
 
-/- The widths of an oracle answer stay symbolic: the elaborator must never evaluate `2 ^ 10368`. -/
+/- The widths of an oracle answer stay symbolic: the elaborator must never evaluate `2 ^ 12800`. -/
 attribute [irreducible] hashOutputBits residualBits
 def messageBits : Nat := 288
-def publicParameterBits : Nat := 144
-def randomnessBits : Nat := 144
+def publicParameterBits : Nat := 160
+def randomnessBits : Nat := 160
 /-- Encoding attempts per signature, `A_max`. -/
 def signingAttemptLimit : Nat := 2 ^ 32
 /-- The height `h` of the tree. -/
@@ -41,8 +41,8 @@ def treeHeight : Nat := 32
 def lifetime : Nat := 2 ^ treeHeight
 def winternitzBits : Nat := 2
 def chainLength : Nat := 2 ^ winternitzBits
-def numChains : Nat := 72
-def targetSum : Nat := 147
+def numChains : Nat := 80
+def targetSum : Nat := 160
 
 abbrev MasterSeed := BitVec 256
 
@@ -68,7 +68,7 @@ abbrev MerkleNode := Fin lifetime
 abbrev Encoding := ChainIndex → Digit
 abbrev HashInput := List UInt8
 
-/-- Keep the first 144 output bits (18 bytes), the low bits of the little-endian bit vector. -/
+/-- Keep the first 160 output bits (20 bytes), the low bits of the little-endian bit vector. -/
 def truncateHash (output : HashOutput) : Digest :=
   output.extractLsb' 0 digestBits
 
@@ -145,11 +145,11 @@ def keccakTag : HashInput := [0]
 /-- The random-oracle input of every tweakable hash call: `P || A || payload`, tagged. -/
 def tweakableHashInput (parameter : PublicParameter) (domain : HashDomain)
     (message : HashInput) : HashInput :=
-  keccakTag ++ bytesLE 18 parameter ++ tweakBytes domain ++ message
+  keccakTag ++ bytesLE 20 parameter ++ tweakBytes domain ++ message
 
 /-! ### The target-sum code
 
-`v = 72` digits of `w = 2` bits, all `2v = 144` bits of the digest; the code is the words of digit sum `T = 147`. -/
+`v = 80` digits of `w = 2` bits, all `2v = 160` bits of the digest; the code is the words of digit sum `T = 160`. -/
 
 namespace TargetSum
 
@@ -203,25 +203,25 @@ def hashCacheOfLog (log : QueryLog HashSpec) : QueryCache HashSpec :=
 
 namespace Concrete
 
-/-- The signed context: the 26 ASCII bytes `leanXMSS:n18:h32:w4v72T147`. -/
+/-- The signed context: the 26 ASCII bytes `leanXMSS:n20:h32:w4v80T160`. -/
 def encodingContext : HashInput :=
-  [0x6c, 0x65, 0x61, 0x6e, 0x58, 0x4d, 0x53, 0x53, 0x3a, 0x6e, 0x31, 0x38, 0x3a, 0x68, 0x33, 0x32,
-    0x3a, 0x77, 0x34, 0x76, 0x37, 0x32, 0x54, 0x31, 0x34, 0x37]
+  [0x6c, 0x65, 0x61, 0x6e, 0x58, 0x4d, 0x53, 0x53, 0x3a, 0x6e, 0x32, 0x30, 0x3a, 0x68, 0x33, 0x32,
+    0x3a, 0x77, 0x34, 0x76, 0x38, 0x30, 0x54, 0x31, 0x36, 0x30]
 
 /-- `F = 0 || 26 || ctx`, FIPS 205's pure framing of the context, 28 bytes. -/
 def encodingFrame : HashInput :=
   [0, 26] ++ encodingContext
 
-/-- The digest's input `rho || P || root || F || m || BE_32(idx)`, 122 bytes, the randomizer
+/-- The digest's input `rho || P || root || F || m || BE_32(idx)`, 128 bytes, the randomizer
 big-endian, tagged. Unaddressed, it is separated from every addressed input by its length. -/
 def encodingHashInput (parameter : PublicParameter) (root : Digest) (leafIndex : LeafIndex)
     (message : Message) (randomness : Randomness) : HashInput :=
-  keccakTag ++ bytesBE 18 randomness ++ bytesLE 18 parameter ++ bytesLE 18 root ++ encodingFrame ++
+  keccakTag ++ bytesBE 20 randomness ++ bytesLE 20 parameter ++ bytesLE 20 root ++ encodingFrame ++
     bytesLE 36 message ++ bytesBE 4 (BitVec.ofNat 32 leafIndex.val)
 
-/-- A value's 18 bytes. -/
+/-- A value's 20 bytes. -/
 def valueBytes (value : Digest) : HashInput :=
-  bytesLE 18 value
+  bytesLE 20 value
 
 /-- `pk_0 || ... || pk_{v-1}`. -/
 def leafPayload (endpoints : ChainIndex → Digest) : HashInput :=
