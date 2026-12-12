@@ -12,8 +12,8 @@ public import Proof.Spec.CountVerify
 The worst-case calls of `π` of the scheme of `Scheme/Spec.lean` (`costsAtMost`): key generation
 `237 · 2^32`, a verification 112. An accepting verification makes exactly 112 calls, whatever `π`
 answers (`verify_accept_calls_eq`), so at least 112 under any answers of the oracles
-(`verify_accept_calls`). A signature makes `signFixed = 242,845` calls plus one per attempt of its
-search (`slow_of_tries`).
+(`verify_accept_calls`). Signing takes at most `signFixed` calls plus one per search attempt,
+with equality on success (`runs_signTries`).
 
 Every bound holds on every run, whatever `π` answers: on the support of the computation counted by
 `withQueryCost`, which contains the support of any of its simulations.
