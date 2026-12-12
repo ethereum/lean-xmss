@@ -10,7 +10,7 @@ A stateful hash-based signature scheme for Ethereum, with a Lean 4 proof of its 
 | Property         | Value                                                                      |
 | ---------------- | -------------------------------------------------------------------------- |
 | Construction     | One Merkle tree `h=32` · WOTS+C `v=72, w=4, T=147` · FIPS 205 addresses    |
-| Security         | 143-bit SUF-CMA in the random permutation model                            |
+| Security         | 143-bit single-user / 142-bit multi-user (up to 2^40 users) SUF-CMA in the RPM |
 | Signature limit  | 2^32 signatures, one per leaf index (stateful: never sign twice at one)    |
 | Signature        | 1,890 B                                                                    |
 | Keys             | 36 B public key, 32 B secret seed                                          |

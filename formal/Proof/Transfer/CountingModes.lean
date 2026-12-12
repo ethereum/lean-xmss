@@ -1,6 +1,7 @@
 module
 
 public import Proof.Transfer.Truncate
+public import Proof.Transfer.SingleUser
 public import Proof.Spec.Counted
 
 @[expose] public section
@@ -8,8 +9,8 @@ public import Proof.Spec.Counted
 /-!
 # From bounds on every path to counting modes
 
-The statement (`Model/SufCma.lean`) counts the work of a run inside its game and asks of an adversary
-that its counts are within the bound with probability one. The proofs establish security for
+The statement (`Model/SufCma.lean`) counts the work of a run inside its game and bounds the
+probability of winning with work within the budget (`advantage`). The proofs establish security for
 adversaries whose own calls of `π` and `π⁻¹` are within the bound on every path, in the proofs' game
 (`StronglyUnforgeableOnPaths`, `Proof/Transfer/OnPaths.lean`). `Proof/Transfer/VerifierMode.lean` derives
 the first from the second, in the mode that counts the adversary's own calls and the final
@@ -37,31 +38,31 @@ variable (scheme : SignatureScheme Seed PK SK Index M Sig) (sk : SK)
 
 theorem countedRun_pure {α : Type} (a : α)
     (s : QueryLog (SigningOracle Index M Sig) × QueryCounts) :
-    (simulateQ (countedOracles scheme sk) (pure a)).run s = pure (a, s) := by
+    (simulateQ (SingleUser.countedOracles scheme sk) (pure a)).run s = pure (a, s) := by
   simp
 
 theorem countedRun_query_bind_inl {α : Type} (t : RandomPermutationOracles.Domain)
     (k : RandomPermutationOracles.Range t →
       OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) α)
     (L : QueryLog (SigningOracle Index M Sig)) (C : QueryCounts) :
-    (simulateQ (countedOracles scheme sk)
+    (simulateQ (SingleUser.countedOracles scheme sk)
       (liftM ((RandomPermutationOracles + SigningOracle Index M Sig).query (.inl t)) >>= k)).run
         (L, C) =
       liftM (RandomPermutationOracles.query t) >>= fun u ↦
-        (simulateQ (countedOracles scheme sk) (k u)).run
+        (simulateQ (SingleUser.countedOracles scheme sk) (k u)).run
           (L, C + QueryCounts.single .direct (permutationCallCost t)) := by
-  simp [countedOracles]
+  simp [SingleUser.countedOracles]
 
 theorem countedRun_query_bind_inr {α : Type} (r : Index × M)
     (k : Option Sig → OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) α)
     (L : QueryLog (SigningOracle Index M Sig)) (C : QueryCounts) :
-    (simulateQ (countedOracles scheme sk)
+    (simulateQ (SingleUser.countedOracles scheme sk)
       (liftM ((RandomPermutationOracles + SigningOracle Index M Sig).query (.inr r)) >>= k)).run
         (L, C) =
       withQueryCost permutationCallCost (scheme.sign sk r.1 r.2) >>= fun a ↦
-        (simulateQ (countedOracles scheme sk) (k a.1)).run
+        (simulateQ (SingleUser.countedOracles scheme sk) (k a.1)).run
           (L ++ [⟨r, a.1⟩], C + QueryCounts.single .sign 1 + QueryCounts.single .signer a.2) := by
-  simp [countedOracles]
+  simp [SingleUser.countedOracles]
 
 end CountedRun
 
@@ -109,7 +110,7 @@ theorem prEvent_countedRun_eq_zero {α γ : Type} (B : ℕ)
     (oa : OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) α)
     (L : QueryLog (SigningOracle Index M Sig)) (C : QueryCounts) (hC : B < C .direct) :
     Pr{let y ← simulateQ (permutationImpl σ)
-        ((simulateQ (countedOracles scheme sk) oa).run (L, C) >>= F)}[P y] = 0 := by
+        ((simulateQ (SingleUser.countedOracles scheme sk) oa).run (L, C) >>= F)}[P y] = 0 := by
   induction oa using OracleComp.inductionOn generalizing L C with
   | pure a =>
     rw [countedRun_pure, pure_bind]
@@ -143,7 +144,7 @@ theorem prEvent_countedRun_le_truncate [DecidableEq Index] [DecidableEq M] [Deci
     (oa : OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) α)
     (L : QueryLog (SigningOracle Index M Sig)) (C : QueryCounts) :
     Pr{let y ← simulateQ (permutationImpl σ)
-        ((simulateQ (countedOracles scheme sk) oa).run (L, C) >>= F)}[P y] ≤
+        ((simulateQ (SingleUser.countedOracles scheme sk) oa).run (L, C) >>= F)}[P y] ≤
       Pr{let y ← simulateQ (permutationImpl σ)
           (phase (scheme.toSufCma.sign sk)
             (truncate SufCma.adversaryPermutationCost oa (B - C .direct)) >>= fun z ↦
@@ -219,10 +220,10 @@ def plainTail (pk : PK) (z : (Index × M × Sig) × QueryLog (SigningOracle Inde
 
 theorem countedGame_eq (adversary : PK →
     OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) (Index × M × Sig)) :
-    forgeryGame scheme adversary =
+    SingleUser.forgeryGame scheme adversary =
       liftM scheme.sampleSeed >>= fun seed ↦
         withQueryCost permutationCallCost (scheme.generateKeys seed) >>= fun r ↦
-          (simulateQ (countedOracles scheme r.1.2) (adversary r.1.1)).run ([], 0) >>=
+          (simulateQ (SingleUser.countedOracles scheme r.1.2) (adversary r.1.1)).run ([], 0) >>=
             countedTail scheme r.1.1 r.2 := rfl
 
 theorem plainGame_eq (adversary : PK →
@@ -236,7 +237,7 @@ theorem plainGame_eq (adversary : PK →
 against the proofs' game won by the adversary cut to `q` calls. -/
 theorem prEvent_countedGame_le_truncate (adversary : PK →
     OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) (Index × M × Sig)) (q : ℕ) :
-    Pr{let r ← simulateQ (permutationImpl σ) (forgeryGame scheme adversary)}[
+    Pr{let r ← simulateQ (permutationImpl σ) (SingleUser.forgeryGame scheme adversary)}[
         r.1 = true ∧ r.2 .direct ≤ q] ≤
       Pr{let b ← simulateQ (permutationImpl σ) (SufCma.forgeryGame scheme.toSufCma fun pk ↦
           truncate SufCma.adversaryPermutationCost (adversary pk) q)}[b = true] := by
@@ -289,14 +290,19 @@ variable {Seed PK SK Index M Sig : Type} [DecidableEq Index] [DecidableEq M] [De
 /-- A mode that counts more kinds charges more work to the adversary's bound: security in a mode
 gives security in every larger mode. -/
 theorem StronglyUnforgeable.mono_mode {scheme : SignatureScheme Seed PK SK Index M Sig}
-    {securityBits : ℕ} {mode mode' : Finset QueryKind}
-    (h : StronglyUnforgeable scheme mode securityBits) (hsub : mode ⊆ mode') :
-    StronglyUnforgeable scheme mode' securityBits := by
-  intro q hq1 adversary hq
-  refine h q hq1 adversary ?_
-  have hq' := (OracleComp.prEvent_eq_one_iff _ _).mp hq
-  exact (OracleComp.prEvent_eq_one_iff _ _).mpr fun r hr ↦
-    (Finset.sum_le_sum_of_subset hsub).trans (hq' r hr)
+    {maxUsers securityBits : ℕ} {mode mode' : Finset QueryKind}
+    (h : StronglyUnforgeable scheme maxUsers mode securityBits) (hsub : mode ⊆ mode') :
+    StronglyUnforgeable scheme maxUsers mode' securityBits := by
+  intro n hn1 hn2 q hq1 adversary
+  refine (prEvent_mono_of_support _ _ _ fun r _ hr ↦ ?_).trans (h n hn1 hn2 q hq1 adversary)
+  exact ⟨hr.1, (Finset.sum_le_sum_of_subset hsub).trans hr.2⟩
+
+/-- Security for up to `maxUsers` users gives security for fewer users. -/
+theorem StronglyUnforgeable.mono_users {scheme : SignatureScheme Seed PK SK Index M Sig}
+    {maxUsers maxUsers' securityBits : ℕ} {mode : Finset QueryKind}
+    (h : StronglyUnforgeable scheme maxUsers mode securityBits) (hle : maxUsers' ≤ maxUsers) :
+    StronglyUnforgeable scheme maxUsers' mode securityBits :=
+  fun n hn1 hn2 ↦ h n hn1 (hn2.trans hle)
 
 end leanXMSS.Model
 

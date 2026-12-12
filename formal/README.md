@@ -15,9 +15,15 @@ Reviewing `Statements/` and `Model/` shows that there is a scheme with the prope
 
 ### Security and correctness
 
-- `security` (`Statements/Security.lean`): proof of strong unforgeability (SUF-CMA) in the random permutation
-  model, at 143 bits. The adversary chooses the leaf index of each signing request; a run that requests one leaf
-  index twice is a loss. See below for nuances on the bit-security notion.
+- `security` (`Statements/Security.lean`): proof of single-user strong unforgeability (SUF-CMA) in the random
+  permutation model, at 143 bits in the mode `{direct, verifier}`. The adversary chooses the leaf index of each signing
+  request; a run that requests one leaf index twice is a loss.
+- `multiUserSecurity` (`Statements/Security.lean`): generic multi-user SUF-CMA for up to `2^k` users at `143 - k` bits
+  in the mode `{direct, keygen, signer, verifier}` (guessing reduction from single-user security; because `keygen` costs
+  `237 · 2^32` calls of `π` per user, this generic bound is vacuous at `2^k` users for `k ≥ 52`).
+- `multiUserSecuritySignMode` (`Statements/Security.lean`): direct tight multi-user SUF-CMA for up to `2^40` users at
+  142 bits in the mode `{direct, sign, verifier}`. In the multi-user game, index reuse is forbidden for the target user
+  of the forgery (`NoTargetIndexReused`); reuse on other users is permitted.
 - `correctness` (`Statements/Correctness.lean`): for a seed, a leaf index and a message, the signer returns a valid
   signature, except with negligible probability.
 
@@ -37,11 +43,15 @@ Reviewing `Statements/` and `Model/` shows that there is a scheme with the prope
 
 Bit security of hash-based signatures depends on which calls count as the adversary's work. For this, see Kudinov,
 Wagner and Wambsgans, [*The Exact Bit Security of Hash-Based Signatures*](https://eprint.iacr.org/2026/2626). Our
-definition is their *Definition 5*.
+definition follows their *Definition 5*, with the bound on the work as part of the event.
 
-Our SUF-CMA proof uses their counting mode `{q_H, q_Ver}`: `q` counts the adversary's calls to the random permutation
-oracle (`π` and `π⁻¹`), and also the 112 calls to `π` that are needed to verify the forgery (see `QueryKind`). In their
-most conservative mode, `{q_H}`, our bound becomes `(q + 112) / 2^143`.
+Our single-user SUF-CMA proof (`security`) uses their counting mode `{q_H, q_Ver}` (`{direct, verifier}`): `q` counts
+the adversary's calls to the random permutation oracle (`π` and `π⁻¹`), and also the 112 calls to `π` that are needed to
+verify the forgery (see `QueryKind`). In their most conservative mode, `{q_H}`, our single-user bound becomes
+`(q + 112) / 2^143`. Our tight multi-user proof (`multiUserSecuritySignMode`, up to `2^40` users at 142 bits) uses
+`{direct, sign, verifier}`, which additionally counts each signing request as 1 unit of work (`q_S`) to cap the total
+signer calls entering the sponge transfer, while `multiUserSecurity` (up to `2^k` users at `143 - k` bits) uses
+`{direct, keygen, signer, verifier}`.
 
 ## Check
 

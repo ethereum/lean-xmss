@@ -1,6 +1,9 @@
 import Proof.Transfer.AdvBudget
 import Proof.Transfer.VerifierMode
 import Proof.Transfer.StatementGame
+import Proof.Transfer.OneUser
+import Proof.Transfer.Users
+import Proof.MultiUser.Transfer
 import Proof.Generic.OverPermutation
 import Proof.Spec.Costs
 
@@ -103,17 +106,30 @@ example [Fintype Index] {N slack bits : ℕ} {bound : ℕ → ℝ≥0∞}
   stronglyUnforgeableOnPaths_of_advantageAtMost scheme h hN hbound
 
 /-- Security on every path with a slack of at most the calls of an accepting verification:
-security in the mode that counts the adversary's own calls and the verification. -/
+security for one user in the mode that counts the adversary's own calls and the verification. -/
 example {slack bits V : ℕ} (h : StronglyUnforgeableOnPaths scheme slack bits)
     (hV : AcceptCost scheme V) (hslack : slack ≤ V) :
-    StronglyUnforgeable scheme {.direct, .verifier} bits :=
-  stronglyUnforgeable_directVerifier h hV hslack
+    StronglyUnforgeable scheme 1 {.direct, .verifier} bits :=
+  stronglyUnforgeable_one scheme (stronglyUnforgeable_directVerifier h hV hslack)
 
 /-- Security in a mode gives security in every larger mode, the one that counts everything
 included. -/
-example {bits : ℕ} (h : StronglyUnforgeable scheme {.direct, .verifier} bits) :
-    StronglyUnforgeable scheme {.sign, .direct, .keygen, .signer, .verifier} bits :=
+example {maxUsers bits : ℕ} (h : StronglyUnforgeable scheme maxUsers {.direct, .verifier} bits) :
+    StronglyUnforgeable scheme maxUsers {.sign, .direct, .keygen, .signer, .verifier} bits :=
   h.mono_mode (by decide)
+
+/-- Security for up to `maxUsers` users gives security for every smaller user cap. -/
+example {maxUsers maxUsers' bits : ℕ} {mode : Finset QueryKind}
+    (h : StronglyUnforgeable scheme maxUsers mode bits) (hle : maxUsers' ≤ maxUsers) :
+    StronglyUnforgeable scheme maxUsers' mode bits :=
+  h.mono_users hle
+
+/-- One-key security in a mode charging `keygen` and `signer` alongside `direct` lifts to up to
+`2^k` users at `bits - k` bits by guessing the target user. -/
+example {bits k : ℕ}
+    (h : SingleUser.StronglyUnforgeable scheme {.direct, .keygen, .signer, .verifier} bits) :
+    StronglyUnforgeable scheme (2 ^ k) {.direct, .keygen, .signer, .verifier} (bits - k) :=
+  stronglyUnforgeable_users scheme (by decide) h k (2 ^ k) le_rfl
 
 /-- Security carries over to a scheme that computes the same values in another encoding. -/
 example {Seed' PK' SK' Index' M' Sig' : Type} [DecidableEq Index'] [DecidableEq M']
@@ -167,12 +183,26 @@ example : CostsAtMost leanXMSS.Spec.scheme 1_017_907_249_152 112 :=
   leanXMSS.Spec.costsAtMost
 
 /-- An accepting verification of `Scheme/Spec.lean` makes at least 112 calls of `π`, so security on
-every path with a slack of at most 112 is security in the mode `{direct, verifier}`. -/
+every path with a slack of at most 112 is security for one user in the mode `{direct, verifier}`. -/
 example {slack bits : ℕ} (h : StronglyUnforgeableOnPaths leanXMSS.Spec.scheme slack bits)
     (hslack : slack ≤ 112) :
-    StronglyUnforgeable leanXMSS.Spec.scheme {.direct, .verifier} bits :=
-  stronglyUnforgeable_directVerifier h
-    (fun σ pk e m s ↦ leanXMSS.Spec.verify_accept_calls (permutationImpl σ) pk e m s) hslack
+    StronglyUnforgeable leanXMSS.Spec.scheme 1 {.direct, .verifier} bits :=
+  stronglyUnforgeable_one leanXMSS.Spec.scheme <|
+    stronglyUnforgeable_directVerifier h
+      (fun σ pk e m s ↦ leanXMSS.Spec.verify_accept_calls (permutationImpl σ) pk e m s) hslack
+
+/-- A multi-user random-oracle bound for `schemeWithHash` transfers to multi-user SUF-CMA of
+`Scheme/Spec.lean` in `{direct, sign, verifier}`, subtracting the 112 calls of an accepting
+verification from the adversary's budget. -/
+example {maxUsers bits : ℕ} (ε : ℕ → ℕ → ℝ≥0∞)
+    (hrom : ∀ n, 1 ≤ n → n ≤ maxUsers →
+      leanXMSS.MultiUser.MuRomBound xofReadingOf.cut schemeWithHash n (ε n))
+    (harith : ∀ n, 1 ≤ n → n ≤ maxUsers → ∀ q, 112 ≤ q →
+      min 1 (ε n (q - 112) +
+        ((leanXMSS.MultiUser.usersCalls n (q - 112) : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509) ≤
+        (q : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ bits) :
+    StronglyUnforgeable leanXMSS.Spec.scheme maxUsers {.direct, .sign, .verifier} bits :=
+  leanXMSS.MultiUser.stronglyUnforgeable_signMode_of_muRom_accept ε hrom harith
 
 end LeanXMSS
 

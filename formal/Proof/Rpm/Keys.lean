@@ -72,22 +72,42 @@ theorem rpmBound_le_two (q : ℕ) (hq : q < 2 ^ 143) :
   simp only [← Nat.cast_add]
   exact_mod_cast (by simpa using hnat)
 
-/-- **Security of `Spec.scheme`** at `bits = 144 - k` bits, when `ownModelSlack + 1 ≤ 112 · 2^k`:
-the proofs' bound (`leanXMSS_rpm_security`) through `rpmBound_le_two`, the byte encoding
-(`Spec.encoding`) and the 112 calls of an accepting verification. -/
-theorem spec_stronglyUnforgeable_of_slack (bits k : ℕ) (hk : bits + k = 144) (h2 : 2 ≤ 2 ^ k)
+/-- **One-key security of `Spec.scheme`** at `bits = 144 - k` bits. -/
+theorem spec_stronglyUnforgeable_oneKey_of_slack (bits k : ℕ) (hk : bits + k = 144) (h2 : 2 ≤ 2 ^ k)
     (hc : ownModelSlack + 1 ≤ 112 * 2 ^ k) :
-    StronglyUnforgeable Spec.scheme {.direct, .verifier} bits := by
+    SingleUser.StronglyUnforgeable Spec.scheme {.direct, .verifier} bits := by
   have hk0 : k ≠ 0 := by
     rintro rfl
     norm_num at h2
-  refine stronglyUnforgeable_of_scaled leanXMSS_rpm_security le_rfl (fun q hq ↦ ?_) h2 hc
+  refine stronglyUnforgeable_oneKey_of_scaled leanXMSS_rpm_security le_rfl (fun q hq ↦ ?_) h2 hc
   rw [hk]
   exact rpmBound_le_two q (hq.trans_le (Nat.pow_le_pow_right (by norm_num) (by omega)))
 
-/-- **Security of `Spec.scheme` at 143 bits**: `ownModelSlack + 1 = 224 ≤ 112 · 2`. -/
-theorem spec_stronglyUnforgeable_143 : StronglyUnforgeable Spec.scheme {.direct, .verifier} 143 :=
-  spec_stronglyUnforgeable_of_slack 143 1 rfl (by norm_num) (by rw [ownModelSlack_eq]; norm_num)
+/-- **Security of `Spec.scheme`** for one user at `bits = 144 - k` bits, when
+`ownModelSlack + 1 ≤ 112 · 2^k`. -/
+theorem spec_stronglyUnforgeable_of_slack (bits k : ℕ) (hk : bits + k = 144) (h2 : 2 ≤ 2 ^ k)
+    (hc : ownModelSlack + 1 ≤ 112 * 2 ^ k) :
+    StronglyUnforgeable Spec.scheme 1 {.direct, .verifier} bits :=
+  stronglyUnforgeable_one Spec.scheme (spec_stronglyUnforgeable_oneKey_of_slack bits k hk h2 hc)
+
+/-- **One-key security of `Spec.scheme` at 143 bits**: `ownModelSlack + 1 = 224 ≤ 112 · 2`. -/
+theorem spec_stronglyUnforgeable_oneKey_143 :
+    SingleUser.StronglyUnforgeable Spec.scheme {.direct, .verifier} 143 :=
+  spec_stronglyUnforgeable_oneKey_of_slack 143 1 rfl (by norm_num) (by rw [ownModelSlack_eq]; norm_num)
+
+/-- **Security of `Spec.scheme` for one user at 143 bits**: `ownModelSlack + 1 = 224 ≤ 112 · 2`. -/
+theorem spec_stronglyUnforgeable_143 :
+    StronglyUnforgeable Spec.scheme 1 {.direct, .verifier} 143 :=
+  stronglyUnforgeable_one Spec.scheme spec_stronglyUnforgeable_oneKey_143
+
+/-- **Generic multi-user security of `Spec.scheme`**: up to `2^k` users at `143 - k` bits, in the
+mode `{direct, keygen, signer, verifier}`, by guessing the user of the forgery. -/
+theorem spec_stronglyUnforgeable_users (k : ℕ) :
+    StronglyUnforgeable Spec.scheme (2 ^ k) {.direct, .keygen, .signer, .verifier} (143 - k) :=
+  stronglyUnforgeable_users Spec.scheme (by decide)
+    (SingleUser.stronglyUnforgeable_mono_mode Spec.scheme (by decide)
+      spec_stronglyUnforgeable_oneKey_143)
+    k (2 ^ k) le_rfl
 
 end leanXMSS.Rpm
 

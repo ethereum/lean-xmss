@@ -7,10 +7,10 @@ public import Proof.Transfer.QueryCost
 /-!
 # Strong unforgeability with bounds on every path, a proof device
 
-The statement (`Model/SufCma.lean`) counts the work of a run inside its game and bounds the counts
-with probability one. The proofs bound the adversary's own calls of `π` and `π⁻¹` on every path of
-its computation instead, and play the proofs' game (`Proof/Transfer/SufCma.lean`), which returns the
-winning bit alone. A scheme of the statement is a scheme of that game (`SignatureScheme.toSufCma`):
+The statement (`Model/SufCma.lean`) counts the work of a run inside its game and puts the work
+bound inside the winning event (`advantage`). The proofs bound the adversary's own calls of `π` and
+`π⁻¹` on every path of its computation instead, and play the proofs' game (`Proof/Transfer/SufCma.lean`),
+which returns the winning bit alone. A scheme of the statement is a scheme of that game (`SignatureScheme.toSufCma`):
 a request is an index and a message, a forgery an index, a message and a signature, and a forgery wins
 when no index was requested twice and the signer did not return it. `StronglyUnforgeableOnPaths` is
 security in that game; `Proof/Transfer/VerifierMode.lean` derives the statement's notion from it.
