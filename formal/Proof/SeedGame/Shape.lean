@@ -17,8 +17,8 @@ The seed `S` is named only by an input of 73 bytes, `SK.prf` only by one of 119 
 bytes, and the digest's input 123, so neither names a secret (`not_seedShape_tweakableHashInput`,
 `not_seedShape_encodingHashInput`).
 
-The keys' answer is its first 18 bytes `P` above a residual (`Rom.hashOutputEquivDigestPair`), and
-`SK.prf` is the residual's low 32 bytes (`Derivations.withResidual`). The seed and the residual are
+The low bits of the keys' answer give `P`, the first 18 bytes (`Rom.hashOutputEquivDigestPair`).
+The low 32 bytes of the residual give `SK.prf` (`keysPrf_join`). The seed and the residual are
 drawn independently of `P` (`sampleSeeds`), and an input names them with probability at most
 `2^-256` (`shapedGuessBound_seeds`).
 -/
@@ -74,7 +74,7 @@ theorem keysBits_le : 256 ≤ residualBits := by
 def prfOfResidual (residual : Residual) : PrfKey :=
   residual.extractLsb' 0 256
 
-/-- A derivation table with the keys' answer `P` above the residual. -/
+/-- Replace the residual of the keys' answer, keeping `P` unchanged. -/
 def Derivations.withResidual (d : Derivations) (residual : Residual) : Derivations :=
   { d with param := Rom.joinDigest residual d.parameter }
 
@@ -105,7 +105,7 @@ theorem withResidual_prf (d : Derivations) (residual : Residual) :
     (d.withResidual residual).prf = prfOfResidual residual :=
   keysPrf_join residual d.parameter
 
-/-- A uniform keys' answer is a uniform `P` above an independent uniform residual. -/
+/-- A uniform keys' answer splits into a uniform `P` and an independent uniform residual. -/
 theorem evalDist_drawDerivations_residual {α : Type} (k : Derivations → ProbComp α) :
     (drawDerivations >>= k) =ᵈ
       (drawDerivations >>= fun d => ($ᵗ Residual) >>= fun residual => k (d.withResidual residual)) := by

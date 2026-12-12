@@ -7,10 +7,12 @@ public import Proof.Spec.CountKeygen
 /-!
 # The calls of the signer
 
-The signer under a well-formed secret key makes `signFixed = 242,845` calls of `π` plus one per
-attempt of its search, whatever `π` answers: `R0`, the secrets, the chain steps up to the digits
-(which sum to `T`), and the path's `2^CACHED` one-time public keys and subtree. `signTries` is the
-signer with the number of attempts of its search.
+Under a well-formed secret key the signer makes at most `signFixed = 242,845` calls of `π` plus
+one per search attempt (`runs_signTries`), and exactly that many when it returns a signature. On
+invalid inputs (`m.length ≠ MSG_LEN` or `2^H ≤ e`) it returns `(none, 0)` with no calls; if the
+search exhausts its attempts, the only call outside the search is for `R0`, and the signer returns
+`none` before deriving the secrets, walking the chains or building the path. `signTries` also
+returns the number of attempts.
 -/
 
 open OracleComp OracleSpec
@@ -19,7 +21,7 @@ namespace leanXMSS.Spec
 
 open Model Calls
 
-/-- `randomizer`, with the number of digits it hashed. -/
+/-- `randomizer`, with the number of randomizers it tried. -/
 def randomizerTries (P root : Bytes) (e : ℕ) (m : Bytes) (R0 : ℕ) :
     (attempts c : ℕ) → Perm (Option (Bytes × List ℕ) × ℕ)
   | 0, _ => pure (none, 0)

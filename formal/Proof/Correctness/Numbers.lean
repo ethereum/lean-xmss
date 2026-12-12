@@ -9,7 +9,7 @@ public import Proof.Signing.Numbers
 # The numbers of the correctness bound
 
 A search that rejects `2^31` answers in a row: at most `(1 - p)^(2^31) ≤ e^{-p 2^31} ≤ 2^-509`,
-`p 2^31 ≈ 16,525`. Key generation and one signature make `Vc = 1,022,202,459,293 < 2^41` calls of
+`p 2^31 ≈ 16,525`. Key generation and signing once take at most `Vc = 1,022,202,459,293 < 2^41` calls of
 `π`, so `(q + Vc) 2^-509 + (q + Vc)² / 2^509 ≤ (q + 2^41)² / 2^508`.
 -/
 

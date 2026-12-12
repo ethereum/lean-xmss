@@ -12,7 +12,8 @@ section
 The real game draws the seed `S` and derives everything from it. Presampling every derivation of
 `S` and the model's key generation, which queries only tweakable inputs, the rest of the real game
 erases to the table game over the clean cache with the programmed derivations laid on top
-(`evalDist_realFromSeed`). The keys' answer is `P` above a residual whose low 32 bytes are `SK.prf`;
+(`evalDist_realFromSeed`). The keys' answer starts with `P`, followed by a residual whose first
+32 bytes are `SK.prf`.
 `S` and the residual are independent of the clean game, and every laid entry names `S` or `SK.prf`,
 so dropping them all costs at most one `2^-256` guess per expected seed-shaped query of the clean
 game (`forgeAdvantage_le_clean`), each query stopped at the first that names either.

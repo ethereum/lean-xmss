@@ -7,16 +7,17 @@ section
 @[expose] public section
 
 /-!
-# A 256-bit oracle answer as a residual and a digest
+# A random-oracle answer as a residual and a digest
 
-A random-oracle answer is 256 bits, and the scheme keeps its low 144 bits (`truncateHash`).
-`hashOutputEquivDigestPair` splits an answer into its 112 high bits (a `Residual`) and that digest:
-a uniform answer gives an independent uniform residual and digest
-(`evalDist_split_uniformHashOutput_eq_independent`) and a uniform digest
-(`evalDist_truncate_uniformHashOutput`). Choosing the digest first and then a uniform residual
-(`sampledHashOutputWithDigest`) is distributed as a uniform answer with its truncation
-(`evalDist_sampledHashOutputWithDigest_eq_uniform`), which lets a proof program a digest in place
-of an oracle answer. Exactly `2^112` answers truncate to a given digest (`card_matchingOutputs`).
+A random-oracle answer is `hashOutputBits = 10,368` bits (the longest SHAKE256 read), and
+`truncateHash` keeps its low `digestBits = 144` bits. `hashOutputEquivDigestPair` splits an answer
+into its `residualBits = 10,224` high bits (a `Residual`) and that digest: a uniform answer gives
+an independent uniform residual and digest (`evalDist_split_uniformHashOutput_eq_independent`) and
+a uniform digest (`evalDist_truncate_uniformHashOutput`). Choosing the digest first and then a
+uniform residual (`sampledHashOutputWithDigest`) is distributed as a uniform answer with its
+truncation (`evalDist_sampledHashOutputWithDigest_eq_uniform`), which lets a proof program a digest
+in place of an oracle answer. Exactly `2^residualBits` (`2^10224`) answers truncate to a given
+digest (`card_matchingOutputs`).
 -/
 
 open OracleComp OracleSpec ENNReal
@@ -27,7 +28,7 @@ theorem hashOutputBits_eq : hashOutputBits = residualBits + digestBits := by
   unfold hashOutputBits residualBits digestBits
   rfl
 
-/-- A 256-bit oracle output viewed as a residual above a digest; `truncateHash` keeps the digest. -/
+/-- A random-oracle output viewed as a residual above a digest; `truncateHash` keeps the digest. -/
 def splitHashOutput (output : HashOutput) : BitVec (residualBits + digestBits) :=
   output.cast hashOutputBits_eq
 
@@ -65,7 +66,8 @@ def digestFiberEquiv (target : Digest) :
           (BitVec.extractLsb'_append_extractLsb' (x := splitHashOutput output.val))
       _ = output.val := by simp [splitHashOutput]
 
-/-- A 256-bit random-oracle answer is equivalently an independent 112-bit residual and the 144-bit digest used by XMSS. -/
+/-- A random-oracle answer is equivalently an independent residual (`residualBits = 10,224` bits)
+and the 144-bit digest used by XMSS. -/
 def hashOutputEquivDigestPair : HashOutput ≃ Residual × Digest where
   toFun output := (highDigest output, truncateHash output)
   invFun halves := joinDigest halves.1 halves.2
@@ -88,7 +90,7 @@ noncomputable def independentDigestHalves : ProbComp (Residual × Digest) := do
   let low ← $ᵗ Digest
   return (high, low)
 
-/-- Splitting a uniform 256-bit answer gives an independent uniform residual and digest. -/
+/-- Splitting a uniform answer gives an independent uniform residual and digest. -/
 theorem evalDist_split_uniformHashOutput_eq_independent :
     (hashOutputEquivDigestPair <$> ($ᵗ HashOutput)) =ᵈ independentDigestHalves := by
   calc
@@ -99,7 +101,7 @@ theorem evalDist_split_uniformHashOutput_eq_independent :
       unfold independentDigestHalves
       rw [SampleableType.uniformSample_prod_eq_bind]
 
-/-- Truncating a uniform 256-bit answer gives a uniform XMSS digest. -/
+/-- Truncating a uniform answer gives a uniform XMSS digest. -/
 theorem evalDist_truncate_uniformHashOutput :
     (truncateHash <$> ($ᵗ HashOutput)) =ᵈ ($ᵗ Digest) := by
   calc
@@ -114,7 +116,7 @@ theorem evalDist_truncate_uniformHashOutput :
         Function.comp_apply, bind_pure]
       exact OracleComp.EvalDistEq.bind_const _ _
 
-/-- Sample a 256-bit oracle answer whose low XMSS digest is fixed while its residual remains uniform. -/
+/-- Sample an oracle answer whose low XMSS digest is fixed while its residual remains uniform. -/
 noncomputable def sampleHashOutputWithDigest (target : Digest) :
     ProbComp HashOutput :=
   (fun high => hashOutputEquivDigestPair.symm (high, target)) <$>
