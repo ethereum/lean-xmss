@@ -7,9 +7,10 @@ public import Proof.Spec.CountKeygen
 /-!
 # The calls of the signer
 
-Under a well-formed secret key the signer makes at most `signFixed` calls of `π` plus one per
-search attempt (`runs_signTries`). It makes exactly that many when it returns a signature. If the
-search exhausts its attempts, the only call outside the search is for `R0`: the signer returns
+Under a well-formed secret key the signer makes at most `signFixed = 242,845` calls of `π` plus
+one per search attempt (`runs_signTries`), and exactly that many when it returns a signature. On
+invalid inputs (`m.length ≠ MSG_LEN` or `2^H ≤ e`) it returns `(none, 0)` with no calls; if the
+search exhausts its attempts, the only call outside the search is for `R0`, and the signer returns
 `none` before deriving the secrets, walking the chains or building the path. `signTries` also
 returns the number of attempts.
 -/

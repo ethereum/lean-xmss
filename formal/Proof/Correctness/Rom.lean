@@ -323,7 +323,7 @@ theorem cut_hashCalls {α : Type} :
     · exact isWeightBound_query _ _
     · exact isWeightBound_map _ (isWeightBound_query _ _)) h
 
-/-- The calls of `π` of key generation and one signature. -/
+/-- Worst-case calls of `π` for key generation and signing once. -/
 def Vc : ℕ := keygenCalls + signCalls
 
 theorem signFails_cost (f : Vector UInt8 32 × Fin (2 ^ H) × Vector UInt8 MSG_LEN) :

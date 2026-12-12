@@ -25,8 +25,9 @@ def digestBits : Nat := 144
 /-- The bits of the random oracle's answer: the longest SHAKE256 read, `1296` bytes. Keccak-256's
 answer is its low `256` bits. -/
 def hashOutputBits : Nat := 10368
-/-- The bits above the digest. Truncation discards them, but key derivation reads the low
-256 bits of the residual for `SK.prf`. -/
+/-- The bits above the digest. Truncation discards them; key derivation reads the low 256 bits
+of the residual for `SK.prf`, and chain-start derivation (`wotsSecrets`) reads all `10,224` bits
+for chains `1..71`. -/
 def residualBits : Nat := 10224
 
 /- The widths of an oracle answer stay symbolic: the elaborator must never evaluate `2 ^ 10368`. -/
