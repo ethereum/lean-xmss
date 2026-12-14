@@ -1,6 +1,7 @@
 module
 
 public import Proof.Spec.Fixed
+public import Proof.Spec.Merkle
 public import Scheme.Spec
 
 @[expose] public section
@@ -46,7 +47,9 @@ theorem fixed_wotsPk (P S : Bytes) (e : ℕ) : Fixed σ impl (wotsPk P S e) :=
 theorem fixed_merkle (P : Bytes) (first : ℕ) :
     ∀ (height : ℕ) (leaves : List Bytes), Fixed σ impl (merkle (treeNode P) first height leaves)
   | 0, _ => .pure _
-  | height + 1, leaves => .bind (fixed_merkle P first height leaves) fun _ ↦
+  | height + 1, leaves => by
+    rw [merkle_succ]
+    exact .bind (fixed_merkle P first height leaves) fun _ ↦
       .bind (.mapM fun _ _ ↦ fixed_th h _ _ _) fun _ ↦ .pure _
 
 theorem fixed_climb (P value : Bytes) (e : ℕ) (path : List Bytes) :

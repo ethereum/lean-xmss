@@ -94,6 +94,14 @@ def th (P address x : Bytes) : Perm Bytes :=
 def secrets (P S : Bytes) (count : ℕ) (address : Bytes) : Perm (List Bytes) :=
   (chunks · N) <$> shake256 (P ++ address ++ S) (count * N)
 
+/-- Hash consecutive pairs of children into parents numbered from `j`. Drop an unpaired child. -/
+def parents (node : ℕ → Bytes → Perm Bytes) : (j : ℕ) → (children : List Bytes) → Perm (List Bytes)
+  | j, left :: right :: children => do
+      let parent ← node j (left ++ right)
+      let rest ← parents node (j + 1) children
+      pure (parent :: rest)
+  | _, _ => pure []
+
 /-- The levels of a tree of height `height` above `leaves`, the leaves from index `first` on, a
 multiple of `2^height`: level `z` holds the nodes from `first / 2^z` on; `node z j x` hashes the two
 children `x` of node `j` at height `z`. -/
@@ -102,9 +110,7 @@ def merkle (node : ℕ → ℕ → Bytes → Perm Bytes) (first : ℕ) :
   | 0, leaves => pure [leaves]
   | height + 1, leaves => do
       let levels ← merkle node first height leaves
-      let low := levels.getLastD []
-      let high ← (List.range (low.length / 2)).mapM fun j ↦
-        node (height + 1) (first / 2 ^ (height + 1) + j) (low.getD (2 * j) [] ++ low.getD (2 * j + 1) [])
+      let high ← parents (node (height + 1)) (first / 2 ^ (height + 1)) (levels.getLastD [])
       pure (levels ++ [high])
 
 /-- The root from the leaf at index `e` and its siblings. -/

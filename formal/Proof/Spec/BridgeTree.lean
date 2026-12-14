@@ -1,6 +1,7 @@
 module
 
 public import Proof.Spec.BridgeOts
+public import Proof.Spec.Merkle
 
 @[expose] public section
 
@@ -40,7 +41,7 @@ theorem runFixed_merkle (P : Digest) (T : ℕ → ℕ → Digest)
   | h + 1, hdvd, leaves, hl => by
     have ih := runFixed_merkle P T hT first len h (Nat.pow_dvd_of_le_of_pow_dvd (by omega) hdvd)
       leaves hl
-    simp only [merkle, runFixed_bind, runFixed_pure, runFixed_mapM, ih]
+    simp only [merkle_succ, runFixed_bind, runFixed_pure, runFixed_mapM, ih]
     rw [List.range_succ (n := h + 1), List.map_append, List.map_singleton]
     congr 2
     rw [List.range_succ, List.map_append, List.map_singleton, List.getLastD_concat,

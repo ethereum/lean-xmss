@@ -1,6 +1,7 @@
 module
 
 public import Proof.Spec.Counted
+public import Proof.Spec.Merkle
 
 @[expose] public section
 
@@ -187,7 +188,7 @@ theorem runs_merkle {P : Bytes} (first : ℕ) (hP : P.length = N) :
           n = merkleCalls leaves.length height
   | 0, leaves, h => Runs.pure _ ⟨by simpa using h, by simp, rfl⟩
   | height + 1, leaves, h => by
-    rw [merkle]
+    rw [merkle_succ]
     refine (runs_merkle first hP height leaves h).bind fun levels n hl ↦ ?_
     have hlow : ∀ k, (levels.getLastD [] |>.getD k []).length ≤ N := fun k ↦ by
       rcases getD_mem_or (levels.getLastD []) k [] with hk | hk

@@ -158,7 +158,7 @@ theorem merkle_eq (P : Bytes) (first : ℕ) :
       merkle (treeNode keccak256 P) first height leaves
   | 0, _ => rfl
   | height + 1, leaves => by
-    rw [Spec.merkle, merkle, merkle_eq P first height leaves]
+    rw [Spec.merkle_succ, merkle, merkle_eq P first height leaves]
     rfl
 
 theorem randomizerTries_eq (P root : Bytes) (e : ℕ) (m : Bytes) (R0 : ℕ) :
