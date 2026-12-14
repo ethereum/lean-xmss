@@ -34,8 +34,15 @@ MESSAGE = 40      # bytes of a message
 ATTEMPTS = 2**H   # the signer's search for a randomizer stops after this many
 SEED, TAG = 32, 8  # bytes of the key's seed S and of the tag hashed before it ("leanXMSS")
 FRAME = 2 + 18    # 0x00, the length of the context, the context: FIPS 205's framing of the message
+
+
+def _check(ok, msg="scheme invariant failed"):
+    if not ok:
+        raise ValueError(msg)
+
+
 # the digits are the first 160 bits of the digest, all of its N bytes
-assert CHAINS * (CHAIN_LENGTH.bit_length() - 1) == 8 * N
+_check(CHAINS * (CHAIN_LENGTH.bit_length() - 1) == 8 * N)
 
 SIZE = N + CHAINS * N + H * N       # bytes of a signature: randomizer, chain values, path
 PUBLIC_KEY = 2 * N                  # root || P
@@ -55,7 +62,7 @@ def call(payload):
 
 
 DERIVE = cost(N + ADRS + SEED)      # SHAKE256(P || ADRS || S) absorbs 74 bytes in one permutation
-assert DERIVE == 1
+_check(DERIVE == 1)
 
 
 def derive(count):
@@ -82,7 +89,7 @@ LEAF = call(CHAINS * N)                    # a one-time public key, from its cha
 NODE = call(2 * N)                         # a node, from its two children
 RANDOMIZER = cost(32 + N + FRAME + MESSAGE + 4)    # R0: Keccak-256(SK.prf || P || FRAME || M || e), 116 bytes
 DIGEST = cost(3 * N + FRAME + MESSAGE + 4)         # the digest: Keccak-256(R || P || root || FRAME || M || e), 124 bytes
-assert (KEYS, SECRETS, STEP, LEAF, NODE, RANDOMIZER, DIGEST) == (1, 12, 1, 13, 1, 1, 1)
+_check((KEYS, SECRETS, STEP, LEAF, NODE, RANDOMIZER, DIGEST) == (1, 12, 1, 13, 1, 1, 1))
 
 WOTS_KEY = SECRETS + CHAINS * (CHAIN_LENGTH - 1) * STEP + LEAF   # one leaf: 265 permutations
 WOTS_KEY_CALLS = 1 + CHAINS * (CHAIN_LENGTH - 1) + 1
@@ -92,7 +99,7 @@ CODEWORD = Fraction(n_sum(CHAINS, CHAIN_LENGTH, TARGET_SUM), CHAIN_LENGTH**CHAIN
 TRIES = 1 / CODEWORD   # the expected attempts of a search that never stops, ~2^16.36
 # The expected attempts of the signer's search, which stops after ATTEMPTS: sum over k < ATTEMPTS of (1 - p)^k,
 # TRIES less TRIES (1 - p)^ATTEMPTS, a term below 2^-40000: TRIES to every printed digit.
-assert ATTEMPTS * -math.log2(1 - float(CODEWORD)) > 40000
+_check(ATTEMPTS * -math.log2(1 - float(CODEWORD)) > 40000)
 
 
 def keygen():
@@ -134,7 +141,7 @@ def sign_within(bits):
 
 VERIFY = DIGEST + VERIFY_STEPS * STEP + LEAF + H * NODE        # 126 permutations, those of an accepting verification
 VERIFY_CALLS = 1 + VERIFY_STEPS + 1 + H                        # 114 hash calls
-assert (keygen(), SIGN_FIXED, VERIFY) == (266 * 2**32, 272_556, 126)
+_check((keygen(), SIGN_FIXED, VERIFY) == (266 * 2**32, 272_556, 126))
 
 # ---------------------------------------------------------------- the EVM
 
@@ -144,11 +151,31 @@ CALLDATA_HEAD = 4 + 32 + 32 + 32 + 32 + 32 + 32 + 32
 CALLDATA = CALLDATA_HEAD + -(-SIZE // 32) * 32
 
 
+def gas_report():
+    return json.load(open(os.path.join(HERE, "..", "evm", "gas.json")))
+
+
 def execution_gas():
-    """The most gas one verification takes, for any input, called from a contract with the account warm (add 2,500
-    for a cold call): the bound `evm/gen.py --measure` computes from the gas model it fits and checks on the test
-    vectors, a sample of signatures and rejected calls (evm/gas.json)."""
-    return json.load(open(os.path.join(HERE, "..", "evm", "gas.json")))["execution_gas"]
+    """The most gas one standalone verification takes over all 80-digit codewords summing to T, called from a
+    contract with the account warm (add 2,500 for a cold call): proved statically from the linked bytecode in
+    evm/gen.py and scripts/check.py, and empirically cross-checked by `evm/gen.py --measure` (evm/gas.json)."""
+    return gas_report()["execution_gas"]
+
+
+def embedded_execution_gas():
+    """The most gas one embedded verification takes over all 80-digit codewords summing to T inside the minimal
+    PC = 4 raw host wrapper (warm call): proved statically from bytecode and cross-checked in evm/gas.json."""
+    return gas_report()["embedded_execution_gas"]
+
+
+def core_execution_gas():
+    """The most in-frame gas the embedded blob V alone takes (PC = 4 to 4 + |V|), proved statically from bytecode."""
+    return gas_report()["core_execution_gas"]
+
+
+def bytecode_bytes():
+    """Size in bytes of the embeddable verifier bytecode blob (evm/bytecode/leanxmss.hex)."""
+    return gas_report()["bytecode_bytes"]
 
 
 # ---------------------------------------------------------------- output
@@ -164,8 +191,9 @@ def main():
     print(f"signing: {float(sign_expected()):,.0f} expected ({SIGN_FIXED:,} besides the search), at most "
           f"{sign_worst():,} (2^32 + {sign_worst() - 2**32:,}), more than {sign_within(160):,} with probability at most "
           f"2^-160")
-    print(f"EVM: calldata {CALLDATA:,} bytes, execution at most {execution_gas():,} gas for any input "
-          "(warm call; add 2,500 for a cold one)")
+    print(f"EVM: embeddable bytecode {bytecode_bytes():,} bytes ({core_execution_gas():,} in-frame gas), "
+          f"execution at most {embedded_execution_gas():,} gas (embedded raw host) / {execution_gas():,} gas "
+          f"(standalone ABI, calldata {CALLDATA:,} bytes; warm call, add 2,500 for a cold one)")
 
 
 if __name__ == "__main__":

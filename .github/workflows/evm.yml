@@ -1,0 +1,47 @@
+name: evm
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  verify-artifacts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pycryptodome
+        run: pip install pycryptodome
+
+      - name: Download pinned solc 0.8.39 (no Foundry)
+        run: |
+          curl -fsSL https://binaries.soliditylang.org/linux-amd64/solc-linux-amd64-v0.8.39+commit.ce47f2c8 -o /tmp/solc-0.8.39
+          echo "b8b0642d46838575d3177628b685564b52f51f2aee546cb4dce781951d23c666  /tmp/solc-0.8.39" | sha256sum -c -
+          chmod +x /tmp/solc-0.8.39
+
+      - name: Check generated files, CFG invariants, emitted codeword branch, and static gas bounds (normal & -O)
+        env:
+          SOLC: /tmp/solc-0.8.39
+        run: |
+          python3 scripts/check.py
+          python3 -O scripts/check.py
+          python3 scripts/scheme.py
+
+  foundry-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.9.0
+
+      - name: Run Foundry tests
+        working-directory: evm
+        run: forge test -vv
