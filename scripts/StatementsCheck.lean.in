@@ -1,9 +1,8 @@
 import leanXMSS
 
 /-!
-A check, not an assumption: this file adds no axiom and no declaration. It fails to build if a headline
-theorem (`Statements/`), a definition of the model (`Model/`) or a parameter of the scheme (`Scheme/Spec.lean`)
-is not the one written here.
+This file checks the headline theorem types, model definitions, and the listed scheme definitions and
+parameters against recorded values. It adds no axioms.
 -/
 
 /-! ## The headline theorems -/
@@ -102,6 +101,341 @@ fun S => do
 
 example : leanXMSS.Spec.TAG = "leanXMSS".toUTF8.toList := rfl
 example : leanXMSS.Spec.TAG.length + 4 + 4 + 4 = leanXMSS.Spec.N := by decide +kernel
+
+/-! Signing and the equations of its randomizer search. -/
+
+/--
+info: def leanXMSS.Spec.sign : leanXMSS.Spec.SecretKey →
+  ℕ → leanXMSS.Spec.Bytes → leanXMSS.Spec.Perm (Option leanXMSS.Spec.Bytes) :=
+fun sk e m =>
+  if List.length m ≠ leanXMSS.Spec.MSG_LEN ∨ 2 ^ leanXMSS.Spec.H ≤ e then pure none
+  else do
+    let o ← leanXMSS.Spec.keccak256 (sk.prf ++ sk.P ++ leanXMSS.Spec.FRAME ++ m ++ leanXMSS.Spec.be 4 e)
+    let __x ←
+      leanXMSS.Spec.randomizer sk.P sk.root e m (leanXMSS.Spec.toNat (List.take leanXMSS.Spec.N o))
+          leanXMSS.Spec.ATTEMPTS 0
+    match __x with
+      | some (R, x) => do
+        let starts ← leanXMSS.Spec.wotsSecrets sk.P sk.S e
+        let values ←
+          List.mapM
+              (fun x_1 =>
+                match x_1 with
+                | (start, i) => leanXMSS.Spec.chain sk.P e i start 0 (x.getD i 0))
+              starts.zipIdx
+        let path ← leanXMSS.Spec.path sk e
+        pure (some (R ++ values.flatten ++ path.flatten))
+      | x => pure none
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.sign
+
+/--
+info: leanXMSS.Spec.randomizer.eq_1 : ∀ (P root : leanXMSS.Spec.Bytes) (e : ℕ) (m : leanXMSS.Spec.Bytes) (R0 x : ℕ),
+  leanXMSS.Spec.randomizer P root e m R0 0 x = pure none
+-/
+#guard_msgs (whitespace := lax) in
+#check @leanXMSS.Spec.randomizer.eq_1
+
+/--
+info: leanXMSS.Spec.randomizer.eq_2 : ∀ (P root : leanXMSS.Spec.Bytes) (e : ℕ) (m : leanXMSS.Spec.Bytes) (R0 x attempts : ℕ),
+  leanXMSS.Spec.randomizer P root e m R0 attempts.succ x = do
+    let x_1 ← leanXMSS.Spec.digits P root e m (leanXMSS.Spec.be leanXMSS.Spec.N ((R0 + x) % 2 ^ (8 * leanXMSS.Spec.N)))
+    if x_1.sum = leanXMSS.Spec.T then
+        pure (some (leanXMSS.Spec.be leanXMSS.Spec.N ((R0 + x) % 2 ^ (8 * leanXMSS.Spec.N)), x_1))
+      else leanXMSS.Spec.randomizer P root e m R0 attempts (x + 1)
+-/
+#guard_msgs (whitespace := lax) in
+#check @leanXMSS.Spec.randomizer.eq_2
+
+/--
+info: def leanXMSS.Spec.path : leanXMSS.Spec.SecretKey → ℕ → leanXMSS.Spec.Perm (List leanXMSS.Spec.Bytes) :=
+fun sk e =>
+  have first := e / 2 ^ leanXMSS.Spec.CACHED * 2 ^ leanXMSS.Spec.CACHED;
+  do
+  let leaves ← List.mapM (fun j => leanXMSS.Spec.wotsPk sk.P sk.S (first + j)) (List.range (2 ^ leanXMSS.Spec.CACHED))
+  let lower ← leanXMSS.Spec.merkle (leanXMSS.Spec.treeNode sk.P) first leanXMSS.Spec.CACHED leaves
+  pure
+      (List.map
+        (fun z =>
+          if z < leanXMSS.Spec.CACHED then (lower.getD z []).getD ((e / 2 ^ z).xor 1 - first / 2 ^ z) []
+          else (sk.upper.getD (z - leanXMSS.Spec.CACHED) []).getD ((e / 2 ^ z).xor 1) [])
+        (List.range leanXMSS.Spec.H))
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.path
+
+/-! Verification: the lengths it accepts, the split of the signature, the one-time key and the root. -/
+
+/--
+info: def leanXMSS.Spec.verify : leanXMSS.Spec.Bytes →
+  ℕ → leanXMSS.Spec.Bytes → leanXMSS.Spec.Bytes → leanXMSS.Spec.Perm Bool :=
+fun pk e m sig =>
+  if
+      List.length pk ≠ 2 * leanXMSS.Spec.N ∨
+        2 ^ leanXMSS.Spec.H ≤ e ∨ List.length m ≠ leanXMSS.Spec.MSG_LEN ∨ List.length sig ≠ leanXMSS.Spec.SIG then
+    pure false
+  else
+    have root := List.take leanXMSS.Spec.N pk;
+    have P := List.drop leanXMSS.Spec.N pk;
+    do
+    let __x ←
+      leanXMSS.Spec.wotsPkFromSig P root e m (List.take leanXMSS.Spec.N sig)
+          (List.take (leanXMSS.Spec.V * leanXMSS.Spec.N) (List.drop leanXMSS.Spec.N sig))
+    match __x with
+      | some leaf => do
+        let top ←
+          leanXMSS.Spec.climb (leanXMSS.Spec.treeNode P) leaf e
+              (leanXMSS.Spec.chunks (List.drop (leanXMSS.Spec.N + leanXMSS.Spec.V * leanXMSS.Spec.N) sig)
+                leanXMSS.Spec.N)
+        pure (top == root)
+      | x => pure false
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.verify
+
+/--
+info: def leanXMSS.Spec.wotsPkFromSig : leanXMSS.Spec.Bytes →
+  leanXMSS.Spec.Bytes →
+    ℕ →
+      leanXMSS.Spec.Bytes →
+        leanXMSS.Spec.Bytes → leanXMSS.Spec.Bytes → leanXMSS.Spec.Perm (Option leanXMSS.Spec.Bytes) :=
+fun P root e m R values => do
+  let x ← leanXMSS.Spec.digits P root e m R
+  if x.sum ≠ leanXMSS.Spec.T then pure none
+    else do
+      let ends ←
+        List.mapM
+            (fun x_1 =>
+              match x_1 with
+              | (value, i) => leanXMSS.Spec.chain P e i value (x.getD i 0) (leanXMSS.Spec.W - 1))
+            (leanXMSS.Spec.chunks values leanXMSS.Spec.N).zipIdx
+      some <$> leanXMSS.Spec.th P (leanXMSS.Spec.adrs leanXMSS.Spec.WOTS_PK e) ends.flatten
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.wotsPkFromSig
+
+/--
+info: def leanXMSS.Spec.climb : (ℕ → ℕ → leanXMSS.Spec.Bytes → leanXMSS.Spec.Perm leanXMSS.Spec.Bytes) →
+  leanXMSS.Spec.Bytes → ℕ → List leanXMSS.Spec.Bytes → leanXMSS.Spec.Perm leanXMSS.Spec.Bytes :=
+fun node value e path =>
+  List.foldlM
+    (fun value x =>
+      match x with
+      | (sibling, z) =>
+        node (z + 1) (e / 2 ^ (z + 1)) (if e / 2 ^ z % 2 = 0 then value ++ sibling else sibling ++ value))
+    value path.zipIdx
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.climb
+
+/-! WOTS+C and the tree: the digest's input and its digits, the secrets, the chains and the nodes (`merkle`,
+a structural recursion: its equations). -/
+
+/--
+info: def leanXMSS.Spec.digits : leanXMSS.Spec.Bytes →
+  leanXMSS.Spec.Bytes → ℕ → leanXMSS.Spec.Bytes → leanXMSS.Spec.Bytes → leanXMSS.Spec.Perm (List ℕ) :=
+fun P root e m R => do
+  let d ← leanXMSS.Spec.keccak256 (R ++ P ++ root ++ leanXMSS.Spec.FRAME ++ m ++ leanXMSS.Spec.be 4 e)
+  pure (List.map (fun i => (List.getD d (i / 4) 0).toNat / 4 ^ (3 - i % 4) % 4) (List.range leanXMSS.Spec.V))
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.digits
+
+/--
+info: def leanXMSS.Spec.wotsPk : leanXMSS.Spec.Bytes → leanXMSS.Spec.Bytes → ℕ → leanXMSS.Spec.Perm leanXMSS.Spec.Bytes :=
+fun P S e => do
+  let starts ← leanXMSS.Spec.wotsSecrets P S e
+  let ends ←
+    List.mapM
+        (fun x =>
+          match x with
+          | (x, i) => leanXMSS.Spec.chain P e i x 0 (leanXMSS.Spec.W - 1))
+        starts.zipIdx
+  leanXMSS.Spec.th P (leanXMSS.Spec.adrs leanXMSS.Spec.WOTS_PK e) ends.flatten
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.wotsPk
+
+/--
+info: def leanXMSS.Spec.wotsSecrets : leanXMSS.Spec.Bytes →
+  leanXMSS.Spec.Bytes → ℕ → leanXMSS.Spec.Perm (List leanXMSS.Spec.Bytes) :=
+fun P S e => leanXMSS.Spec.secrets P S leanXMSS.Spec.V (leanXMSS.Spec.adrs leanXMSS.Spec.WOTS_PRF e)
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.wotsSecrets
+
+/--
+info: def leanXMSS.Spec.secrets : leanXMSS.Spec.Bytes →
+  leanXMSS.Spec.Bytes → ℕ → leanXMSS.Spec.Bytes → leanXMSS.Spec.Perm (List leanXMSS.Spec.Bytes) :=
+fun P S count address =>
+  (fun x => leanXMSS.Spec.chunks x leanXMSS.Spec.N) <$>
+    leanXMSS.Spec.shake256 (P ++ address ++ S) (count * leanXMSS.Spec.N)
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.secrets
+
+/--
+info: def leanXMSS.Spec.chain : leanXMSS.Spec.Bytes →
+  ℕ → ℕ → leanXMSS.Spec.Bytes → ℕ → ℕ → leanXMSS.Spec.Perm leanXMSS.Spec.Bytes :=
+fun P e i value start stop =>
+  List.foldlM (fun value j => leanXMSS.Spec.th P (leanXMSS.Spec.adrs leanXMSS.Spec.CHAIN e i j) value) value
+    (List.range' start (stop - start))
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.chain
+
+/--
+info: def leanXMSS.Spec.treeNode : leanXMSS.Spec.Bytes →
+  ℕ → ℕ → leanXMSS.Spec.Bytes → leanXMSS.Spec.Perm leanXMSS.Spec.Bytes :=
+fun P z j x => leanXMSS.Spec.th P (leanXMSS.Spec.adrs leanXMSS.Spec.TREE 0 z j) x
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.treeNode
+
+/--
+info: leanXMSS.Spec.merkle.eq_1 : ∀ (node : ℕ → ℕ → leanXMSS.Spec.Bytes → leanXMSS.Spec.Perm leanXMSS.Spec.Bytes) (first : ℕ)
+  (x : List leanXMSS.Spec.Bytes), leanXMSS.Spec.merkle node first 0 x = pure [x]
+-/
+#guard_msgs (whitespace := lax) in
+#check @leanXMSS.Spec.merkle.eq_1
+
+/--
+info: leanXMSS.Spec.merkle.eq_2 : ∀ (node : ℕ → ℕ → leanXMSS.Spec.Bytes → leanXMSS.Spec.Perm leanXMSS.Spec.Bytes) (first : ℕ)
+  (x : List leanXMSS.Spec.Bytes) (height : ℕ),
+  leanXMSS.Spec.merkle node first height.succ x = do
+    let levels ← leanXMSS.Spec.merkle node first height x
+    have low : List leanXMSS.Spec.Bytes := levels.getLastD []
+    let high ←
+      List.mapM
+          (fun j => node (height + 1) (first / 2 ^ (height + 1) + j) (low.getD (2 * j) [] ++ low.getD (2 * j + 1) []))
+          (List.range (low.length / 2))
+    pure (levels ++ [high])
+-/
+#guard_msgs (whitespace := lax) in
+#check @leanXMSS.Spec.merkle.eq_2
+
+/-! Address tags, byte encodings and sponge entry points. `Tests/` checks the sponges against known answers. -/
+
+/--
+info: def leanXMSS.Spec.th : leanXMSS.Spec.Bytes →
+  leanXMSS.Spec.Bytes → leanXMSS.Spec.Bytes → leanXMSS.Spec.Perm leanXMSS.Spec.Bytes :=
+fun P address x => (fun x => List.take leanXMSS.Spec.N x) <$> leanXMSS.Spec.keccak256 (P ++ address ++ x)
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.th
+
+/--
+info: def leanXMSS.Spec.adrs : ℕ → optParam ℕ 0 → optParam ℕ 0 → optParam ℕ 0 → leanXMSS.Spec.Bytes :=
+fun typ keypair word2 word3 =>
+  leanXMSS.Spec.be 1 0 ++ leanXMSS.Spec.be 8 0 ++ leanXMSS.Spec.be 1 typ ++ leanXMSS.Spec.be 4 keypair ++
+      leanXMSS.Spec.be 4 word2 ++
+    leanXMSS.Spec.be 4 word3
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.adrs
+
+/--
+info: def leanXMSS.Spec.CHAIN : ℕ :=
+0
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.CHAIN
+
+/--
+info: def leanXMSS.Spec.WOTS_PK : ℕ :=
+1
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.WOTS_PK
+
+/--
+info: def leanXMSS.Spec.TREE : ℕ :=
+2
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.TREE
+
+/--
+info: def leanXMSS.Spec.WOTS_PRF : ℕ :=
+5
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.WOTS_PRF
+
+/--
+info: def leanXMSS.Spec.KEYS : ℕ :=
+9
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.KEYS
+
+/--
+info: def leanXMSS.Spec.be : ℕ → ℕ → leanXMSS.Spec.Bytes :=
+fun width x => List.map (fun i => (x / 256 ^ i).toUInt8) (List.range width).reverse
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.be
+
+/--
+info: def leanXMSS.Spec.toNat : leanXMSS.Spec.Bytes → ℕ :=
+fun x => List.foldl (fun n byte => 256 * n + byte.toNat) 0 x
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.toNat
+
+/--
+info: def leanXMSS.Spec.chunks : leanXMSS.Spec.Bytes → ℕ → List leanXMSS.Spec.Bytes :=
+fun x size => List.toChunks size x
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.chunks
+
+/--
+info: def leanXMSS.Spec.keccak256 : leanXMSS.Spec.Bytes → leanXMSS.Spec.Perm leanXMSS.Spec.Bytes :=
+fun data => leanXMSS.Keccak.digestBytes <$> leanXMSS.Keccak.keccak256With leanXMSS.Model.queryPermutation data
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.keccak256
+
+/--
+info: def leanXMSS.Spec.shake256 : leanXMSS.Spec.Bytes → ℕ → leanXMSS.Spec.Perm leanXMSS.Spec.Bytes :=
+fun data length => Vector.toList <$> leanXMSS.Keccak.shake256With leanXMSS.Model.queryPermutation data length
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.shake256
+
+/-! The byte strings, the computations over the permutation and the secret key. -/
+
+/--
+info: @[reducible] def leanXMSS.Spec.Bytes : Type :=
+List UInt8
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.Bytes
+
+/--
+info: @[reducible] def leanXMSS.Spec.Perm.{u_1} : Type u_1 → Type u_1 :=
+OracleComp leanXMSS.Model.RandomPermutationOracles
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.Perm
+
+/--
+info: structure leanXMSS.Spec.SecretKey : Type
+number of parameters: 0
+fields:
+  leanXMSS.Spec.SecretKey.S : leanXMSS.Spec.Bytes
+  leanXMSS.Spec.SecretKey.P : leanXMSS.Spec.Bytes
+  leanXMSS.Spec.SecretKey.prf : leanXMSS.Spec.Bytes
+  leanXMSS.Spec.SecretKey.root : leanXMSS.Spec.Bytes
+  leanXMSS.Spec.SecretKey.upper : List (List leanXMSS.Spec.Bytes)
+constructor:
+  leanXMSS.Spec.SecretKey.mk (S P prf root : leanXMSS.Spec.Bytes) (upper : List (List leanXMSS.Spec.Bytes)) :
+    leanXMSS.Spec.SecretKey
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.SecretKey
 
 /-! ## The parameters (`Scheme/Spec.lean`) -/
 
