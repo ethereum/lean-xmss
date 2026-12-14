@@ -43,6 +43,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tomllib
 
 from Crypto.Hash import keccak
 
@@ -176,20 +177,23 @@ def digit_patterns():
 
 
 def foundry_settings():
-    """Verifies evm/foundry.toml matches all pinned compiler settings."""
-    toml = open(os.path.join(HERE, "foundry.toml")).read()
-    solc = re.search(r'^solc\s*=\s*"([^"]+)"', toml, re.M).group(1)
-    evm_version = re.search(r'^evm_version\s*=\s*"([^"]+)"', toml, re.M).group(1)
-    opt = re.search(r'^optimizer\s*=\s*(true|false)', toml, re.M).group(1)
-    runs = int(re.search(r'^optimizer_runs\s*=\s*(\d+)', toml, re.M).group(1))
-    via_ir = re.search(r'^via_ir\s*=\s*(true|false)', toml, re.M).group(1)
-    cbor = re.search(r'^cbor_metadata\s*=\s*(true|false)', toml, re.M).group(1)
-    bhash = re.search(r'^bytecode_hash\s*=\s*"([^"]+)"', toml, re.M).group(1)
+    """Verifies evm/foundry.toml `[profile.default]` matches all pinned compiler and isolation settings."""
+    with open(os.path.join(HERE, "foundry.toml"), "rb") as f:
+        cfg = tomllib.load(f)
+    prof = cfg.get("profile", {}).get("default", {})
+    solc = prof.get("solc")
+    evm_version = prof.get("evm_version")
+    opt = prof.get("optimizer")
+    runs = prof.get("optimizer_runs")
+    via_ir = prof.get("via_ir")
+    cbor = prof.get("cbor_metadata")
+    bhash = prof.get("bytecode_hash")
+    isolate = prof.get("isolate")
     check(solc == SOLC_VERSION and evm_version == EVM_VERSION
-          and opt == "true" and runs == OPTIMIZER_RUNS and via_ir == "true"
-          and cbor == "false" and bhash == "none",
-          f"foundry.toml settings mismatch: solc={solc}, evm={evm_version}, opt={opt}, runs={runs}, "
-          f"via_ir={via_ir}, cbor={cbor}, bytecode_hash={bhash}")
+          and opt is True and type(runs) is int and runs == OPTIMIZER_RUNS
+          and via_ir is True and cbor is False and bhash == "none" and isolate is False,
+          f"foundry.toml [profile.default] mismatch: solc={solc!r}, evm={evm_version!r}, opt={opt!r}, "
+          f"runs={runs!r}, via_ir={via_ir!r}, cbor={cbor!r}, bytecode_hash={bhash!r}, isolate={isolate!r}")
     return solc, evm_version
 
 
@@ -847,6 +851,8 @@ class PragueVM:
         self.jumpdests = {p for p, op, _ in decoded if op == 0x5b}
         self.cd = calldata
         self.callvalue = callvalue
+        if mem is not None:
+            check(len(mem) % 32 == 0, f"PragueVM initial memory length {len(mem)} must be 32-byte aligned")
         self.mem = bytearray(mem) if mem is not None else bytearray()
         self.stack = list(stack) if stack is not None else []
         self.pc = pc
@@ -977,6 +983,8 @@ class PragueVM:
             if cond:
                 check(dst in self.jumpdests, f"invalid JUMPI to {dst:#x}")
                 self.pc = dst; return True
+        elif op == 0x59:
+            st.append(len(self.mem)); self.gas += 2
         elif op == 0x5b:
             self.gas += 1
         elif op == 0x5f:
@@ -1036,18 +1044,42 @@ def verify_emitted_codeword_branch(core_blob):
             out[i // 4] |= v << (6 - 2 * (i % 4))
         return int.from_bytes(out, "big")
 
-    # Every sum 0..240 (packed and spread)
-    for s in range(V * (W - 1) + 1):
-        packed = [0] * V
-        spread = [0] * V
-        for k in range(s):
-            packed[k // (W - 1)] += 1
-            spread[k % V] += 1
-        check_digest(digest_from_digits(packed))
-        check_digest(digest_from_digits(spread))
+    def place_of(order, k):
+        if order == 0:
+            return k
+        if order == 1:
+            return V - 1 - k
+        return (37 * k + 11) % V if order == 2 else (29 * k) % V
 
-    # Each of the 80 digits at each value 0..3 with sum T, T-1, T+1 (plus dirty low 12 bytes of d)
+    for order in range(4):
+        check(len({place_of(order, k) for k in range(V)}) == V,
+              f"place_of order {order} is not a bijection on 0..{V - 1}")
+
     low_ff = (1 << (256 - 8 * N)) - 1
+
+    def check_all_tails(d_hi):
+        """Checks all 3 trailing-12-byte masks: 0x00, 0xff, and deterministic hash tail."""
+        tail_hash = int.from_bytes(K(d_hi.to_bytes(32, "big")[:N])[:32 - N], "big")
+        check_digest(d_hi)
+        check_digest(d_hi | low_ff)
+        check_digest(d_hi | tail_hash)
+
+    # Every sum 0..240 across all 4 digit-placement orders x 2 shapes (8 shapes), all 3 trailing masks
+    for s in range(V * (W - 1) + 1):
+        for order in range(4):
+            packed = [0] * V
+            spread = [0] * V
+            for k in range(s):
+                packed[place_of(order, k // (W - 1))] += 1
+                spread[place_of(order, k % V)] += 1
+            check_all_tails(digest_from_digits(packed))
+            check_all_tails(digest_from_digits(spread))
+
+    # All 4 equal-digit digests (sums 0, 80, 160, 240; val = 2 hits T = 160) with all 3 trailing masks
+    for val in range(W):
+        check_all_tails(digest_from_digits([val] * V))
+
+    # Each of the 80 digits at each value 0..3 with sum T, T-1, T+1 (plus all 3 trailing masks)
     for i in range(V):
         for val in range(W):
             ds = [0] * V
@@ -1059,13 +1091,13 @@ def verify_emitted_codeword_branch(core_blob):
                 ds[(i + k) % V] = take
                 left -= take
                 k += 1
-            check_digest(digest_from_digits(ds) | low_ff)
+            check_all_tails(digest_from_digits(ds))
             if val < W - 1:
                 ds[i] = val + 1
-                check_digest(digest_from_digits(ds))
+                check_all_tails(digest_from_digits(ds))
             if val > 0:
                 ds[i] = val - 1
-                check_digest(digest_from_digits(ds))
+                check_all_tails(digest_from_digits(ds))
 
     # 1,024 random hashes
     for i in range(1024):
@@ -1318,7 +1350,7 @@ def _verify_core_gas_structure(core_blob, loop_header_pc, d_slot):
                     0x10, 0x11, 0x12, 0x13, 0x14, 0x16, 0x17, 0x18, 0x1b, 0x1c, 0x1d):
             (_, t1), (_, t2) = st.pop(), st.pop()
             if op == 0x01 and "IN" in (t1, t2) and all(t in ("K", "IN") for t in (t1, t2)):
-                # Advancing calldata cursor `cd := add(cd, 72)`
+                # Advancing calldata cursor `cd := add(cd, 4*N)`
                 st.append((None, "IN"))
             else:
                 check(t1 in ("K", "B") and t2 in ("K", "B"),
@@ -1591,7 +1623,7 @@ def verify_merkle_gas_invariance(runtime_code, calldata_fn):
 
 
 def expand_runs(run_list):
-    """Expands `[{"chains": [a, b], "costs": [c0, c1, c2, c3]}, ...]` into a 72-entry table, checking contiguity."""
+    """Expands `[{"chains": [a, b], "costs": [c0, c1, c2, c3]}, ...]` into a V-entry table, checking contiguity."""
     check(isinstance(run_list, list) and len(run_list) > 0, "empty digit_costs runs")
     out = []
     expected = 0
@@ -1610,7 +1642,7 @@ def expand_runs(run_list):
 
 
 def check_linear_model_equivalence(base1, cost1, base2, cost2):
-    """Proves two linear models agree identically on EVERY 72-digit codeword summing to T.
+    """Proves two linear models agree identically on EVERY V-digit codeword summing to T.
     Since c1[i][0] == c2[i][0] == 0 and sum(d_i) == T, equivalence holds iff c1[i][d] - c2[i][d] == beta * d
     for all i, d and base1 + T * beta == base2."""
     beta = cost1[V - 1][1] - cost2[V - 1][1]
@@ -2338,6 +2370,7 @@ pragma solidity {SOLC_VERSION};
 import {{ILeanXmss}} from "../src/ILeanXmss.sol";
 import {{LeanXmss}} from "../src/LeanXmss.sol";
 import {{LeanXmssDeployer}} from "../src/LeanXmssDeployer.sol";
+import {{EmbeddedHostHashes}} from "./helpers/EmbeddedHostHashes.sol";
 
 interface Vm {{
     function readFile(string calldata path) external view returns (string memory);
@@ -2370,13 +2403,21 @@ contract LeanXmssEmbedTest {{
         require(keccak256(blob) == LeanXmss.CORE_CODEHASH, "core blob hash mismatch");
         emptyStop = deployStop();
         // Raw host: key@0 (40), e@40 (4 BE), msg@44 (40), sig@84 (2260) -> 2,344 B
-        vm.etch(HOST_RAW, buildHost(blob, RAW_LEN, 0, 40, 84, 44, false, false));
+        bytes memory rawRt = buildHost(blob, RAW_LEN, 0, 40, 84, 44, false, false);
+        require(rawRt.length == EmbeddedHostHashes.RAW_HOST_BYTES && keccak256(rawRt) == EmbeddedHostHashes.RAW_HOST_HASH, "raw host hash mismatch");
+        vm.etch(HOST_RAW, rawRt);
         // Builder host: msg@0 (40), e@40 (4 BE), filler@44 (4), key@48 (40), sig@88 (2260) -> 2,348 B; dirty mem + ceiling 0x6e0
-        vm.etch(HOST_BUILDER, buildHost(blob, BUILDER_LEN, 48, 40, 88, 0, true, false));
+        bytes memory builderRt = buildHost(blob, BUILDER_LEN, 48, 40, 88, 0, true, false);
+        require(builderRt.length == EmbeddedHostHashes.BUILDER_HOST_BYTES && keccak256(builderRt) == EmbeddedHostHashes.BUILDER_HOST_HASH, "builder host hash mismatch");
+        vm.etch(HOST_BUILDER, builderRt);
         // Validator host: msg@0 (40), e@40 (4 BE), filler@44 (4), key@48 (40), filler@88 (36), sig@124 (2260) -> 2,384 B
-        vm.etch(HOST_VALIDATOR, buildHost(blob, VALIDATOR_LEN, 48, 40, 124, 0, true, false));
+        bytes memory validatorRt = buildHost(blob, VALIDATOR_LEN, 48, 40, 124, 0, true, false);
+        require(validatorRt.length == EmbeddedHostHashes.VALIDATOR_HOST_BYTES && keccak256(validatorRt) == EmbeddedHostHashes.VALIDATOR_HOST_HASH, "validator host hash mismatch");
+        vm.etch(HOST_VALIDATOR, validatorRt);
         // Dirty-padding host: sets all unused padding bytes of root, P, e (high 28 B), and m1 to 0xff + dirty mem
-        vm.etch(HOST_DIRTY_PAD, buildHost(blob, RAW_LEN, 0, 40, 84, 44, true, true));
+        bytes memory dirtyPadRt = buildHost(blob, RAW_LEN, 0, 40, 84, 44, true, true);
+        require(dirtyPadRt.length == EmbeddedHostHashes.DIRTY_PAD_HOST_BYTES && keccak256(dirtyPadRt) == EmbeddedHostHashes.DIRTY_PAD_HOST_HASH, "dirty_pad host hash mismatch");
+        vm.etch(HOST_DIRTY_PAD, dirtyPadRt);
     }}
 
     /// Standalone runtime embeds evm/bytecode/leanxmss.hex verbatim at PC = {ENTRY_PC:#x} with fixed continuation at 4 + |V|.

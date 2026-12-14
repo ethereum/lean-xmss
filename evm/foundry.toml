@@ -11,5 +11,17 @@ gas_limit = "18446744073709551615"
 via_ir = true
 cbor_metadata = false
 bytecode_hash = "none"
-fs_permissions = [{ access = "read", path = "./cache" }, { access = "read", path = "./bytecode" }]
+fs_permissions = [
+  { access = "read", path = "./cache" },
+  { access = "read", path = "./bytecode" },
+  { access = "read", path = "./gas.json" },
+  { access = "read", path = "../vectors" },
+  { access = "read", path = "./sweep" },
+]
 isolate = false   # the measured call is warm (forge 1.9 isolates calls by default, which makes it cold: 2,500 more)
+
+[profile.deep]
+gas_limit = "20000000000"
+
+[profile.deep.fuzz]
+runs = 10000

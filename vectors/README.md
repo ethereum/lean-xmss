@@ -91,12 +91,21 @@ Committed vectors are cross-checked by independent scheme implementations and ex
    (`scripts/verify_vectors.py`).
 3. Pure-Rust generator and reader checks (`cargo run --release --locked -- vectors --check` and
    `cargo run --release --locked -- check ../../vectors/cases.json`).
+4. Foundry conformance suites (`evm/test/{Vectors,VerifierReference,StandaloneConformance,EmbeddedConformance}.t.sol`),
+   checking all 760 cases on the plain Solidity reference verifier, 737 core cases + 23 host-guarded
+   size errors on each `PC = 4` embedded host, 754 representable cases on `LeanXmssStandalone` (with
+   the 6 wrong key/message lengths counted and skipped before the ABI call), trace preimages, and
+   exact gas models.
 
 ## Known coverage limits
 
 - Digit sums testing bits 4, 6, or 7 alone (`176`, `224`, `32`) are impractical as committed YAML
-  fixtures and are verified directly on the emitted codeword branch in `evm/gen.py` across all
-  sums `0..=240`.
+  fixtures; synthetic sums `0..=240` are verified directly on the emitted codeword branch in
+  `evm/gen.py` and on `LeanXmssReference.isCodeword` in
+  `evm/test/helpers/CodewordCheckConformance.sol`.
+- Very large wrong-length signatures (`+65,536` B) are tested across all conformance suites
+  (`evm/test/helpers/VerifierConformance.sol`), and `262,144`-byte wrong-length signatures are tested
+  on the standalone ABI dispatcher (`evm/test/StandaloneConformance.t.sol`).
 - Out-of-domain leaf indices `e >= 2^32` are tested in both the Lean 4 and Python oracles; negative
   `e` is tested in the Python oracle (Lean's `Spec.verify` takes a `Nat`).
 - All seeds and keys in `vectors/` are public test data derived from public labels and must never

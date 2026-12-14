@@ -28,12 +28,14 @@ jobs:
           echo "b8b0642d46838575d3177628b685564b52f51f2aee546cb4dce781951d23c666  /tmp/solc-0.8.39" | sha256sum -c -
           chmod +x /tmp/solc-0.8.39
 
-      - name: Check generated files, CFG invariants, emitted codeword branch, static gas bounds, and committed vectors (normal & -O)
+      - name: Check generated files, CFG invariants, emitted codeword branch, static gas bounds, hosts, and committed vectors (normal & -O)
         env:
           SOLC: /tmp/solc-0.8.39
         run: |
           python3 scripts/check.py
           python3 -O scripts/check.py
+          python3 evm/scripts/hosts.py --check
+          python3 -O evm/scripts/hosts.py --check
           python3 scripts/scheme.py
           python3 scripts/verify_vectors.py
           python3 -O scripts/verify_vectors.py
@@ -47,6 +49,97 @@ jobs:
         with:
           version: v1.9.0
 
-      - name: Run Foundry tests
+      - name: Run Foundry conformance and generated test suites
         working-directory: evm
-        run: forge test -vv
+        run: |
+          set +e
+          forge test --json -vv > /tmp/forge-results.json 2> /tmp/forge-stderr.txt
+          forge_rc=$?
+          set -e
+          python3 -c '
+          import json, sys
+          forge_rc = int(sys.argv[1])
+          raw = open("/tmp/forge-results.json", encoding="utf-8").read().strip()
+          err = open("/tmp/forge-stderr.txt", encoding="utf-8").read().strip()
+          try:
+              data = json.loads(raw) if raw else {}
+          except json.JSONDecodeError:
+              sys.stderr.write(f"forge exited {forge_rc}; output:\n{raw}\n{err}\n")
+              sys.exit(forge_rc or 1)
+
+          expected_suites = {
+              "test/LeanXmss.t.sol:LeanXmssTest",
+              "test/LeanXmssEmbed.t.sol:LeanXmssEmbedTest",
+              "test/Vectors.t.sol:VectorsTest",
+              "test/VerifierReference.t.sol:VerifierReferenceTest",
+              "test/VerifierReference.t.sol:ReferenceCodewordCheckTest",
+              "test/StandaloneConformance.t.sol:StandaloneConformanceTest",
+              "test/EmbeddedConformance.t.sol:EmbeddedRawHostTest",
+              "test/EmbeddedConformance.t.sol:EmbeddedBuilderHostTest",
+              "test/EmbeddedConformance.t.sol:EmbeddedValidatorHostTest",
+              "test/EmbeddedConformance.t.sol:EmbeddedDirtyPadHostTest",
+          }
+          expected_skips = {
+              ("test/VerifierReference.t.sol:VerifierReferenceTest", "test_Sweep()"),
+              ("test/VerifierReference.t.sol:VerifierReferenceTest", "table_RejectsEveryChangedBit(uint256)"),
+              ("test/VerifierReference.t.sol:VerifierReferenceTest", "table_RejectsEverySwappedPart(uint256)"),
+              ("test/StandaloneConformance.t.sol:StandaloneConformanceTest", "test_Sweep()"),
+              ("test/EmbeddedConformance.t.sol:EmbeddedRawHostTest", "test_Sweep()"),
+              ("test/EmbeddedConformance.t.sol:EmbeddedBuilderHostTest", "test_Sweep()"),
+              ("test/EmbeddedConformance.t.sol:EmbeddedValidatorHostTest", "test_Sweep()"),
+              ("test/EmbeddedConformance.t.sol:EmbeddedDirtyPadHostTest", "test_Sweep()"),
+          }
+          failures = []
+          actual_skips = set()
+          passed = 0
+          for suite, info in sorted(data.items()):
+              for name, res in sorted(info.get("test_results", {}).items()):
+                  st = res.get("status")
+                  if st == "Success":
+                      passed += 1
+                  elif st == "Skipped":
+                      actual_skips.add((suite, name))
+                  else:
+                      rsn = res.get("reason")
+                      failures.append(f"{suite}:{name} -> {st} ({rsn})")
+          if failures or forge_rc != 0:
+              for f in failures:
+                  sys.stderr.write(f"FAIL: {f}\n")
+              if err:
+                  sys.stderr.write(err + "\n")
+              sys.exit(forge_rc or 1)
+          if set(data.keys()) != expected_suites:
+              sys.exit(f"unexpected suite set: {sorted(data.keys())}")
+          if actual_skips != expected_skips:
+              sys.exit(f"unexpected skip set: extra={sorted(actual_skips - expected_skips)}, missing={sorted(expected_skips - actual_skips)}")
+          v_res = data["test/Vectors.t.sol:VectorsTest"]["test_results"]
+          smoke_logs = v_res["test_FoundrySmoke_FileReadsLastFrameGasAndLogs()"].get("decoded_logs", [])
+          if smoke_logs != ["smoke:ok"]:
+              sys.exit(f"unexpected smoke decoded_logs: {smoke_logs}")
+          table_runs = v_res["table_FoundrySmoke_TableFixture(uint256)"].get("kind", {}).get("Table", {}).get("runs")
+          if table_runs != 2:
+              sys.exit(f"unexpected table smoke runs: {table_runs}")
+          print(f"ok: all {len(expected_suites)} Forge test suites passed ({passed} passed, {len(actual_skips)} expected skips)")
+          ' "$forge_rc"
+
+  sweep-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.9.0
+
+      - name: Install pinned Rust toolchain
+        working-directory: tools/vectors
+        run: rustup toolchain install
+
+      - name: Run deterministic PR smoke sweeps (low and high uint32 boundaries)
+        run: |
+          evm/scripts/sweep.sh --from 0 --count 64 --key pr-smoke
+          evm/scripts/sweep.sh --from 0xffffffc0 --count 64 --key pr-smoke

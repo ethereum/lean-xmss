@@ -5,6 +5,7 @@ pragma solidity 0.8.39;
 import {ILeanXmss} from "../src/ILeanXmss.sol";
 import {LeanXmss} from "../src/LeanXmss.sol";
 import {LeanXmssDeployer} from "../src/LeanXmssDeployer.sol";
+import {EmbeddedHostHashes} from "./helpers/EmbeddedHostHashes.sol";
 
 interface Vm {
     function readFile(string calldata path) external view returns (string memory);
@@ -152,13 +153,21 @@ contract LeanXmssEmbedTest {
         require(keccak256(blob) == LeanXmss.CORE_CODEHASH, "core blob hash mismatch");
         emptyStop = deployStop();
         // Raw host: key@0 (40), e@40 (4 BE), msg@44 (40), sig@84 (2260) -> 2,344 B
-        vm.etch(HOST_RAW, buildHost(blob, RAW_LEN, 0, 40, 84, 44, false, false));
+        bytes memory rawRt = buildHost(blob, RAW_LEN, 0, 40, 84, 44, false, false);
+        require(rawRt.length == EmbeddedHostHashes.RAW_HOST_BYTES && keccak256(rawRt) == EmbeddedHostHashes.RAW_HOST_HASH, "raw host hash mismatch");
+        vm.etch(HOST_RAW, rawRt);
         // Builder host: msg@0 (40), e@40 (4 BE), filler@44 (4), key@48 (40), sig@88 (2260) -> 2,348 B; dirty mem + ceiling 0x6e0
-        vm.etch(HOST_BUILDER, buildHost(blob, BUILDER_LEN, 48, 40, 88, 0, true, false));
+        bytes memory builderRt = buildHost(blob, BUILDER_LEN, 48, 40, 88, 0, true, false);
+        require(builderRt.length == EmbeddedHostHashes.BUILDER_HOST_BYTES && keccak256(builderRt) == EmbeddedHostHashes.BUILDER_HOST_HASH, "builder host hash mismatch");
+        vm.etch(HOST_BUILDER, builderRt);
         // Validator host: msg@0 (40), e@40 (4 BE), filler@44 (4), key@48 (40), filler@88 (36), sig@124 (2260) -> 2,384 B
-        vm.etch(HOST_VALIDATOR, buildHost(blob, VALIDATOR_LEN, 48, 40, 124, 0, true, false));
+        bytes memory validatorRt = buildHost(blob, VALIDATOR_LEN, 48, 40, 124, 0, true, false);
+        require(validatorRt.length == EmbeddedHostHashes.VALIDATOR_HOST_BYTES && keccak256(validatorRt) == EmbeddedHostHashes.VALIDATOR_HOST_HASH, "validator host hash mismatch");
+        vm.etch(HOST_VALIDATOR, validatorRt);
         // Dirty-padding host: sets all unused padding bytes of root, P, e (high 28 B), and m1 to 0xff + dirty mem
-        vm.etch(HOST_DIRTY_PAD, buildHost(blob, RAW_LEN, 0, 40, 84, 44, true, true));
+        bytes memory dirtyPadRt = buildHost(blob, RAW_LEN, 0, 40, 84, 44, true, true);
+        require(dirtyPadRt.length == EmbeddedHostHashes.DIRTY_PAD_HOST_BYTES && keccak256(dirtyPadRt) == EmbeddedHostHashes.DIRTY_PAD_HOST_HASH, "dirty_pad host hash mismatch");
+        vm.etch(HOST_DIRTY_PAD, dirtyPadRt);
     }
 
     /// Standalone runtime embeds evm/bytecode/leanxmss.hex verbatim at PC = 0x4 with fixed continuation at 4 + |V|.
