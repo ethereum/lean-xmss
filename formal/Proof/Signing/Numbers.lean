@@ -82,26 +82,31 @@ theorem rho_pow_add_le {Q : ℕ} (hQ : Q ≤ 2 ^ 145) :
   rw [← ENNReal.ofReal_add (by positivity) (by positivity)]
   exact ENNReal.ofReal_le_ofReal hsum
 
-/-- **The adaptive bound's numbers**: below `2^144` calls of the adversary, `(q + 1) · rho ^ X` and
-the transfer's term for key generation, `2^32` signatures and the last one are at most
+theorem rho_pow_le_inv_144 : rho ^ triesBound ≤ (2 : ℝ≥0∞)⁻¹ ^ 144 := by
+  simpa using rho_pow_add_le (Q := 0) (Nat.zero_le _)
+
+/-- **The adaptive bound's numbers**: below `2^144` calls of the adversary, `q · 2^-144 + rho ^ X`
+and the transfer's term for key generation, `2^32` signatures and the last one are at most
 `(q + 1) · 2^-144`. -/
-theorem adaptive_bound_le (r : LeafRange) {q : ℕ} (hq : q < 2 ^ 144) :
-    ((q : ℝ≥0∞) + 1) * rho ^ triesBound +
-        ((keygenCalls r + (q + signCalls * 2 ^ H) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509 ≤
+theorem adaptive_bound_le {q : ℕ} (hq : q < 2 ^ 144) :
+    (q : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 144 + rho ^ triesBound +
+        ((0 + (q + (keygenCalls .full + signCalls) * (2 ^ H + 1)) + signCalls : ℕ) : ℝ≥0∞) ^ 2 /
+          2 ^ 509 ≤
       ((q : ℝ≥0∞) + 1) * (2 : ℝ≥0∞)⁻¹ ^ 144 := by
-  have hQ : keygenCalls r + (q + signCalls * 2 ^ H) + signCalls ≤ 2 ^ 145 := by
-    have hkg := Calls.keygenCalls_le_full r
-    rw [signCalls_eq]
-    norm_num [H] at hq hkg ⊢
+  have h1 : (keygenCalls .full + signCalls) * (2 ^ H + 1) + signCalls ≤ 2 ^ 144 := by
+    rw [Spec.keygenCalls_full_eq, signCalls_eq]
+    norm_num [H]
+  have hQ : 0 + (q + (keygenCalls .full + signCalls) * (2 ^ H + 1)) + signCalls ≤ 2 ^ 145 := by
+    rw [show (2 : ℕ) ^ 145 = 2 ^ 144 + 2 ^ 144 by rw [pow_succ, mul_two]]
     omega
-  calc ((q : ℝ≥0∞) + 1) * rho ^ triesBound +
-          ((keygenCalls r + (q + signCalls * 2 ^ H) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509
-      ≤ ((q : ℝ≥0∞) + 1) * rho ^ triesBound + ((q : ℝ≥0∞) + 1) *
-          (((keygenCalls r + (q + signCalls * 2 ^ H) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509) :=
-        add_le_add le_rfl (le_mul_of_one_le_left zero_le le_add_self)
-    _ = ((q : ℝ≥0∞) + 1) * (rho ^ triesBound +
-          ((keygenCalls r + (q + signCalls * 2 ^ H) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509) :=
-        (mul_add _ _ _).symm
-    _ ≤ ((q : ℝ≥0∞) + 1) * (2 : ℝ≥0∞)⁻¹ ^ 144 := mul_le_mul' le_rfl (rho_pow_add_le hQ)
+  calc (q : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 144 + rho ^ triesBound +
+          ((0 + (q + (keygenCalls .full + signCalls) * (2 ^ H + 1)) + signCalls : ℕ) : ℝ≥0∞) ^ 2 /
+            2 ^ 509
+      = (q : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 144 + (rho ^ triesBound +
+          ((0 + (q + (keygenCalls .full + signCalls) * (2 ^ H + 1)) + signCalls : ℕ) : ℝ≥0∞) ^ 2 /
+            2 ^ 509) := add_assoc _ _ _
+    _ ≤ (q : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 144 + (2 : ℝ≥0∞)⁻¹ ^ 144 :=
+        add_le_add le_rfl (rho_pow_add_le hQ)
+    _ = ((q : ℝ≥0∞) + 1) * (2 : ℝ≥0∞)⁻¹ ^ 144 := by rw [add_mul, one_mul]
 
 end leanXMSS.Spec.Gen

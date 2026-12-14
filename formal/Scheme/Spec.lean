@@ -261,13 +261,16 @@ def verify (pk : Bytes) (e : ℕ) (m sig : Bytes) : Perm Bool := do
 
 /-! ### The scheme in the model -/
 
-/-- leanXMSS for a leaf range `r`: a uniform 32-byte seed, leaf indices below `2^H` (with signing
-active on `r.contains` and returning `none` outside it, while verification accepts any leaf index
-below `2^H`), messages of `MSG_LEN` bytes, and signatures as bytes. -/
-noncomputable def scheme (r : LeafRange) :
-    SignatureScheme (Vector UInt8 32) Bytes SecretKey (Fin (2 ^ H)) (Vector UInt8 MSG_LEN) Bytes where
+/-- leanXMSS: a uniform 32-byte seed, key generation parametrized by any contiguous leaf range
+`r : LeafRange`, leaf indices below `2^H` (with signing active on `r.contains` and returning `none`
+outside it, while verification accepts any leaf index below `2^H`), messages of `MSG_LEN` bytes, and
+signatures as bytes. -/
+noncomputable def scheme :
+    SignatureScheme (Vector UInt8 32) LeafRange Bytes SecretKey (Fin (2 ^ H))
+      (Vector UInt8 MSG_LEN) Bytes where
   sampleSeed := $ᵗ Vector UInt8 32
-  generateKeys seed := keygen seed.toList r.first r.last
+  inRange r e := r.contains e
+  generateKeys seed r := keygen seed.toList r.first r.last
   sign secretKey e message := sign secretKey e.val message.toList
   verify publicKey e message signature := verify publicKey e.val message.toList signature
 

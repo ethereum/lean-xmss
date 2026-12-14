@@ -17,17 +17,21 @@ Reviewing `Statements/` and `Model/` shows that there is a scheme with the prope
 
 - `security` (`Statements/Security.lean`): proof of strong unforgeability (SUF-CMA) in the random permutation
   model, at 143 bits, for any contiguous leaf range `r : Spec.LeafRange` (full `2^32`-leaf keys and pruned keys
-  alike). The adversary chooses the leaf index of each signing request (never twice the same) and may forge at any
-  leaf index below `2^32` (active or pruned). See below for nuances on the bit-security notion.
-- `correctness` (`Statements/Correctness.lean`): for any leaf range `r : Spec.LeafRange`, and for a seed, an active
-  leaf index (`r.contains`) and a message, the signer returns a valid signature, except with negligible probability.
+  alike) chosen adaptively by the adversary before key generation. The adversary may query `π` and `π⁻¹` before
+  choosing the range, then receives the public key for a freshly sampled seed, chooses the leaf index of each
+  signing request (never twice the same), and may forge at any leaf index below `2^32` (active or pruned). See
+  below for nuances on the bit-security notion.
+- `correctness` (`Statements/Correctness.lean`): for any seed, contiguous leaf range `r : Spec.LeafRange`,
+  active leaf index (`r.contains`), and message chosen adaptively by the adversary, the signer returns a valid
+  signature, except with negligible probability.
 
 ### Performance
 
-- `fixedCosts` (`Statements/Costs.lean`): worst-case costs of key generation (`Spec.keygenCalls r`) and of
-  verification (112, for any leaf index below `2^32`) for any leaf range `r : Spec.LeafRange`.
+- `fixedCosts` (`Statements/Costs.lean`): worst-case costs of key generation (`Spec.keygenCalls r` for any
+  leaf range `r : Spec.LeafRange`) and of verification (112, for any leaf index below `2^32`).
 - `signingCost` (`Statements/Costs.lean`): worst-case cost of signing a message at an active leaf index
-  (`r.contains`) that an adversary chooses (13,214,408 calls of `π`), except with negligible probability.
+  (`r.contains`) for a leaf range `r` and index chosen adaptively by an adversary (13,214,408 calls of `π`),
+  except with negligible probability.
 
 ### Modeling
 

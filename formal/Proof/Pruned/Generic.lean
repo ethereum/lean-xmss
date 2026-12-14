@@ -201,15 +201,16 @@ noncomputable def sufCmaScheme (r : LeafRange) :
         entry.1.leafIndex.val = f.leafIndex ∧ entry.1.message = f.message ∧
           entry.2 = some f.signature)
 
-/-- The pruned scheme over `π`, as a `Model.SignatureScheme` over all `2^32` leaf indices:
-signing is active on `ActiveLeaf r` and returns `none` outside it, while verification accepts any
-leaf index. -/
-noncomputable def xmssScheme (r : LeafRange) :
-    SignatureScheme MasterSeed PublicKey Generic.SecretKey LeafIndex Message
-      Generic.Signature where
+/-- The pruned scheme over `π`, as a `Model.SignatureScheme` taking the active leaf range `r` at
+key generation: signing is active on `ActiveLeaf r` and returns `none` outside it, while
+verification accepts any leaf index. -/
+noncomputable def xmssScheme :
+    SignatureScheme MasterSeed LeafRange PublicKey (LeafRange × Generic.SecretKey)
+      LeafIndex Message Generic.Signature where
   sampleSeed := sampleMasterSeed
-  generateKeys := keygenRange queryPermutation r
-  sign sk e m := if ActiveLeaf r e then signRange queryPermutation r sk e m else pure none
+  inRange r e := ActiveLeaf r e
+  generateKeys s r := (fun p ↦ (p.1, (r, p.2))) <$> keygenRange queryPermutation r s
+  sign sk e m := if ActiveLeaf sk.1 e then signRange queryPermutation sk.1 sk.2 e m else pure none
   verify pk e m sig := verify queryPermutation pk e m sig
 
 /-! ## Equivalence over `π` -/
@@ -313,7 +314,7 @@ private theorem phase_filterActive (r : LeafRange) (sk : Generic.SecretKey) {α 
     (oa : OracleComp (RandomPermutationOracles + SigningOracle LeafIndex Message Generic.Signature) α) :
     phase ((sufCmaScheme r).sign sk) (simulateQ (filterActiveImpl r) oa) =
       (fun z ↦ (z.1, filterActiveLog r z.2)) <$>
-        phase (fun req ↦ (xmssScheme r).sign sk req.1 req.2) oa := by
+        phase (fun req ↦ xmssScheme.sign (r, sk) req.1 req.2) oa := by
   induction oa using OracleComp.inductionOn with
   | pure a => simp [phase_pure, filterActiveLog]
   | query_bind t k ih =>
@@ -376,7 +377,7 @@ private theorem mem_of_mem_filterActiveLog (r : LeafRange)
 private theorem filterActiveLog_win (r : LeafRange)
     (L : QueryLog (SigningOracle LeafIndex Message Generic.Signature))
     (f : LeafIndex × Message × Generic.Signature)
-    (h : (xmssScheme r).toSufCma.winningCondition L f = true) :
+    (h : (xmssScheme.toSufCma r).winningCondition L f = true) :
     (sufCmaScheme r).winningCondition (filterActiveLog r L) ⟨f.1, f.2.1, f.2.2⟩ = true := by
   simp only [SignatureScheme.toSufCma, NoIndexReused, decide_eq_true_eq] at h
   simp only [sufCmaScheme, decide_eq_true_eq]
@@ -391,28 +392,30 @@ private theorem filterActiveLog_win (r : LeafRange)
     have hmem := mem_of_mem_filterActiveLog r hentry
     exact h.2 ⟨_, hmem, Prod.ext hidx hmsg, hsig⟩
 
-/-- A bound on `sufCmaScheme r` is a bound on `(xmssScheme r).toSufCma` (over all `2^32` leaf
+/-- A bound on `sufCmaScheme r` is a bound on `xmssScheme.toSufCma r` (over all `2^32` leaf
 indices, both active and pruned). -/
 theorem advantageAtMost_xmssScheme (r : LeafRange) {N : ℕ} {bound : ℕ → ℝ≥0∞}
     (h : AdvantageAtMost (sufCmaScheme r) N bound) :
-    AdvantageAtMost (xmssScheme r).toSufCma N bound := by
+    AdvantageAtMost (xmssScheme.toSufCma r) N bound := by
   intro q adversary hq hn
   let liftAdv : PublicKey →
       OracleComp (RandomPermutationOracles + (ActiveSigningRequest r →ₒ Option Generic.Signature))
         Generic.Forgery :=
     fun pk ↦ (fun f ↦ ⟨f.1, f.2.1, f.2.2⟩) <$> simulateQ (filterActiveImpl r) (adversary pk)
-  have hle : Pr{let b ← runWithRandomPermutation (forgeryGame (xmssScheme r).toSufCma adversary)}[b = true] ≤
+  have hle : Pr{let b ← runWithRandomPermutation (forgeryGame (xmssScheme.toSufCma r) adversary)}[b = true] ≤
       Pr{let b ← runWithRandomPermutation (forgeryGame (sufCmaScheme r) liftAdv)}[b = true] := by
     refine prEvent_runWithRandomPermutation_le _ _ _ _ fun σ ↦ ?_
     rw [forgeryGame_eq, forgeryGame_eq]
     simp only [simulateQ_bind]
     refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun seed ↦ ?_
+    simp only [SignatureScheme.toSufCma, xmssScheme, sufCmaScheme, simulateQ_map, bind_map_left]
     refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun keys ↦ ?_
     dsimp only [liftAdv]
-    rw [phase_map, phase_filterActive, Functor.map_map, simulateQ_map, bind_map_left]
+    have hfilt := phase_filterActive r keys.2 (adversary keys.1)
+    dsimp only [sufCmaScheme, xmssScheme] at hfilt
+    rw [phase_map, hfilt, Functor.map_map, simulateQ_map, bind_map_left]
     refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun z ↦ ?_
-    simp only [SignatureScheme.toSufCma, xmssScheme, sufCmaScheme, simulateQ_pure,
-      prEvent_bind_eq_tsum]
+    simp only [simulateQ_pure, prEvent_bind_eq_tsum]
     refine tsum_le_tsum fun v ↦ mul_le_mul' le_rfl ?_
     simp only [prEvent_pure, Bool.and_eq_true]
     split_ifs with h1 h2

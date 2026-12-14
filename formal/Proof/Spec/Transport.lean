@@ -1,6 +1,6 @@
 module
 
-public import Proof.Transfer.OnPaths
+public import Proof.Transfer.Truncate
 public import Proof.Spec.Eager
 
 @[expose] public section
@@ -22,7 +22,7 @@ namespace leanXMSS.Model
 
 open Transfer
 
-variable {Seed PK SK Index M Sig Seed' PK' SK' Index' M' Sig' : Type}
+variable {Seed Range PK SK Index M Sig Seed' Range' PK' SK' Index' M' Sig' : Type}
 
 /-! ## Under a fixed permutation -/
 
@@ -116,9 +116,10 @@ values, and those of `new` are the encodings of those of `old`. A request of `ne
 `old` (its index by the injective `index`, its message by the injective `message`), an answer of
 `old` encodes to one of `new` (`response`), and a signature of `new` decodes to one of `old`
 (`signature`): one that `new` accepts decodes to one that `old` accepts and encodes back to it. -/
-structure Encoding (old : SignatureScheme Seed PK SK Index M Sig)
-    (new : SignatureScheme Seed' PK' SK' Index' M' Sig') where
+structure Encoding (old : SignatureScheme Seed Range PK SK Index M Sig)
+    (new : SignatureScheme Seed' Range' PK' SK' Index' M' Sig') where
   seed : Seed' → Seed
+  range : Range' → Range
   publicKey : PK → PK'
   index : Index' → Index
   message : M' → M
@@ -127,31 +128,32 @@ structure Encoding (old : SignatureScheme Seed PK SK Index M Sig)
   index_injective : Function.Injective index
   message_injective : Function.Injective message
   seed_uniform : seed <$> new.sampleSeed =ᵈ old.sampleSeed
-  keysOld : Equiv.Perm KeccakState → Seed → PK × SK
+  keysOld : Equiv.Perm KeccakState → Seed → Range → PK × SK
   signOld : Equiv.Perm KeccakState → SK → Index → M → Option Sig
   verifyOld : Equiv.Perm KeccakState → PK → Index → M → Sig → Bool
-  keysNew : Equiv.Perm KeccakState → Seed' → PK' × SK'
+  keysNew : Equiv.Perm KeccakState → Seed' → Range' → PK' × SK'
   signNew : Equiv.Perm KeccakState → SK' → Index' → M' → Option Sig'
   verifyNew : Equiv.Perm KeccakState → PK' → Index' → M' → Sig' → Bool
-  keysOld_eq : ∀ σ s, simulateQ (permutationImpl σ) (old.generateKeys s) = pure (keysOld σ s)
+  keysOld_eq : ∀ σ s r, simulateQ (permutationImpl σ) (old.generateKeys s r) = pure (keysOld σ s r)
   signOld_eq : ∀ σ sk i m,
     simulateQ (permutationImpl σ) (old.sign sk i m) = pure (signOld σ sk i m)
   verifyOld_eq : ∀ σ pk i m s,
     simulateQ (permutationImpl σ) (old.verify pk i m s) = pure (verifyOld σ pk i m s)
-  keysNew_eq : ∀ σ s, simulateQ (permutationImpl σ) (new.generateKeys s) = pure (keysNew σ s)
+  keysNew_eq : ∀ σ s r, simulateQ (permutationImpl σ) (new.generateKeys s r) = pure (keysNew σ s r)
   signNew_eq : ∀ σ sk i m,
     simulateQ (permutationImpl σ) (new.sign sk i m) = pure (signNew σ sk i m)
   verifyNew_eq : ∀ σ pk i m s,
     simulateQ (permutationImpl σ) (new.verify pk i m s) = pure (verifyNew σ pk i m s)
-  publicKey_eq : ∀ σ s, (keysNew σ s).1 = publicKey (keysOld σ (seed s)).1
-  sign_eq : ∀ σ s i m,
-    signNew σ (keysNew σ s).2 i m = response (signOld σ (keysOld σ (seed s)).2 (index i) (message m))
+  publicKey_eq : ∀ σ s r, (keysNew σ s r).1 = publicKey (keysOld σ (seed s) (range r)).1
+  sign_eq : ∀ σ s r i m,
+    signNew σ (keysNew σ s r).2 i m =
+      response (signOld σ (keysOld σ (seed s) (range r)).2 (index i) (message m))
   verify_wins : ∀ σ pk i m s, verifyNew σ (publicKey pk) i m s = true →
     verifyOld σ pk (index i) (message m) (signature s) = true ∧
       response (some (signature s)) = some s
 
-variable {old : SignatureScheme Seed PK SK Index M Sig}
-  {new : SignatureScheme Seed' PK' SK' Index' M' Sig'}
+variable {old : SignatureScheme Seed Range PK SK Index M Sig}
+  {new : SignatureScheme Seed' Range' PK' SK' Index' M' Sig'}
 
 /-- A request of `new` decoded. -/
 def Encoding.request (e : Encoding old new) (r : Index' × M') : Index × M :=
@@ -161,23 +163,49 @@ def Encoding.request (e : Encoding old new) (r : Index' × M') : Index × M :=
 def Encoding.forgery (e : Encoding old new) (f : Index' × M' × Sig') : Index × M × Sig :=
   (e.index f.1, e.message f.2.1, e.signature f.2.2)
 
-/-- The adversary against `old` that runs an adversary against `new`. -/
-def Encoding.adversary (e : Encoding old new)
-    (adversary : PK' → OracleComp (RandomPermutationOracles + SigningOracle Index' M' Sig')
+/-- The phase-2 adversary against `old` that runs a phase-2 adversary against `new`. -/
+def Encoding.phase2 (e : Encoding old new)
+    (cont : PK' → OracleComp (RandomPermutationOracles + SigningOracle Index' M' Sig')
       (Index' × M' × Sig'))
     (pk : PK) : OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) (Index × M × Sig) :=
-  e.forgery <$> simulateQ (translate e.request e.response) (adversary (e.publicKey pk))
+  e.forgery <$> simulateQ (translate e.request e.response) (cont (e.publicKey pk))
+
+/-- The two-phase adversary against `old` that runs a two-phase adversary against `new`. -/
+def Encoding.adversary (e : Encoding old new)
+    (adversary : ForgeryAdversary Range' PK' Index' M' Sig') :
+    ForgeryAdversary Range PK Index M Sig :=
+  Functor.map (f := OracleComp RandomPermutationOracles)
+    (fun p ↦ (e.range p.1, e.phase2 p.2)) adversary
+
+theorem Encoding.adversary_cost (e : Encoding old new)
+    {adversary : ForgeryAdversary Range' PK' Index' M' Sig'} {q : ℕ}
+    (hq : TwoPhaseQueryCostAtMost adversary q) :
+    TwoPhaseQueryCostAtMost (e.adversary adversary) q := by
+  induction adversary using OracleComp.inductionOn generalizing q with
+  | pure p =>
+    rw [Encoding.adversary, map_pure, twoPhaseQueryCostAtMost_pure]
+    rw [twoPhaseQueryCostAtMost_pure] at hq
+    intro pk
+    rw [ownCalls_eq_adversaryPermutationCost]
+    exact isWeightBound_map _ (queryCostAtMost_simulateQ _ _ _
+      (translate_adversaryPermutationCost e.request e.response)
+      (by rw [← ownCalls_eq_adversaryPermutationCost]; exact hq _))
+  | query_bind t k ih =>
+    rw [Encoding.adversary, map_bind, twoPhaseQueryCostAtMost_query_bind]
+    rw [twoPhaseQueryCostAtMost_query_bind] at hq
+    exact ⟨hq.1, fun u ↦ ih u (hq.2 u)⟩
 
 variable [DecidableEq Index] [DecidableEq M] [DecidableEq Sig] [DecidableEq Index']
   [DecidableEq M'] [DecidableEq Sig']
 
 /-- A forgery that wins against `new` decodes to one that wins against `old`, on the decoded
 transcript. -/
-theorem Encoding.wins (e : Encoding old new) (σ : Equiv.Perm KeccakState) (pk : PK)
+theorem Encoding.wins (e : Encoding old new) (σ : Equiv.Perm KeccakState) (r : Range') (pk : PK)
     (f : Index' × M' × Sig') (L : List ((Index' × M') × Option Sig))
-    (h : (new.toSufCma.winningCondition (L.map fun x ↦ ⟨x.1, e.response x.2⟩) f &&
+    (h : ((new.toSufCma r).winningCondition (L.map fun x ↦ ⟨x.1, e.response x.2⟩) f &&
       e.verifyNew σ (e.publicKey pk) f.1 f.2.1 f.2.2) = true) :
-    (old.toSufCma.winningCondition (L.map fun x ↦ ⟨e.request x.1, x.2⟩) (e.forgery f) &&
+    ((old.toSufCma (e.range r)).winningCondition (L.map fun x ↦ ⟨e.request x.1, x.2⟩)
+      (e.forgery f) &&
       e.verifyOld σ pk (e.forgery f).1 (e.forgery f).2.1 (e.forgery f).2.2) = true := by
   simp only [SignatureScheme.toSufCma, Bool.and_eq_true, decide_eq_true_eq] at h ⊢
   obtain ⟨⟨hnodup, hfresh⟩, hver⟩ := h
@@ -201,60 +229,80 @@ theorem Encoding.stronglyUnforgeableOnPaths (e : Encoding old new)
     {slack securityBits : ℕ} (h : StronglyUnforgeableOnPaths old slack securityBits) :
     StronglyUnforgeableOnPaths new slack securityBits := by
   intro q adversary hq
-  refine le_trans ?_ (h q (e.adversary adversary)
-    (fun pk ↦ isWeightBound_map _ (queryCostAtMost_simulateQ _ _ _
-      (translate_adversaryPermutationCost e.request e.response) (hq _))))
+  refine le_trans ?_ (h q (e.adversary adversary) (e.adversary_cost hq))
   refine prEvent_runWithRandomPermutation_le _ _ _ _ fun σ ↦ ?_
-  let N : Seed' → ProbComp Bool := fun s ↦
-    (fun z : (Index' × M' × Sig') × QueryLog (SigningOracle Index' M' Sig') ↦
-      new.toSufCma.winningCondition z.2 z.1 &&
-        e.verifyNew σ (e.keysNew σ s).1 z.1.1 z.1.2.1 z.1.2.2) <$>
-      simulateQ (permutationImpl σ)
-        (phase (new.toSufCma.sign (e.keysNew σ s).2) (adversary (e.keysNew σ s).1))
-  let O : Seed → ProbComp Bool := fun s ↦
-    (fun z : (Index × M × Sig) × QueryLog (SigningOracle Index M Sig) ↦
-      old.toSufCma.winningCondition z.2 z.1 &&
-        e.verifyOld σ (e.keysOld σ s).1 z.1.1 z.1.2.1 z.1.2.2) <$>
-      simulateQ (permutationImpl σ)
-        (phase (old.toSufCma.sign (e.keysOld σ s).2) (e.adversary adversary (e.keysOld σ s).1))
-  have hN : simulateQ (permutationImpl σ) (SufCma.forgeryGame new.toSufCma adversary) =
-      new.sampleSeed >>= N := by
-    rw [Model.forgeryGame_eq]
-    simp only [simulateQ_bind, simulateQ_pure, simulateQ_permutationImpl_liftM, N]
-    refine bind_congr fun s ↦ ?_
-    simp only [SignatureScheme.toSufCma, e.keysNew_eq, e.verifyNew_eq, pure_bind, bind_pure_comp,
-      map_pure]
-  have hO : simulateQ (permutationImpl σ) (SufCma.forgeryGame old.toSufCma (e.adversary adversary)) =
-      old.sampleSeed >>= O := by
-    rw [Model.forgeryGame_eq]
-    simp only [simulateQ_bind, simulateQ_pure, simulateQ_permutationImpl_liftM, O]
-    refine bind_congr fun s ↦ ?_
-    simp only [SignatureScheme.toSufCma, e.keysOld_eq, e.verifyOld_eq, pure_bind, bind_pure_comp,
-      map_pure]
-  rw [hN, hO]
-  have hstep : ∀ s, Pr{let b ← N s}[b = true] ≤ Pr{let b ← O (e.seed s)}[b = true] := by
-    intro s
-    simp only [N, O]
-    rw [Encoding.adversary, phase_map, simulateQ_map, prEvent_map, prEvent_map, prEvent_map,
-      e.publicKey_eq]
-    exact prEvent_phase_translate_le σ e.request e.response
-      (old.toSufCma.sign (e.keysOld σ (e.seed s)).2) (new.toSufCma.sign (e.keysNew σ s).2)
-      (fun r ↦ e.signOld σ (e.keysOld σ (e.seed s)).2 r.1 r.2)
-      (fun r ↦ e.signOld_eq σ _ r.1 r.2) (fun r ↦ by
-        change simulateQ (permutationImpl σ) (new.sign _ r.1 r.2) = _
-        rw [e.signNew_eq, e.sign_eq]
-        rfl) _
-      (fun a w ↦ (new.toSufCma.winningCondition w a &&
-        e.verifyNew σ (e.publicKey (e.keysOld σ (e.seed s)).1) a.1 a.2.1 a.2.2) = true)
-      (fun a w ↦ (old.toSufCma.winningCondition w (e.forgery a) &&
-        e.verifyOld σ (e.keysOld σ (e.seed s)).1 (e.forgery a).1 (e.forgery a).2.1
-          (e.forgery a).2.2) = true)
-      fun a L hP ↦ e.wins σ _ a L hP
-  calc Pr{let b ← new.sampleSeed >>= N}[b = true]
-      ≤ Pr{let b ← new.sampleSeed >>= fun s ↦ O (e.seed s)}[b = true] :=
-        prEvent_bind_mono_of_forall_le _ _ _ _ _ hstep
-    _ = Pr{let b ← old.sampleSeed >>= O}[b = true] := by
-        rw [← (e.seed_uniform.bind_left _).prEvent_eq, bind_map_left]
+  have hphase2 : ∀ (r : Range')
+      (cont : PK' → OracleComp (RandomPermutationOracles + SigningOracle Index' M' Sig')
+        (Index' × M' × Sig')),
+      Pr{let b ← simulateQ (permutationImpl σ) (SufCma.forgeryGame (new.toSufCma r) cont)}[
+          b = true] ≤
+        Pr{let b ← simulateQ (permutationImpl σ)
+            (SufCma.forgeryGame (old.toSufCma (e.range r)) (e.phase2 cont))}[b = true] := by
+    intro r cont
+    let N : Seed' → ProbComp Bool := fun s ↦
+      (fun z : (Index' × M' × Sig') × QueryLog (SigningOracle Index' M' Sig') ↦
+        (new.toSufCma r).winningCondition z.2 z.1 &&
+          e.verifyNew σ (e.keysNew σ s r).1 z.1.1 z.1.2.1 z.1.2.2) <$>
+        simulateQ (permutationImpl σ)
+          (phase ((new.toSufCma r).sign (e.keysNew σ s r).2) (cont (e.keysNew σ s r).1))
+    let O : Seed → ProbComp Bool := fun s ↦
+      (fun z : (Index × M × Sig) × QueryLog (SigningOracle Index M Sig) ↦
+        (old.toSufCma (e.range r)).winningCondition z.2 z.1 &&
+          e.verifyOld σ (e.keysOld σ s (e.range r)).1 z.1.1 z.1.2.1 z.1.2.2) <$>
+        simulateQ (permutationImpl σ)
+          (phase ((old.toSufCma (e.range r)).sign (e.keysOld σ s (e.range r)).2)
+            (e.phase2 cont (e.keysOld σ s (e.range r)).1))
+    have hN : simulateQ (permutationImpl σ) (SufCma.forgeryGame (new.toSufCma r) cont) =
+        new.sampleSeed >>= N := by
+      rw [Model.forgeryGame_eq]
+      simp only [simulateQ_bind, simulateQ_pure, simulateQ_permutationImpl_liftM, N]
+      refine bind_congr fun s ↦ ?_
+      simp only [SignatureScheme.toSufCma, e.keysNew_eq, e.verifyNew_eq, pure_bind, bind_pure_comp,
+        map_pure]
+    have hO : simulateQ (permutationImpl σ)
+        (SufCma.forgeryGame (old.toSufCma (e.range r)) (e.phase2 cont)) =
+        old.sampleSeed >>= O := by
+      rw [Model.forgeryGame_eq]
+      simp only [simulateQ_bind, simulateQ_pure, simulateQ_permutationImpl_liftM, O]
+      refine bind_congr fun s ↦ ?_
+      simp only [SignatureScheme.toSufCma, e.keysOld_eq, e.verifyOld_eq, pure_bind, bind_pure_comp,
+        map_pure]
+    rw [hN, hO]
+    have hstep : ∀ s, Pr{let b ← N s}[b = true] ≤ Pr{let b ← O (e.seed s)}[b = true] := by
+      intro s
+      simp only [N, O]
+      rw [Encoding.phase2, phase_map, simulateQ_map, prEvent_map, prEvent_map, prEvent_map,
+        e.publicKey_eq]
+      exact prEvent_phase_translate_le σ e.request e.response
+        ((old.toSufCma (e.range r)).sign (e.keysOld σ (e.seed s) (e.range r)).2)
+        ((new.toSufCma r).sign (e.keysNew σ s r).2)
+        (fun req ↦ e.signOld σ (e.keysOld σ (e.seed s) (e.range r)).2 req.1 req.2)
+        (fun req ↦ e.signOld_eq σ _ req.1 req.2) (fun req ↦ by
+          change simulateQ (permutationImpl σ) (new.sign _ req.1 req.2) = _
+          rw [e.signNew_eq, e.sign_eq]
+          rfl) _
+        (fun a w ↦ ((new.toSufCma r).winningCondition w a &&
+          e.verifyNew σ (e.publicKey (e.keysOld σ (e.seed s) (e.range r)).1) a.1 a.2.1 a.2.2) = true)
+        (fun a w ↦ ((old.toSufCma (e.range r)).winningCondition w (e.forgery a) &&
+          e.verifyOld σ (e.keysOld σ (e.seed s) (e.range r)).1 (e.forgery a).1 (e.forgery a).2.1
+            (e.forgery a).2.2) = true)
+        fun a L hP ↦ e.wins σ r _ a L hP
+    calc Pr{let b ← new.sampleSeed >>= N}[b = true]
+        ≤ Pr{let b ← new.sampleSeed >>= fun s ↦ O (e.seed s)}[b = true] :=
+          prEvent_bind_mono_of_forall_le _ _ _ _ _ hstep
+      _ = Pr{let b ← old.sampleSeed >>= O}[b = true] := by
+          rw [← (e.seed_uniform.bind_left _).prEvent_eq, bind_map_left]
+  have hNgame : plainTwoPhaseGame new adversary =
+      (do let pair ← adversary; SufCma.forgeryGame (new.toSufCma pair.1) pair.2) := rfl
+  have hOgame : plainTwoPhaseGame old (e.adversary adversary) =
+      (do let pair ← adversary
+          SufCma.forgeryGame (old.toSufCma (e.range pair.1)) (e.phase2 pair.2)) := by
+    rw [Encoding.adversary]
+    change (Functor.map (f := OracleComp RandomPermutationOracles) _ adversary >>= _) = _
+    rw [bind_map_left]
+    rfl
+  rw [hNgame, hOgame, simulateQ_bind, simulateQ_bind]
+  exact prEvent_bind_mono_of_forall_le _ _ _ _ _ fun pair ↦ hphase2 pair.1 pair.2
 
 end leanXMSS.Model
 

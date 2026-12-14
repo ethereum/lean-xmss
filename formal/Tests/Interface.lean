@@ -91,16 +91,21 @@ end WithHash
 
 section Statement
 
-variable {Seed PK SK Index M Sig : Type} [DecidableEq Index] [DecidableEq M] [DecidableEq Sig]
-  (scheme : SignatureScheme Seed PK SK Index M Sig)
+variable {Seed Range PK SK Index M Sig : Type} [DecidableEq Index] [DecidableEq M] [DecidableEq Sig]
+  (scheme : SignatureScheme Seed Range PK SK Index M Sig)
 
-/-- A bound on the proofs' game for at least as many signing requests as indices, at most
-`(q + slack) · 2^-bits` below `2^bits` calls: security on every path. -/
+/-- A two-phase bound on `plainTwoPhaseGame` for at least as many signing requests as indices, at
+most `(q + slack) · 2^-bits` below `2^bits` calls: security on every path. -/
 example [Fintype Index] {N slack bits : ℕ} {bound : ℕ → ℝ≥0∞}
-    (h : AdvantageAtMost scheme.toSufCma N bound) (hN : Fintype.card Index ≤ N)
+    (h : ∀ q (adversary : ForgeryAdversary Range PK Index M Sig),
+      TwoPhaseQueryCostAtMost adversary q →
+      (∀ p ∈ support (m := OracleComp RandomPermutationOracles) adversary,
+        ∀ pk, QueryCostAtMost (p.2 pk) signingRequestCost N) →
+      Pr{let b ← runWithRandomPermutation (plainTwoPhaseGame scheme adversary)}[b = true] ≤ bound q)
+    (hN : Fintype.card Index ≤ N)
     (hbound : ∀ q, q < 2 ^ bits → bound q ≤ ((q : ℝ≥0∞) + slack) * (2 : ℝ≥0∞)⁻¹ ^ bits) :
     StronglyUnforgeableOnPaths scheme slack bits :=
-  stronglyUnforgeableOnPaths_of_advantageAtMost scheme h hN hbound
+  stronglyUnforgeableOnPaths_of_boundedSigning scheme h hN hbound
 
 /-- Security on every path with a slack of at most the calls of an accepting verification:
 security in the mode that counts the adversary's own calls and the verification. -/
@@ -116,8 +121,8 @@ example {bits : ℕ} (h : StronglyUnforgeable scheme {.direct, .verifier} bits) 
   h.mono_mode (by decide)
 
 /-- Security carries over to a scheme that computes the same values in another encoding. -/
-example {Seed' PK' SK' Index' M' Sig' : Type} [DecidableEq Index'] [DecidableEq M']
-    [DecidableEq Sig'] {new : SignatureScheme Seed' PK' SK' Index' M' Sig'}
+example {Seed' Range' PK' SK' Index' M' Sig' : Type} [DecidableEq Index'] [DecidableEq M']
+    [DecidableEq Sig'] {new : SignatureScheme Seed' Range' PK' SK' Index' M' Sig'}
     (e : Encoding scheme new) {slack bits : ℕ} (h : StronglyUnforgeableOnPaths scheme slack bits) :
     StronglyUnforgeableOnPaths new slack bits :=
   e.stronglyUnforgeableOnPaths h
@@ -161,19 +166,18 @@ example (a b : List UInt8) (ha : a.length = 122) (hb : b.length = 72) :
       isWeightBound_pure _ _ 0).mono ?_
   simp [hashPermutationCost, xofReadingOf, XofRead.bytes, xofBytes, ha, hb]
 
-/-- The honest parties of `Scheme/Spec.lean`: for any leaf range `r`, key generation and a
-verification make at most `Spec.keygenCalls r` and 112 calls of `π`. -/
-example (r : leanXMSS.Spec.LeafRange) :
-    CostsAtMost (leanXMSS.Spec.scheme r) (leanXMSS.Spec.keygenCalls r) 112 :=
-  leanXMSS.Spec.costsAtMost r
+/-- The honest parties of `Scheme/Spec.lean`: key generation for range `r` and a verification make
+at most `Spec.keygenCalls r` and 112 calls of `π`. -/
+example : CostsAtMost leanXMSS.Spec.scheme leanXMSS.Spec.keygenCalls 112 :=
+  leanXMSS.Spec.costsAtMost
 
 /-- An accepting verification of `Scheme/Spec.lean` makes at least 112 calls of `π`, so security on
 every path with a slack of at most 112 is security in the mode `{direct, verifier}`. -/
-example (r : leanXMSS.Spec.LeafRange) {slack bits : ℕ}
-    (h : StronglyUnforgeableOnPaths (leanXMSS.Spec.scheme r) slack bits) (hslack : slack ≤ 112) :
-    StronglyUnforgeable (leanXMSS.Spec.scheme r) {.direct, .verifier} bits :=
+example {slack bits : ℕ}
+    (h : StronglyUnforgeableOnPaths leanXMSS.Spec.scheme slack bits) (hslack : slack ≤ 112) :
+    StronglyUnforgeable leanXMSS.Spec.scheme {.direct, .verifier} bits :=
   stronglyUnforgeable_directVerifier h
-    (fun σ pk e m s ↦ leanXMSS.Spec.verify_accept_calls r (permutationImpl σ) pk e m s) hslack
+    (fun σ pk e m s ↦ leanXMSS.Spec.verify_accept_calls (permutationImpl σ) pk e m s) hslack
 
 end LeanXMSS
 

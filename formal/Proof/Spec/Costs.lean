@@ -37,7 +37,7 @@ theorem runWithRandomPermutation_map {α β : Type} (f : α → β) (oa : Perm �
 
 /-- Key generation returns a well-formed secret key, whatever `π` answers. -/
 theorem wellFormed_of_mem_support {r : LeafRange} {seed : Vector UInt8 32} {keys : Bytes × SecretKey}
-    (h : keys ∈ support ((scheme r).generateKeys seed)) :
+    (h : keys ∈ support (scheme.generateKeys seed r)) :
     keys.2.WellFormed ∧ keys.2.first = r.first ∧ keys.2.last = r.last := by
   obtain ⟨n, hn⟩ := exists_mem_support_withQueryCost permutationCallCost h
   have hr := runs_keygen r seed.toList (by simp) _ hn
@@ -45,10 +45,10 @@ theorem wellFormed_of_mem_support {r : LeafRange} {seed : Vector UInt8 32} {keys
 
 end Calls
 
-/-- The honest parties' worst case for any leaf range `r`: key generation makes at most
-`keygenCalls r` calls of `π` and a verification at most 112. -/
-theorem costsAtMost (r : LeafRange) : CostsAtMost (scheme r) (keygenCalls r) 112 := by
-  refine ⟨fun seed ↦ ?_, fun pk e m sig ↦ ?_⟩
+/-- The honest parties' worst case: key generation for range `r` makes at most `keygenCalls r`
+calls of `π` and a verification makes at most 112. -/
+theorem costsAtMost : CostsAtMost scheme keygenCalls 112 := by
+  refine ⟨fun seed r ↦ ?_, fun pk e m sig ↦ ?_⟩
   · refine prEvent_run_eq_zero _ _ fun out hout ↦ ?_
     rw [(runs_keygen r seed.toList (by simp) out hout).2.2.2]
     exact lt_irrefl _
@@ -61,21 +61,21 @@ theorem costsAtMost (r : LeafRange) : CostsAtMost (scheme r) (keygenCalls r) 112
 
 /-- An accepting verification makes exactly 112 calls of `π`, whatever `π` answers: the digits, the
 69 steps to the chain ends from digits of sum `T`, the 10 calls of the leaf and the 32 nodes. -/
-theorem verify_accept_calls_eq (r : LeafRange) (pk : Bytes) (index : Fin (2 ^ H))
+theorem verify_accept_calls_eq (pk : Bytes) (index : Fin (2 ^ H))
     (message : Vector UInt8 MSG_LEN) (signature : Bytes) :
-    ∀ out ∈ support (withQueryCost permutationCallCost ((scheme r).verify pk index message signature)),
+    ∀ out ∈ support (withQueryCost permutationCallCost (scheme.verify pk index message signature)),
       out.1 = true → out.2 = 112 :=
   fun out hout hacc ↦ ((runs_verify _ _ _ _ out hout).2 hacc).trans verifyCalls_eq
 
 /-- Under any answers of the oracles (a fixed permutation, say), an accepting verification makes at
 least 112 calls of `π`. -/
-theorem verify_accept_calls (r : LeafRange) (impl : QueryImpl RandomPermutationOracles ProbComp)
+theorem verify_accept_calls (impl : QueryImpl RandomPermutationOracles ProbComp)
     (pk : Bytes) (index : Fin (2 ^ H)) (message : Vector UInt8 MSG_LEN) (signature : Bytes) :
     ∀ out ∈ support (simulateQ impl
-        (withQueryCost permutationCallCost ((scheme r).verify pk index message signature))),
+        (withQueryCost permutationCallCost (scheme.verify pk index message signature))),
       out.1 = true → 112 ≤ out.2 :=
   fun out hout hacc ↦
-    (verify_accept_calls_eq r pk index message signature out
+    (verify_accept_calls_eq pk index message signature out
       (support_simulateQ_subset impl _ hout) hacc).ge
 
 /-! ### Signing within a number of calls -/

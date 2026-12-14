@@ -138,10 +138,11 @@ theorem fixed_signRange {σ : Equiv.Perm KeccakState}
   | some _ =>
       exact .bind (.sequenceFin fun l ↦ fixed_treeNodeRange h r _ _ l.val _) fun _ ↦ .pure _
 
-/-- **The byte encoding**: for any leaf range `r`, `Scheme/Spec.lean`'s pruned leanXMSS is the
-proofs' pruned leanXMSS, encoded. -/
-noncomputable def encoding (r : LeafRange) : Encoding (Pruned.xmssScheme r) (scheme r) where
+/-- **The byte encoding**: `Scheme/Spec.lean`'s pruned leanXMSS is the proofs' pruned leanXMSS,
+encoded. -/
+noncomputable def encoding : Encoding Pruned.xmssScheme scheme where
   seed := decSeed
+  range := id
   publicKey := encPublicKey
   index := decIndex
   message := decMessage
@@ -150,29 +151,34 @@ noncomputable def encoding (r : LeafRange) : Encoding (Pruned.xmssScheme r) (sch
   index_injective := decIndex_injective
   message_injective := decMessage_injective
   seed_uniform := decSeed_uniform
-  keysOld σ s := Pruned.keygenRange (m := Id) (idπ σ) r s
-  signOld σ sk i m := if Pruned.ActiveLeaf r i then Pruned.signRange (m := Id) (idπ σ) r sk i m else none
+  keysOld σ s r :=
+    let p := Pruned.keygenRange (m := Id) (idπ σ) r s
+    (p.1, (r, p.2))
+  signOld σ sk i m :=
+    if Pruned.ActiveLeaf sk.1 i then Pruned.signRange (m := Id) (idπ σ) sk.1 sk.2 i m else none
   verifyOld σ pk i m s := Verification.verify (m := Id) (idπ σ) pk i m s
-  keysNew σ s := runFixed σ (keygen s.toList r.first r.last)
+  keysNew σ s r := runFixed σ (keygen s.toList r.first r.last)
   signNew σ sk i m := runFixed σ (sign sk i.val m.toList)
   verifyNew σ pk i m s := runFixed σ (verify pk i.val m.toList s)
-  keysOld_eq σ s := by
-    rw [← runFixed_keygenRange]
-    exact fixed_keygenRange (answers_permutationImpl σ) r s
+  keysOld_eq σ s r := by
+    dsimp only [Pruned.xmssScheme]
+    rw [simulateQ_map, fixed_keygenRange (answers_permutationImpl σ) r s, map_pure,
+      runFixed_keygenRange]
   signOld_eq σ sk i m := by
     dsimp only [Pruned.xmssScheme]
     split_ifs
     · rw [← runFixed_signRange]
-      exact fixed_signRange (answers_permutationImpl σ) r sk i m
+      exact fixed_signRange (answers_permutationImpl σ) sk.1 sk.2 i m
     · exact simulateQ_pure _ _
   verifyOld_eq σ pk i m s := by
     rw [← runFixed_verify]
     exact fixed_xverify (answers_permutationImpl σ) pk i m s
-  keysNew_eq σ s := fixed_keygen (answers_permutationImpl σ) _ _ _
+  keysNew_eq σ s r := fixed_keygen (answers_permutationImpl σ) _ _ _
   signNew_eq σ sk i m := fixed_sign (answers_permutationImpl σ) _ _ _
   verifyNew_eq σ pk i m s := fixed_verify (answers_permutationImpl σ) _ _ _ _
-  publicKey_eq σ s := by rw [runFixed_keygen]
-  sign_eq σ s i m := by
+  publicKey_eq σ s r := by rw [runFixed_keygen]; rfl
+  sign_eq σ s r i m := by
+    dsimp only
     rw [runFixed_keygen, ← encMessage_decMessage m]
     split_ifs with hact
     · exact runFixed_sign_enc σ r _ ⟨decIndex i, hact⟩ (decMessage m)
@@ -194,9 +200,9 @@ noncomputable def encoding (r : LeafRange) : Encoding (Pruned.xmssScheme r) (sch
 
 /-- **Security transport**: a bound on the proofs' pruned scheme is a bound on the scheme of
 `Scheme/Spec.lean`. -/
-theorem stronglyUnforgeableOnPaths_of_xmss (r : LeafRange) {slack securityBits : ℕ}
-    (h : StronglyUnforgeableOnPaths (Pruned.xmssScheme r) slack securityBits) :
-    StronglyUnforgeableOnPaths (scheme r) slack securityBits :=
-  (encoding r).stronglyUnforgeableOnPaths h
+theorem stronglyUnforgeableOnPaths_of_xmss {slack securityBits : ℕ}
+    (h : StronglyUnforgeableOnPaths Pruned.xmssScheme slack securityBits) :
+    StronglyUnforgeableOnPaths scheme slack securityBits :=
+  encoding.stronglyUnforgeableOnPaths h
 
 end leanXMSS.Spec

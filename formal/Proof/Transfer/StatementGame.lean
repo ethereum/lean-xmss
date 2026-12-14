@@ -25,7 +25,7 @@ namespace leanXMSS.Model
 
 open Model Transfer
 
-variable {Seed PK SK Index M Sig Req F : Type}
+variable {Seed Range PK SK Index M Sig Req F : Type}
 
 /-! ## Relabelling requests and forgeries -/
 
@@ -73,26 +73,29 @@ theorem translate_signingRequestCost {Req' Resp Resp' : Type} (request : Req' �
 
 variable [DecidableEq Index] [DecidableEq M] [DecidableEq Sig]
 
-/-- A scheme of the proofs' game whose algorithms are those of a scheme of the statement, read
-through `toReq` and `toF`, and whose winning condition is the statement's on the relabelled
+/-- A scheme of the proofs' game whose algorithms are those of a scheme of the statement fixed at
+`r`, read through `toReq` and `toF`, and whose winning condition is the statement's on the relabelled
 transcript: a bound on its game is a bound on the statement scheme's. -/
-theorem advantageAtMost_toSufCma (scheme : SignatureScheme Seed PK SK Index M Sig)
+theorem advantageAtMost_toSufCma (scheme : SignatureScheme Seed Range PK SK Index M Sig) (r : Range)
     (S : SufCma.Scheme Seed PK SK Req (Option Sig) F) (toReq : Index × M → Req)
     (toF : Index × M × Sig → F)
-    (hseed : S.sampleSeed = scheme.sampleSeed) (hkeys : S.generateKeys = scheme.generateKeys)
-    (hsign : ∀ sk r, S.sign sk (toReq r) = scheme.sign sk r.1 r.2)
+    (hseed : S.sampleSeed = scheme.sampleSeed)
+    (hkeys : ∀ s, S.generateKeys s = scheme.generateKeys s r)
+    (hsign : ∀ sk req, S.sign sk (toReq req) = scheme.sign sk req.1 req.2)
     (hverify : ∀ pk f, S.verify pk (toF f) = scheme.verify pk f.1 f.2.1 f.2.2)
     (hwin : ∀ (L : QueryLog (SigningOracle Index M Sig)) f,
       S.winningCondition (L.map fun e ↦ ⟨toReq e.1, e.2⟩) (toF f) =
-        scheme.toSufCma.winningCondition L f)
+        (scheme.toSufCma r).winningCondition L f)
     {N : ℕ} {bound : ℕ → ℝ≥0∞} (h : SufCma.AdvantageAtMost S N bound) :
-    SufCma.AdvantageAtMost scheme.toSufCma N bound := by
+    SufCma.AdvantageAtMost (scheme.toSufCma r) N bound := by
   intro q adversary hq hn
-  have hgame : SufCma.forgeryGame scheme.toSufCma adversary =
+  have hgame : SufCma.forgeryGame (scheme.toSufCma r) adversary =
       SufCma.forgeryGame S fun pk ↦ toF <$> simulateQ (translate toReq id) (adversary pk) := by
-    rw [forgeryGame_eq, forgeryGame_eq, hseed, hkeys]
-    refine bind_congr fun seed ↦ bind_congr fun keys ↦ ?_
-    rw [phase_map, phase_translate toReq (S.sign keys.2) (scheme.toSufCma.sign keys.2)
+    rw [forgeryGame_eq, forgeryGame_eq, hseed]
+    refine bind_congr fun seed ↦ ?_
+    rw [hkeys]
+    refine bind_congr fun keys ↦ ?_
+    rw [phase_map, phase_translate toReq (S.sign keys.2) ((scheme.toSufCma r).sign keys.2)
       (hsign keys.2), Functor.map_map, bind_map_left]
     refine bind_congr fun z ↦ ?_
     rw [hverify, hwin]
@@ -115,25 +118,75 @@ theorem one_le_mul_inv_pow {q bits : ℕ} (hq : 2 ^ bits ≤ q) :
         gcongr
         exact_mod_cast hq
 
-/-- A bound in the proofs' game for adversaries that make at most `N` signing requests, `N` at least
-the number of indices, that is at most `(q + slack) · 2^-bits` below `2^bits` calls: security on
-every path, for any number of signing requests. -/
-theorem stronglyUnforgeableOnPaths_of_advantageAtMost [Fintype Index]
-    (scheme : SignatureScheme Seed PK SK Index M Sig) {N slack bits : ℕ} {bound : ℕ → ℝ≥0∞}
-    (h : SufCma.AdvantageAtMost scheme.toSufCma N bound) (hN : Fintype.card Index ≤ N)
+/-- Cut phase 2 of a two-phase adversary to at most `N` signing requests on every path. -/
+noncomputable def truncateSigningTwoPhase
+    (adversary : ForgeryAdversary Range PK Index M Sig) (N : ℕ) :
+    ForgeryAdversary Range PK Index M Sig :=
+  Functor.map (f := OracleComp RandomPermutationOracles)
+    (fun p ↦ (p.1, fun pk ↦ truncate SufCma.signingRequestCost (p.2 pk) N)) adversary
+
+theorem twoPhaseQueryCostAtMost_truncateSigningTwoPhase
+    {adversary : ForgeryAdversary Range PK Index M Sig} {q : ℕ}
+    (hq : TwoPhaseQueryCostAtMost adversary q) (N : ℕ) :
+    TwoPhaseQueryCostAtMost (truncateSigningTwoPhase adversary N) q := by
+  induction adversary using OracleComp.inductionOn generalizing q with
+  | pure p =>
+    rw [truncateSigningTwoPhase, map_pure, twoPhaseQueryCostAtMost_pure]
+    rw [twoPhaseQueryCostAtMost_pure] at hq
+    intro pk
+    exact (hq pk).truncate _ _
+  | query_bind t k ih =>
+    rw [truncateSigningTwoPhase, map_bind, twoPhaseQueryCostAtMost_query_bind]
+    rw [twoPhaseQueryCostAtMost_query_bind] at hq
+    exact ⟨hq.1, fun u ↦ ih u (hq.2 u)⟩
+
+theorem signingCost_truncateSigningTwoPhase
+    (adversary : ForgeryAdversary Range PK Index M Sig) (N : ℕ) :
+    ∀ p ∈ support (m := OracleComp RandomPermutationOracles) (truncateSigningTwoPhase adversary N),
+      ∀ pk, QueryCostAtMost (p.2 pk) SufCma.signingRequestCost N := by
+  intro p hp pk
+  rw [truncateSigningTwoPhase, support_map] at hp
+  rcases hp with ⟨p', -, rfl⟩
+  exact truncate_cost _ _ _
+
+/-- A bound on `plainTwoPhaseGame` for adversaries that make at most `N` signing requests, `N` at
+least the number of indices, that is at most `(q + slack) · 2^-bits` below `2^bits` calls: security
+on every path, for any number of signing requests. -/
+theorem stronglyUnforgeableOnPaths_of_boundedSigning [Fintype Index]
+    (scheme : SignatureScheme Seed Range PK SK Index M Sig) {N slack bits : ℕ} {bound : ℕ → ℝ≥0∞}
+    (h : ∀ q (adversary : ForgeryAdversary Range PK Index M Sig),
+      TwoPhaseQueryCostAtMost adversary q →
+      (∀ p ∈ support (m := OracleComp RandomPermutationOracles) adversary,
+        ∀ pk, QueryCostAtMost (p.2 pk) SufCma.signingRequestCost N) →
+      Pr{let b ← runWithRandomPermutation (plainTwoPhaseGame scheme adversary)}[b = true] ≤ bound q)
+    (hN : Fintype.card Index ≤ N)
     (hbound : ∀ q, q < 2 ^ bits → bound q ≤ ((q : ℝ≥0∞) + slack) * (2 : ℝ≥0∞)⁻¹ ^ bits) :
     StronglyUnforgeableOnPaths scheme slack bits := by
   intro q adversary hq
   by_cases hq2 : q < 2 ^ bits
-  · refine le_trans ?_ ((h q (fun pk ↦ truncate SufCma.signingRequestCost (adversary pk) N)
-      (fun pk ↦ (hq pk).truncate _ _) (fun pk ↦ truncate_cost _ _ _)).trans (hbound q hq2))
+  · refine le_trans ?_ ((h q (truncateSigningTwoPhase adversary N)
+      (twoPhaseQueryCostAtMost_truncateSigningTwoPhase hq N)
+      (signingCost_truncateSigningTwoPhase adversary N)).trans (hbound q hq2))
     refine prEvent_runWithRandomPermutation_le _ _ _ _ fun σ ↦ ?_
-    rw [plainGame_eq, plainGame_eq, simulateQ_bind, simulateQ_bind]
+    have hL : plainTwoPhaseGame scheme adversary =
+        (do let pair ← adversary; plainAfterPre scheme pair) := rfl
+    have hR : plainTwoPhaseGame scheme (truncateSigningTwoPhase adversary N) =
+        (do let pair ← adversary
+            plainAfterPre scheme
+              (pair.1, fun pk ↦ truncate SufCma.signingRequestCost (pair.2 pk) N)) := by
+      rw [truncateSigningTwoPhase]
+      change (Functor.map (f := OracleComp RandomPermutationOracles) _ adversary >>= _) = _
+      rw [bind_map_left]
+      rfl
+    rw [hL, hR, simulateQ_bind, simulateQ_bind]
+    refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun pair ↦ ?_
+    unfold plainAfterPre
+    rw [simulateQ_bind, simulateQ_bind]
     refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun seed ↦ ?_
     rw [simulateQ_bind, simulateQ_bind]
     refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun keys ↦ ?_
-    have key := prEvent_phase_le_truncate_signing σ (scheme.toSufCma.sign keys.2) N
-      (plainTail scheme keys.1) (fun b ↦ b = true) ?_ (adversary keys.1) []
+    have key := prEvent_phase_le_truncate_signing σ (fun req ↦ scheme.sign keys.2 req.1 req.2) N
+      (plainTail scheme pair.1 keys.1) (fun b ↦ b = true) ?_ (pair.2 keys.1) []
     · simpa using key
     · intro x L hL
       refine prEvent_eq_zero_of_forall_mem_support _ _ fun b hb ↦ ?_

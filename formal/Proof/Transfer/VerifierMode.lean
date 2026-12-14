@@ -9,9 +9,9 @@ public import Proof.Transfer.CountingModes
 
 In the counting mode `{direct, verifier}` the verification of the adversary's output is charged to
 its bound `q`. An accepting verification makes at least `V` calls of `π` (`AcceptCost`), so on a run
-that the adversary wins its own calls are at most `q - V`: the adversary cut to `q - V` calls wins as
-often, and security with bounds on every path and a slack of at most `V` gives security in this mode
-(`stronglyUnforgeable_directVerifier`).
+that the adversary wins its own calls (across both phases) are at most `q - V`: the adversary cut
+to `q - V` calls (`truncateTwoPhase`) wins as often, and security with bounds on every path and a
+slack of at most `V` gives security in this mode (`stronglyUnforgeable_directVerifier`).
 -/
 
 open OracleComp OracleSpec ENNReal
@@ -20,10 +20,10 @@ namespace leanXMSS.Model
 
 open Transfer
 
-variable {Seed PK SK Index M Sig : Type}
+variable {Seed Range PK SK Index M Sig : Type}
 
 /-- An accepting verification makes at least `V` calls of `π`, under every fixed permutation. -/
-def AcceptCost (scheme : SignatureScheme Seed PK SK Index M Sig) (V : ℕ) : Prop :=
+def AcceptCost (scheme : SignatureScheme Seed Range PK SK Index M Sig) (V : ℕ) : Prop :=
   ∀ (σ : Equiv.Perm KeccakState) (pk : PK) (index : Index) (message : M) (signature : Sig),
     ∀ out ∈ support (simulateQ (permutationImpl σ)
         (withQueryCost permutationCallCost (scheme.verify pk index message signature))),
@@ -33,16 +33,16 @@ variable [DecidableEq Index] [DecidableEq M] [DecidableEq Sig]
 
 /-- Under a fixed permutation, a run of the counted game that the adversary wins counts at least `V`
 calls of the verifier. -/
-theorem le_verifier_of_win {scheme : SignatureScheme Seed PK SK Index M Sig} {V : ℕ}
-    (hV : AcceptCost scheme V) (σ : Equiv.Perm KeccakState) (adversary : PK →
-      OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) (Index × M × Sig))
+theorem le_verifier_of_win {scheme : SignatureScheme Seed Range PK SK Index M Sig} {V : ℕ}
+    (hV : AcceptCost scheme V) (σ : Equiv.Perm KeccakState)
+    (adversary : ForgeryAdversary Range PK Index M Sig)
     (r : Bool × QueryCounts)
     (hr : r ∈ support (simulateQ (permutationImpl σ) (forgeryGame scheme adversary)))
     (hw : r.1 = true) : V ≤ r.2 .verifier := by
   rw [countedGame_eq] at hr
-  simp only [countedTail, simulateQ_bind, simulateQ_pure, support_bind, support_pure,
-    Set.mem_iUnion, Set.mem_singleton_iff] at hr
-  obtain ⟨seed, -, keys, -, z, -, v, hv, rfl⟩ := hr
+  simp only [countedAfterPre, countedTail, simulateQ_bind, simulateQ_pure, support_bind,
+    support_pure, Set.mem_iUnion, Set.mem_singleton_iff] at hr
+  obtain ⟨pre, -, seed, -, keys, -, z, -, v, hv, rfl⟩ := hr
   have hacc : v.1 = true := by
     simp only [Bool.and_eq_true] at hw
     exact hw.1.1
@@ -53,8 +53,8 @@ theorem le_verifier_of_win {scheme : SignatureScheme Seed PK SK Index M Sig} {V 
 /-- Security with bounds on every path and a slack of at most the cost of an accepting verification
 gives security in the mode that counts the adversary's own calls and the verification: on a run that
 the adversary wins within `q`, the verification takes `V` of the `q`, so the adversary cut to
-`q - V` calls wins as often. -/
-theorem stronglyUnforgeable_directVerifier {scheme : SignatureScheme Seed PK SK Index M Sig}
+`q - V` calls across both phases wins as often. -/
+theorem stronglyUnforgeable_directVerifier {scheme : SignatureScheme Seed Range PK SK Index M Sig}
     {slack securityBits V : ℕ}
     (h : StronglyUnforgeableOnPaths scheme slack securityBits)
     (hV : AcceptCost scheme V) (hslack : slack ≤ V) :
@@ -71,16 +71,15 @@ theorem stronglyUnforgeable_directVerifier {scheme : SignatureScheme Seed PK SK 
   rw [hadv]
   by_cases hVq : V ≤ q
   · calc
-      _ ≤ Pr{let b ← runWithRandomPermutation (Transfer.SufCma.forgeryGame scheme.toSufCma
-            fun pk ↦ truncate Transfer.SufCma.adversaryPermutationCost (adversary pk) (q - V))}[
-              b = true] :=
+      _ ≤ Pr{let b ← runWithRandomPermutation (plainTwoPhaseGame scheme
+            (truncateTwoPhase adversary (q - V)))}[b = true] :=
         prEvent_runWithRandomPermutation_le _ _ _ _ fun σ ↦
           (prEvent_mono_of_support _ _ _ fun r hr hw ↦ by
             have := le_verifier_of_win hV σ adversary r hr hw.1
             exact ⟨hw.1, by omega⟩).trans
             (prEvent_countedGame_le_truncate σ scheme adversary (q - V))
       _ ≤ (((q - V : ℕ) : ℝ≥0∞) + slack) * (2 : ℝ≥0∞)⁻¹ ^ securityBits :=
-        h (q - V) _ fun pk ↦ truncate_cost _ _ _
+        h (q - V) _ (truncateTwoPhase_cost adversary (q - V))
       _ ≤ (q : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ securityBits := by
         gcongr ?_ * _
         exact_mod_cast (by omega : q - V + slack ≤ q)

@@ -100,6 +100,85 @@ theorem truncate_eq_self {α : Type}
     rw [truncate_query_bind, ite_eq_left h.1]
     exact bind_congr fun u ↦ ih u (h.2 u)
 
+/-! ## Cutting a two-phase adversary to a total budget of `π` and `π⁻¹` calls -/
+
+/-- The answer of a phase-1 query that is not asked. -/
+def idlePerm : (t : RandomPermutationOracles.Domain) → RandomPermutationOracles.Range t
+  | .inl _ => (0 : Fin _)
+  | .inr _ => (Vector.replicate 25 0 : KeccakState)
+
+/-- Cut a two-phase adversary to a total budget `b` of `π` and `π⁻¹` calls across both phases. -/
+def truncateTwoPhase {Range PK Index M Sig Out : Type}
+    (adversary : OracleComp RandomPermutationOracles
+      (Range × (PK → OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) Out))) :
+    ℕ → OracleComp RandomPermutationOracles
+      (Range × (PK → OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) Out)) :=
+  OracleComp.construct
+    (fun pair b ↦ pure (pair.1, fun pk ↦ truncate SufCma.adversaryPermutationCost (pair.2 pk) b))
+    (fun t _ next b ↦
+      if permutationCallCost t ≤ b then
+        liftM (RandomPermutationOracles.query t) >>= fun u ↦ next u (b - permutationCallCost t)
+      else next (idlePerm t) b)
+    adversary
+
+theorem truncateTwoPhase_pure {Range PK Index M Sig Out : Type}
+    (pair : Range × (PK → OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) Out))
+    (b : ℕ) :
+    truncateTwoPhase (pure pair) b =
+      pure (pair.1, fun pk ↦ truncate SufCma.adversaryPermutationCost (pair.2 pk) b) := rfl
+
+theorem truncateTwoPhase_query_bind {Range PK Index M Sig Out : Type}
+    (t : RandomPermutationOracles.Domain)
+    (k : RandomPermutationOracles.Range t → OracleComp RandomPermutationOracles
+      (Range × (PK → OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) Out)))
+    (b : ℕ) :
+    truncateTwoPhase (liftM (RandomPermutationOracles.query t) >>= k) b =
+      if permutationCallCost t ≤ b then
+        liftM (RandomPermutationOracles.query t) >>= fun u ↦
+          truncateTwoPhase (k u) (b - permutationCallCost t)
+      else truncateTwoPhase (k (idlePerm t)) b := by
+  rw [truncateTwoPhase, OracleComp.construct_query_bind]
+  rfl
+
+theorem ownCalls_eq_adversaryPermutationCost {Index M : Type} :
+    (ownCalls : RandomPermutationOracles.Domain ⊕ (Index × M) → ℕ) =
+      SufCma.adversaryPermutationCost := by
+  funext t; rcases t with t | req <;> rfl
+
+theorem twoPhaseQueryCostAtMost_pure {Range PK Index M Sig Out : Type}
+    (pair : Range × (PK → OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) Out))
+    (b : ℕ) :
+    TwoPhaseQueryCostAtMost (pure pair) b ↔ ∀ pk, QueryCostAtMost (pair.2 pk) ownCalls b := Iff.rfl
+
+theorem twoPhaseQueryCostAtMost_query_bind {Range PK Index M Sig Out : Type}
+    (t : RandomPermutationOracles.Domain)
+    (k : RandomPermutationOracles.Range t → OracleComp RandomPermutationOracles
+      (Range × (PK → OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) Out)))
+    (b : ℕ) :
+    TwoPhaseQueryCostAtMost (liftM (RandomPermutationOracles.query t) >>= k) b ↔
+      permutationCallCost t ≤ b ∧ ∀ u, TwoPhaseQueryCostAtMost (k u) (b - permutationCallCost t) := by
+  rw [TwoPhaseQueryCostAtMost, OracleComp.construct_query_bind]
+  rfl
+
+/-- The truncated two-phase adversary is within budget `b` across both phases on every path. -/
+theorem truncateTwoPhase_cost {Range PK Index M Sig Out : Type}
+    (adversary : OracleComp RandomPermutationOracles
+      (Range × (PK → OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) Out)))
+    (b : ℕ) : TwoPhaseQueryCostAtMost (truncateTwoPhase adversary b) b := by
+  induction adversary using OracleComp.inductionOn generalizing b with
+  | pure pair =>
+    rw [truncateTwoPhase_pure, twoPhaseQueryCostAtMost_pure]
+    intro pk
+    rw [ownCalls_eq_adversaryPermutationCost]
+    exact truncate_cost _ _ _
+  | query_bind t k ih =>
+    rw [truncateTwoPhase_query_bind]
+    split
+    · rename_i h
+      rw [twoPhaseQueryCostAtMost_query_bind]
+      exact ⟨h, fun u ↦ ih u _⟩
+    · exact ih _ _
+
 /-! ## Cutting the signing requests -/
 
 variable (σ : Equiv.Perm KeccakState) (sign : Req → OracleComp RandomPermutationOracles Resp)

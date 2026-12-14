@@ -121,6 +121,7 @@ public import Proof.Own.FirstLane
 public import Proof.Own.Model
 public import Proof.Own.SecondLane
 public import Proof.Own.Total
+public import Proof.Pruned.Adaptive
 public import Proof.Pruned.FirstLaneHit
 public import Proof.Pruned.Generic
 public import Proof.Pruned.KeygenSplit
