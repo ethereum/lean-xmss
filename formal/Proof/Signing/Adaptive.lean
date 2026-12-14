@@ -144,7 +144,7 @@ theorem allQ_signTries (sk : SecretKey) (hP : sk.P.length = N) (hprf : sk.prf.le
     rcases r with ⟨_ | ⟨R, x⟩, tries⟩
     · exact allQueriesSatisfy_pure _ _
     · refine hoff ?_
-      have hs := allQ_wotsSecrets hP sk.S e
+      have hs := allQ_wotsSecrets (P := sk.P) sk.S e
       refine allQ_bind_support hs.1 fun starts hst ↦ ?_
       have hvals := allQ_mapM (f := fun (p : Bytes × ℕ) ↦ chain khH sk.P e p.2 p.1 0 (x.getD p.2 0))
         starts.zipIdx fun p hp ↦
