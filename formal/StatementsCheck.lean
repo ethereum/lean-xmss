@@ -637,10 +637,9 @@ constructor:
 #print leanXMSS.Model.CostsAtMost
 
 
-/-! ## The kernel checks every proof
+/-! ## Kernel checking for this file
 
-The command fails if the options of `lakefile.toml`, or the command line, turn the kernel's type checking
-off. -/
+The command checks that kernel type checking is enabled in this file's current options. -/
 
 run_cmd do
   if Lean.debug.skipKernelTC.get (← Lean.getOptions) then

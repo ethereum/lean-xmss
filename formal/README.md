@@ -55,5 +55,12 @@ The build also runs `AxiomsCheck.lean` (the theorems, and every module `leanXMSS
 are stated with are the ones written there) and the known answers of `Tests/` (`Tests/Spec.lean` signs once with
 the interpreted Keccak-f: about 7 minutes).
 
+`StatementsCheck.lean` reads its own options. The repository consistency check (`python3 scripts/check.py` from
+the root) also scans the Lean sources and `formal/lakefile.toml` for names associated with unchecked declarations.
+
+Run `lake check` from `formal/` to build and export the default targets in a bubblewrap sandbox and replay the
+export with the pinned Lean kernel. `lake check --paranoid` also runs the checkers bundled with that toolchain.
+Record the export, toolchain and each checker's outcome when reporting a replay.
+
 The security proof is adapted from leanVM's `formal/lean_xmss`, and parts of the Keccak and permutation models
 from leanVM's `formal/`.
