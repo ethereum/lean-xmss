@@ -275,6 +275,7 @@ theorem allQ_chain (e i : ℕ) {v : Bytes} (hv : v.length = N) (s t : ℕ) :
   allQ_foldlM (fun w : Bytes ↦ w.length = N) _ v
     (fun _ _ w hw ↦ allQ_th hP (adrs_length _ _ _ _) (by simp only [hw, N]; omega)) hv
 
+omit hP in
 theorem allQ_wotsSecrets (S : Bytes) (e : ℕ) :
     NoSearch (wotsSecrets shH P S e) ∧ ∀ v ∈ support (wotsSecrets shH P S e), ∀ x ∈ v,
       x.length = N := by
@@ -285,7 +286,7 @@ theorem allQ_wotsSecrets (S : Bytes) (e : ℕ) :
 
 theorem allQ_wotsPk (S : Bytes) (e : ℕ) :
     NoSearch (wotsPk khH shH P S e) ∧ ∀ v ∈ support (wotsPk khH shH P S e), v.length = N := by
-  have hs := allQ_wotsSecrets hP S e
+  have hs := allQ_wotsSecrets (P := P) S e
   have hends : ∀ starts ∈ support (wotsSecrets shH P S e),
       NoSearch (starts.zipIdx.mapM fun (x, i) ↦ chain khH P e i x 0 (W - 1)) ∧
         ∀ ends ∈ support (starts.zipIdx.mapM fun (x, i) ↦ chain khH P e i x 0 (W - 1)),

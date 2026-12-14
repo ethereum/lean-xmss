@@ -104,6 +104,7 @@ theorem truncate_eq_self {α : Type}
 
 variable (σ : Equiv.Perm KeccakState) (sign : Req → OracleComp RandomPermutationOracles Resp)
 
+omit [Inhabited Resp] in
 /-- The signing phase from a transcript longer than `B`: an event null on such transcripts is
 null. -/
 theorem prEvent_phase_eq_zero {α γ : Type} (B : ℕ)
