@@ -77,12 +77,14 @@ theorem rpmBound_le_two (q : ℕ) (hq : q < 2 ^ 159) :
 /-- **One-key security of `Spec.scheme`** at `bits = 160 - k` bits, when `ownModelSlack + 1 ≤ 126 · 2^k`:
 the proofs' bound (`leanXMSS_rpm_security`) through `rpmBound_le_two`, the byte encoding
 (`Spec.encoding`) and the 126 calls of an accepting verification. -/
-theorem spec_stronglyUnforgeable_of_slack (bits k : ℕ) (hk : bits + k = 160) (h2 : 2 ≤ 2 ^ k)
+theorem spec_stronglyUnforgeable_of_slack (bits k : ℕ) (hk : bits + k = 160)
     (hc : ownModelSlack + 1 ≤ 126 * 2 ^ k) :
     SingleUser.StronglyUnforgeable (Spec.scheme (Fin.last Spec.H)) {.direct, .verifier} bits := by
   have hk0 : k ≠ 0 := by
     rintro rfl
-    norm_num at h2
+    rw [ownModelSlack_eq] at hc
+    norm_num at hc
+  have h2 : 2 ≤ 2 ^ k := Nat.pow_le_pow_right (by decide : 0 < 2) (by omega : 1 ≤ k)
   refine stronglyUnforgeable_of_scaled leanXMSS_rpm_security le_rfl (fun q hq ↦ ?_) h2 hc
   rw [hk]
   exact rpmBound_le_two q (hq.trans_le (Nat.pow_le_pow_right (by norm_num) (by omega)))
@@ -91,7 +93,7 @@ theorem spec_stronglyUnforgeable_of_slack (bits k : ℕ) (hk : bits + k = 160) (
 `ownModelSlack + 1 = 250 ≤ 126 · 2`. -/
 theorem spec_stronglyUnforgeable_159 :
     SingleUser.StronglyUnforgeable (Spec.scheme (Fin.last Spec.H)) {.direct, .verifier} 159 :=
-  spec_stronglyUnforgeable_of_slack 159 1 rfl (by norm_num) (by rw [ownModelSlack_eq]; norm_num)
+  spec_stronglyUnforgeable_of_slack 159 1 rfl (by rw [ownModelSlack_eq]; norm_num)
 
 end leanXMSS.Rpm
 

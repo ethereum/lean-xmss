@@ -78,7 +78,6 @@ theorem CacheGrowthRepresented.trans {Key : Type _} {Action : Type _}
 
 theorem simulateQ_eagerTrace_support_invariant {ι : Type _} {Index : Type _} {α : Type _}
     {spec : OracleSpec ι} {State : Type}
-    [Fintype Index] [DecidableEq Index]
     (table : Index → Digest)
     (impl : QueryImpl spec
       (StateT State (OracleComp (FirstLaneOracleSimulation.World Index))))
