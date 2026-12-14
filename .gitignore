@@ -4,4 +4,5 @@ paper/*.log
 paper/*.out
 __pycache__/
 .lake/
+tools/vectors/target/
 .DS_Store

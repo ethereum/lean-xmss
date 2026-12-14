@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.bin binary
+
+vectors/verify/** text eol=lf linguist-generated=true
+vectors/trace/** text eol=lf linguist-generated=true
+vectors/cases.json text eol=lf linguist-generated=true
+vectors/SHA256SUMS text eol=lf linguist-generated=true

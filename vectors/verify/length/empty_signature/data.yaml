@@ -1,0 +1,6 @@
+input:
+  public_key: '0x023c80112b2783ce30b2dafbba384ccedb17c1d34a111753537dbd578d49c9fd0a145a5e5ef2a566'
+  leaf_index: 0
+  message: '0x5d2aaf7b6c70fb43ae831a54fd28a70949df107f64d43ed8fa1b31b601f475582172abab2f830092'
+  signature: '0x'
+output: false

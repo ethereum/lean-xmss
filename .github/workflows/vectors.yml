@@ -1,0 +1,74 @@
+name: vectors
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  rust-vectors:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify vectors/SHA256SUMS
+        run: tools/vectors/sums.sh --check
+
+      - name: Install pinned Rust toolchain
+        working-directory: tools/vectors
+        run: rustup toolchain install
+
+      - name: Check formatting and clippy
+        working-directory: tools/vectors
+        run: |
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Run unit tests (debug assertions)
+        working-directory: tools/vectors
+        run: cargo test --locked -- --skip suites::tests --skip trace::tests --skip vectors_tests
+
+      - name: Run full corpus tests and committed-vector diff (single optimized generation)
+        working-directory: tools/vectors
+        run: cargo test --locked --release
+
+      - name: Run independent disk-reader check on committed vectors
+        working-directory: tools/vectors
+        run: cargo run --release --locked -- check ../../vectors/cases.json
+
+  lean-verify-vectors:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install elan
+        run: |
+          curl -fsSL --retry 5 --retry-all-errors https://elan.lean-lang.org/elan-init.sh |
+            sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >>"$GITHUB_PATH"
+
+      - name: Cache elan and Lake build
+        id: lean-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.elan
+            formal/.lake
+          key: ${{ runner.os }}-lean-verify-vectors-${{ hashFiles('formal/lean-toolchain') }}-${{ hashFiles('formal/lakefile.toml', 'formal/lake-manifest.json') }}
+          restore-keys: |
+            ${{ runner.os }}-lean-verify-vectors-${{ hashFiles('formal/lean-toolchain') }}-
+
+      - name: Fetch Mathlib cache on cache miss
+        if: steps.lean-cache.outputs.cache-hit != 'true'
+        working-directory: formal
+        run: lake exe cache get
+
+      - name: Build and run native Lean 4 vector oracle
+        working-directory: formal
+        run: |
+          lake build verify_vectors
+          .lake/build/bin/verify_vectors ../vectors/cases.json

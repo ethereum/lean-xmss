@@ -6,6 +6,9 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   verify-artifacts:
     runs-on: ubuntu-latest
@@ -25,13 +28,15 @@ jobs:
           echo "b8b0642d46838575d3177628b685564b52f51f2aee546cb4dce781951d23c666  /tmp/solc-0.8.39" | sha256sum -c -
           chmod +x /tmp/solc-0.8.39
 
-      - name: Check generated files, CFG invariants, emitted codeword branch, and static gas bounds (normal & -O)
+      - name: Check generated files, CFG invariants, emitted codeword branch, static gas bounds, and committed vectors (normal & -O)
         env:
           SOLC: /tmp/solc-0.8.39
         run: |
           python3 scripts/check.py
           python3 -O scripts/check.py
           python3 scripts/scheme.py
+          python3 scripts/verify_vectors.py
+          python3 -O scripts/verify_vectors.py
 
   foundry-tests:
     runs-on: ubuntu-latest

@@ -1,0 +1,12 @@
+[package]
+name = "leanxmss-vectors"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+
+# Tests sign and search for digests, which takes minutes without optimizations.
+# `cargo test` builds them optimized while keeping debug assertions enabled.
+[profile.test]
+opt-level = 3
