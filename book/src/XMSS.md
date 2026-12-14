@@ -1,20 +1,41 @@
 # XMSS
 
-Here we provide supplementary functions that implement the XMSS scheme within leanXMSS.
+Each leaf of the Merkle tree commits to one WOTS+C public key.
+The key consists of the endpoints of 80 hash chains.
 
 <a id="def-chain"></a>
-**Definition 1 (Chains).** For $P$, a leaf index $e$, a chain $i<72$, a value $u$ and positions $s\le t$ (`Spec.chain`):
+**Definition 1 (Chains).** For public parameter $P$, leaf index $e$ and chain
+index $0\le i<80$, a step from position $j$ to $j+1$ applies the
+[tweakable hash](preliminaries.md#def-th) with a step-specific address.
 
 $$
-\mathsf{chain}(P,e,i,u,s,t)=F_{t-1}\bigl(\cdots F_{s+1}(F_s(u))\cdots\bigr),\qquad F_j(y)=\mathrm{Th}\bigl(P,\mathrm{ADRS}(0,e,i,j),y\bigr).
+F_j(y)=\mathrm{Th}\bigl(P,\mathrm{ADRS}(0,e,i,j),y\bigr).
 $$
 
-> Lean: `Spec.chain` (`Scheme/Spec.lean`:125–126)
+Starting with a 20-byte value $u$ at position $s$, the chain advances to position
+$t$ for $0\le s\le t\le 3$.
+
+$$
+\mathsf{chain}(P,e,i,u,s,t)=
+\begin{cases}
+u & s=t,\\
+(F_{t-1}\circ\cdots\circ F_s)(u) & s<t.
+\end{cases}
+$$
+
+For example, if digit $x_i=2$, the signer reveals $F_1(F_0(u))$.
+The verifier applies $F_2$ to recover the endpoint.
+
+> [`Spec.chain`](https://github.com/ethereum/lean-xmss/blob/5856693ec1e5c07dab91dc6ec0325c71898e652d/formal/Scheme/Spec.lean#L119-L120)
 
 <a id="def-leaf"></a>
-**Definition 2 (Leaf).** For key $e$ with chain starts $\mathit{sk}_{e,i}$ ([Algorithm 1](scheme.md#alg-kg), line 4): the chain ends are
-$p_{e,i}=\mathsf{chain}(P,e,i,\mathit{sk}_{e,i},0,3)$, and the leaf is
+**Definition 2 (Leaf).** For each chain start $\mathit{sk}_{e,i}$ from
+[Algorithm 1](scheme.md#alg-kg), the endpoint is
+$p_{e,i}=\mathsf{chain}(P,e,i,\mathit{sk}_{e,i},0,3)$.
+Hashing the 1,600 bytes of endpoints in chain order gives a 20-byte leaf.
 
 $$
-\mathit{leaf}_e=\mathrm{Th}\bigl(P,\mathrm{ADRS}(1,e),\ p_{e,0}\mathbin{\Vert} p_{e,1}\mathbin{\Vert}\cdots\mathbin{\Vert} p_{e,71}\bigr) \qquad(\text{\texttt{Spec.wotsPk}}).
+\mathit{leaf}_e=\mathrm{Th}\bigl(P,\mathrm{ADRS}(1,e),\ p_{e,0}\mathbin{\Vert}p_{e,1}\mathbin{\Vert}\cdots\mathbin{\Vert}p_{e,79}\bigr).
 $$
+
+> [`Spec.wotsSecrets` and `Spec.wotsPk`](https://github.com/ethereum/lean-xmss/blob/5856693ec1e5c07dab91dc6ec0325c71898e652d/formal/Scheme/Spec.lean#L128-L134)
