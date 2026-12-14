@@ -20,6 +20,9 @@ Reviewing `Statements/` and `Model/` shows that there is a scheme with the prope
   index twice is a loss. See below for nuances on the bit-security notion.
 - `correctness` (`Statements/Correctness.lean`): for a seed, a leaf index and a message, the signer returns a valid
   signature, except with negligible probability.
+- [`Exhaustion.prEvent_reject_le`](Proof/Correctness/Exhaustion.lean) bounds rejection in the same
+  full-key correctness game by `2^(-72626)`. The chooser may query the random permutation and its
+  inverse without a query budget before selecting the seed, leaf index and message.
 
 ### Performance
 
