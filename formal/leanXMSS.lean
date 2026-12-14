@@ -58,6 +58,7 @@ public import Proof.Classification.Verifier
 public import Proof.Classification.Winning
 public import Proof.Classification.Wots
 public import Proof.Correctness.Cells
+public import Proof.Correctness.Exhaustion
 public import Proof.Correctness.Fixed
 public import Proof.Correctness.Main
 public import Proof.Correctness.Numbers
