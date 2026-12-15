@@ -1,32 +1,25 @@
 module
 
-public import Proof.Chains.ForgedValue
+public import Proof.Keygen.Signing
 
 section
 
 @[expose] public section
 
 /-!
-# The structural collisions as one fresh collision
+# One target for the structural inputs
 
 `keygenStructuralTargetInput` composes the chain, leaf and Merkle targets: it sends a chain step,
-leaf or Merkle input to the honest input key generation cached at its address, and fixes every
-other input. `WinningStructuralCollisionOccurs` is a winning game's chain event whose value was not
-revealed, or its suffix-collision, leaf or Merkle event.
-After a supported key generation each is an adaptive fresh digest collision against that one target
-(`winningStructuralCollision_afterKeygen_orientation`), so its probability is at most the expected
-number of moved queries after key generation (queries whose input the target moves) over
-`2^digestBits` (`winningStructuralCollision_probability_le_expectedMovedQueries`).
+leaf or Merkle input to the honest input key generation cached at its address
+(`keygenStructuralTargetInput_chainInput`, `keygenStructuralTargetInput_leafInput`,
+`keygenStructuralTargetInput_merkleInput`), and fixes every other input. An adaptive fresh
+collision against one target is one against any target that agrees with it on the inputs it moves
+(`adaptiveFreshDigestCollisionWith_of_target_eq`).
 -/
 
 open OracleComp OracleSpec ENNReal
 
 namespace leanXMSS.Security
-
-def GlobalWinningChainValueRevealed
-    (cache : QueryCache HashSpec) (outcome : GameOutcome) : Prop :=
-  ∃ chain, WinningOutcomeBadEventOccurs cache outcome (.chain chain) ∧
-    CappedChain.OutcomeChainValueRevealed cache outcome chain
 
 noncomputable def keygenStructuralTargetInput
     (secretKey : SecretKey) (cache : QueryCache HashSpec)
@@ -140,6 +133,7 @@ theorem keygenStructuralTargetInput_chainInput
   rw [keygenChainTargetInput_chainInput,
     CappedLeaf.keygenLeafTargetInput_chainInput_eq_self,
     CappedMerkle.keygenMerkleTargetInput_chainInput_eq_self]
+
 @[simp]
 theorem keygenStructuralTargetInput_leafInput
     (secretKey : SecretKey) (cache : QueryCache HashSpec)
@@ -152,6 +146,7 @@ theorem keygenStructuralTargetInput_leafInput
   rw [keygenChainTargetInput_leafInput_eq_self,
     CappedLeaf.keygenLeafTargetInput_leafInput,
     CappedMerkle.keygenMerkleTargetInput_leafInput_eq_self]
+
 @[simp]
 theorem keygenStructuralTargetInput_merkleInput
     (secretKey : SecretKey) (cache : QueryCache HashSpec)
@@ -164,17 +159,6 @@ theorem keygenStructuralTargetInput_merkleInput
   rw [keygenChainTargetInput_merkleInput_eq_self,
     CappedLeaf.keygenLeafTargetInput_merkleInput_eq_self,
     CappedMerkle.keygenMerkleTargetInput_merkleInput]
-
-theorem chainInput_exists_of_keygenChainTargetInput_ne
-    (secretKey : SecretKey) (cache : QueryCache HashSpec) (input : HashInput)
-    (hne : keygenChainTargetInput secretKey cache input ≠ input) :
-    ∃ address : LeafIndex × ChainIndex × ChainStep, ∃ value,
-      input = Concrete.CacheView.chainInput secretKey.parameter address.1
-        address.2.1 address.2.2 value := by
-  unfold keygenChainTargetInput at hne
-  split at hne
-  · assumption
-  · exact (hne rfl).elim
 
 theorem leafInput_exists_of_keygenLeafTargetInput_ne
     (secretKey : SecretKey) (cache : QueryCache HashSpec) (input : HashInput)
@@ -216,109 +200,6 @@ theorem adaptiveFreshDigestCollisionWith_of_target_eq
     exact htarget
   · rw [heq input hne]
     exact hdigest
-
-theorem adaptiveFreshChainCollision_implies_structural
-    (initialCache finalCache : QueryCache HashSpec)
-    (secretKey : SecretKey)
-    (hcollision : Rom.AdaptiveFreshDigestCollisionWith initialCache finalCache
-      (keygenChainTargetInput secretKey initialCache)) :
-    Rom.AdaptiveFreshDigestCollisionWith initialCache finalCache
-      (keygenStructuralTargetInput secretKey initialCache) := by
-  apply adaptiveFreshDigestCollisionWith_of_target_eq initialCache finalCache
-    (keygenChainTargetInput secretKey initialCache)
-    (keygenStructuralTargetInput secretKey initialCache) _ hcollision
-  intro input hne
-  obtain ⟨address, value, rfl⟩ :=
-    chainInput_exists_of_keygenChainTargetInput_ne secretKey initialCache
-      input hne
-  exact keygenStructuralTargetInput_chainInput secretKey initialCache
-    address.1 address.2.1 address.2.2 value
-
-theorem adaptiveFreshLeafCollision_implies_structural
-    (initialCache finalCache : QueryCache HashSpec)
-    (secretKey : SecretKey)
-    (hcollision : Rom.AdaptiveFreshDigestCollisionWith initialCache finalCache
-      (CappedLeaf.keygenLeafTargetInput secretKey initialCache)) :
-    Rom.AdaptiveFreshDigestCollisionWith initialCache finalCache
-      (keygenStructuralTargetInput secretKey initialCache) := by
-  apply adaptiveFreshDigestCollisionWith_of_target_eq initialCache finalCache
-    (CappedLeaf.keygenLeafTargetInput secretKey initialCache)
-    (keygenStructuralTargetInput secretKey initialCache) _ hcollision
-  intro input hne
-  obtain ⟨leafIndex, endpoints, rfl⟩ :=
-    leafInput_exists_of_keygenLeafTargetInput_ne secretKey initialCache input hne
-  exact keygenStructuralTargetInput_leafInput secretKey initialCache leafIndex endpoints
-
-theorem adaptiveFreshMerkleCollision_implies_structural
-    (initialCache finalCache : QueryCache HashSpec)
-    (secretKey : SecretKey)
-    (hcollision : Rom.AdaptiveFreshDigestCollisionWith initialCache finalCache
-      (CappedMerkle.keygenMerkleTargetInput secretKey initialCache)) :
-    Rom.AdaptiveFreshDigestCollisionWith initialCache finalCache
-      (keygenStructuralTargetInput secretKey initialCache) := by
-  apply adaptiveFreshDigestCollisionWith_of_target_eq initialCache finalCache
-    (CappedMerkle.keygenMerkleTargetInput secretKey initialCache)
-    (keygenStructuralTargetInput secretKey initialCache) _ hcollision
-  intro input hne
-  obtain ⟨address, left, right, rfl⟩ :=
-    merkleInput_exists_of_keygenMerkleTargetInput_ne secretKey initialCache
-      input hne
-  exact keygenStructuralTargetInput_merkleInput secretKey initialCache
-    address.1 address.2 left right
-
-def WinningStructuralCollisionOccurs
-    (cache : QueryCache HashSpec) (outcome : GameOutcome) : Prop :=
-  (WinningGlobalBadEventOccurs cache outcome .chain ∧
-      ¬GlobalWinningChainValueRevealed cache outcome) ∨
-    WinningGlobalBadEventOccurs cache outcome .suffixCollision ∨
-    WinningGlobalBadEventOccurs cache outcome .leaf ∨
-    WinningGlobalBadEventOccurs cache outcome .merkle
-
-theorem winningStructuralCollision_afterKeygen_orientation
-    (adversary : Adversary)
-    (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec)
-    (hkeygen : keyResult ∈ support
-      ((simulateQ romImpl Concrete.scheme.keygen).run ∅))
-    (execution : GameOutcome × QueryCache HashSpec)
-    (hafter : execution ∈ support
-      ((simulateQ romImpl
-        (detailedGameAfterKeygen Concrete.scheme adversary
-          keyResult.1.1 keyResult.1.2)).run keyResult.2))
-    (hevent : WinningStructuralCollisionOccurs execution.2 execution.1) :
-    Rom.AdaptiveFreshDigestCollisionWith keyResult.2 execution.2
-      (keygenStructuralTargetInput keyResult.1.2 keyResult.2) := by
-  rcases hevent with hchain | hsuffix | hleaf | hmerkle
-  · obtain ⟨⟨hwin, chain, hchainEvent⟩, hnotRevealed⟩ := hchain
-    rcases CappedChain.chain_event_afterKeygen_revealed_or_collision adversary
-        keyResult hkeygen execution hafter chain hchainEvent with
-      hrevealed | hcollision
-    · exact (hnotRevealed ⟨chain, ⟨hwin, hchainEvent⟩, hrevealed⟩).elim
-    · apply adaptiveFreshChainCollision_implies_structural
-      exact hcollision
-  · apply adaptiveFreshChainCollision_implies_structural
-    exact globalSuffixCollision_event_afterKeygen_orientation adversary
-      keyResult hkeygen execution hafter hsuffix.2
-  · apply adaptiveFreshLeafCollision_implies_structural
-    exact CappedLeaf.leaf_event_afterKeygen_orientation adversary keyResult
-      hkeygen execution hafter hleaf.2
-  · apply adaptiveFreshMerkleCollision_implies_structural
-    exact globalMerkle_event_afterKeygen_orientation adversary keyResult
-      hkeygen execution hafter hmerkle.2
-
-theorem winningStructuralCollision_probability_le_expectedMovedQueries
-    (adversary : Adversary) :
-    Pr{let execution ← detailedGameWithCache Concrete.scheme adversary}[WinningStructuralCollisionOccurs execution.2 execution.1] ≤
-      (∑' keyResult,
-        Pr{let x ← (simulateQ romImpl Concrete.scheme.keygen).run ∅}[x = keyResult] *
-          expectedSimulatedQueryCount romImpl
-            (Rom.IsRelevantHashQuery fun input =>
-              keygenStructuralTargetInput keyResult.1.2 keyResult.2 input ≠ input)
-            (detailedGameAfterKeygen Concrete.scheme adversary
-              keyResult.1.1 keyResult.1.2) keyResult.2) /
-        ((2 ^ digestBits : Nat) : ENNReal) := by
-  apply outcomePredicate_probability_le_expectedMovedQueries_of_afterKeygen_freshCollision
-    adversary _ (fun key cache => keygenStructuralTargetInput key.2 cache)
-  exact winningStructuralCollision_afterKeygen_orientation adversary
 
 end leanXMSS.Security
 end

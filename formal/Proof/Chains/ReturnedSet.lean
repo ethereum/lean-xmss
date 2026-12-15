@@ -10,8 +10,8 @@ section
 /-!
 # The set of returned chain coordinates
 
-`ReturnedChainValueCovered` is the set of members of `returnedChainValueIndexList`, the same as
-`returnedChainValueIndices` (`returnedChainValueCovered_iff_mem_indices`). It is closed forward
+`ReturnedChainValueCovered` is the set of members of `returnedChainValueIndexList`, the coordinates
+`ReturnedChainValueIndex` describes (`returnedChainValueCovered_iff`). It is closed forward
 along each chain key (`ChainValueIndicesForwardClosed`, `returnedChainValueCovered_forwardClosed`)
 and holds the coordinates every returned signature sends
 (`returnedChainValueCovered_contains_returned`);
@@ -64,14 +64,6 @@ theorem returnedChainValueCovered_contains_returned
       ReturnedChainValueCovered cache secretKey log chain := by
   rw [returnedChainValueCovered_iff]
   exact ⟨request, signature, encoding, hreturned, hdecode, rfl, le_rfl⟩
-
-theorem returnedChainValueCovered_iff_mem_indices
-    (cache : QueryCache HashSpec) (secretKey : SecretKey)
-    (log : QueryLog SigningSpec) (chain : ChainIndex)
-    (index : ChainValueIndex) :
-    index ∈ ReturnedChainValueCovered cache secretKey log chain ↔
-      index ∈ returnedChainValueIndices cache secretKey log chain := by
-  rw [returnedChainValueCovered_iff, mem_returnedChainValueIndices_iff]
 
 end leanXMSS.Security.CappedChain
 end

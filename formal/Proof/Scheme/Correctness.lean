@@ -239,27 +239,6 @@ theorem publicKey_eq_publicKeyFromCache (cache : QueryCache HashSpec)
   rw [publicKeyFromCache]
   exact congrArg₂ PublicKey.mk hroot rfl
 
-/-- The honest signature at a codeword, replayed from the cache, verifies. -/
-theorem verifyFromCache_signWithEncoding (cache : QueryCache HashSpec)
-    (secretKey : SecretKey) (leafIndex : LeafIndex) (message : Message)
-    (randomness : Randomness) (encoding : Encoding)
-    (hdecode : TargetSum.decodeDigest
-      (CacheView.encodingHash cache secretKey.parameter secretKey.root leafIndex (message, randomness)) =
-        some encoding)
-    (hroot : secretKey.root =
-      treeNode cache secretKey.parameter secretKey.chainStart treeHeight Concrete.rootNode) :
-    Concrete.verifyFromCache cache (publicKeyFromCache cache secretKey) leafIndex message
-      (signWithEncoding cache secretKey leafIndex randomness encoding) = true := by
-  apply (Concrete.verifyFromCache_eq_true_iff _ _ _ _ _).2
-  refine ⟨encoding, ?_, ?_⟩
-  · rw [hroot] at hdecode
-    simpa [publicKeyFromCache, signWithEncoding] using hdecode
-  · have hparam : (publicKeyFromCache cache secretKey).parameter = secretKey.parameter := by
-      simp [publicKeyFromCache]
-    rw [hparam, leafHash_recovered_signWithEncoding,
-      authenticationPath_ascends_to_root cache secretKey leafIndex randomness encoding,
-      publicKeyFromCache]
-
 end leanXMSS.Security.Concrete.CacheReplay
 end
 

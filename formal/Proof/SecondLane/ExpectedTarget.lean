@@ -14,10 +14,7 @@ In the lazy random oracle, the probability that a fresh query at a relevant inpu
 digest fixed by its input is at most the expected number of relevant queries over `2^digestBits`
 (`mixed_adaptive_truncated_output_fresh_relevant_hit_from_cache_le_expected`). An adaptive
 fresh-target collision is therefore charged only to queries at inputs its target map moves
-(`mixed_adaptiveFreshDigestCollisionWith_le_expected_moved`), also when a randomized prefix chooses
-the cache and the map
-(`mixed_adaptiveFreshDigestCollision_after_prefix_le_expectedMovedContinuation`, which
-`Proof/SecondLane/Collisions.lean` uses).
+(`mixed_adaptiveFreshDigestCollisionWith_le_expected_moved`).
 -/
 
 open OracleComp ENNReal
@@ -359,58 +356,6 @@ theorem mixed_adaptiveFreshDigestCollisionWith_le_expected_moved
           (Concrete.CacheView.digestAt_eq_of_cache_eq_some htarget).symm
     _ ≤ _ := mixed_adaptive_truncated_output_fresh_relevant_hit_from_cache_le_expected
       computation (fun input => targetInput input ≠ input) target cache
-
-/-- A randomized prefix may choose the initial cache and target map. The collision is charged
-only to continuation queries at inputs moved by the chosen map. -/
-theorem mixed_adaptiveFreshDigestCollision_after_prefix_le_expectedMovedContinuation
-    {α β : Type}
-    (head : OracleComp OracleWorld β)
-    (continuation : β → OracleComp OracleWorld α)
-    (initialCache : QueryCache HashSpec)
-    (targetInput : β → QueryCache HashSpec → HashInput → HashInput)
-    (win : α × QueryCache HashSpec → Prop)
-    (hwin : ∀ prefixResult ∈ support ((simulateQ romImpl head).run initialCache),
-      ∀ result ∈ support
-        ((simulateQ romImpl (continuation prefixResult.1)).run prefixResult.2),
-        win result → AdaptiveFreshDigestCollisionWith prefixResult.2 result.2
-          (targetInput prefixResult.1 prefixResult.2)) :
-    Pr{let x ← (simulateQ romImpl (head >>= continuation)).run initialCache}[win x] ≤
-      (∑' prefixResult,
-        Pr{let x ← (simulateQ romImpl head).run initialCache}[x = prefixResult] *
-          expectedSimulatedQueryCount romImpl
-            (IsRelevantHashQuery fun input =>
-              targetInput prefixResult.1 prefixResult.2 input ≠ input)
-            (continuation prefixResult.1) prefixResult.2) /
-        ((2 ^ digestBits : Nat) : ENNReal) := by
-  rw [simulateQ_bind, StateT.run_bind, OracleComp.prEvent_bind_eq_tsum]
-  calc
-    ∑' prefixResult,
-        Pr{let x ← (simulateQ romImpl head).run initialCache}[x = prefixResult] *
-          Pr{let x ← ((simulateQ romImpl
-            (continuation prefixResult.1)).run prefixResult.2)}[win x] ≤
-      ∑' prefixResult,
-        Pr{let x ← (simulateQ romImpl head).run initialCache}[x = prefixResult] *
-          (expectedSimulatedQueryCount romImpl
-            (IsRelevantHashQuery fun input =>
-              targetInput prefixResult.1 prefixResult.2 input ≠ input)
-            (continuation prefixResult.1) prefixResult.2 /
-              ((2 ^ digestBits : Nat) : ENNReal)) := by
-      apply tsum_le_tsum
-      intro prefixResult
-      beta_reduce
-      by_cases hprefix : prefixResult ∈
-          support ((simulateQ romImpl head).run initialCache)
-      · gcongr
-        exact mixed_adaptiveFreshDigestCollisionWith_le_expected_moved
-          (continuation prefixResult.1) prefixResult.2
-          (targetInput prefixResult.1 prefixResult.2) win
-          (hwin prefixResult hprefix)
-      · rw [(prEvent_eq_zero_of_not_mem_support _) hprefix, zero_mul, zero_mul]
-    _ = _ := by
-      rw [div_eq_mul_inv, ← ENNReal.tsum_mul_right]
-      apply tsum_congr
-      intro prefixResult
-      rw [div_eq_mul_inv, mul_assoc]
 
 end leanXMSS.Security.Rom
 end

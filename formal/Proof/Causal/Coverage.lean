@@ -3,7 +3,7 @@ module
 public import Proof.Causal.Stream
 public import Proof.Game.EncodingTraced
 public import Proof.FirstLane.Coupling
-public import Proof.Classification.Lanes
+public import Proof.Classification.Loss
 
 section
 
@@ -12,25 +12,20 @@ section
 /-!
 # The game against the causal simulation
 
-`sourceGlobalTracedProgram` runs the traced game after key generation with presampled trajectories,
-and `globalHighMonitoredProgram` runs the adversary and the verifier against the monitored causal
-simulation; `SourceGlobalHighMonitoredProgramRelation` relates them (equal results and related
-states, or a bad monitored state). Every value the causal simulation reveals is covered by the
-signatures it returned (`globalHighMonitoredDetailedExecution_support_returnedCovered`, with
-`GlobalReturnedChainValueCovered`); `Proof/Causal/Primary.lean` turns this into a hit by a winning
-forgery.
+`globalHighMonitoredMappedAdversaryImpl` and `globalHighMonitoredVerifierImpl` answer the adversary
+and the verifier from the monitored causal simulation. Each of their steps couples with the traced
+game's (`relTriple_programmed_globalHighMonitored_action`,
+`relTriple_programmed_globalHighMonitored_verifier_query`): equal answers and related states
+(`GlobalMonitoredTracedStateRelation`), or a bad monitored state. An adversary step keeps every
+revealed value in a forward-closed set of coordinates that holds those of the signatures it returned,
+decoded in a later cache (`globalHighMonitoredMappedAdversaryImpl_support_covered_of_final`);
+`GlobalReturnedChainValueCovered` is such a set.
 -/
 
 open OracleComp OracleSpec
 open OracleComp.ProgramLogic.Relational
 
 namespace leanXMSS.Security.CappedChain
-
-noncomputable def GlobalWinningOutcomeChainValueHasKeygenOrigin
-    (keygenCache finalCache : QueryCache HashSpec) (secretKey : SecretKey)
-    (outcome : GameOutcome) : Prop :=
-  ∃ chain, WinningOutcomeChainValueHasKeygenOrigin keygenCache finalCache
-    secretKey outcome chain
 
 theorem relTriple_programmed_monitoredGlobalUniformQuery
     (left : ProgrammedGlobalChainKeygenView)
@@ -331,75 +326,6 @@ theorem globalMonitoredTracedStateRelation_initial
   · exact globalFilteredCausalKeygenState_merkleRetained right.1.1
   · intro index
     simp [globalFilteredCausalKeygenState]
-
-noncomputable def sourceGlobalTracedDetailedExecution
-    (adversary : Adversary)
-    (keyView : ProgrammedGlobalChainKeygenView) :
-    ProbComp ((Forgery × Bool) × SourceTracedState) := do
-  let handled ← (simulateQ
-    (sourceDirectTracedMappedAdversaryImpl keyView.publicKey
-      (Concrete.materializePrecomputation keyView.cache keyView.secretKey))
-      (adversary.main keyView.publicKey)).run (keyView.cache, [])
-  let verified ← (simulateQ sourceDirectTracedVerifierImpl
-    (Concrete.scheme.verify keyView.publicKey handled.1.leafIndex
-      handled.1.message handled.1.signature)).run handled.2
-  pure ((handled.1, verified.1), verified.2)
-
-noncomputable def globalHighMonitoredDetailedExecution
-    (adversary : Adversary)
-    (right : KeygenViewWithBaseHigh) :
-    ProbComp ((Forgery × Bool) × GlobalMonitoredTracedState) := do
-  let initial : GlobalMonitoredTracedState :=
-    (⟨globalFilteredCausalKeygenState right.1.1, []⟩, [])
-  let handled ← (simulateQ (globalHighMonitoredMappedAdversaryImpl right)
-    (adversary.main right.1.1.publicKey)).run initial
-  let verified ← (simulateQ (globalHighMonitoredVerifierImpl right)
-    (Concrete.scheme.verify right.1.1.publicKey handled.1.leafIndex
-      handled.1.message handled.1.signature)).run handled.2
-  pure ((handled.1, verified.1), verified.2)
-
-def sourceGlobalExecutionResult
-    (keyView : ProgrammedGlobalChainKeygenView)
-    (execution : (Forgery × Bool) × SourceTracedState) :
-    (GameOutcome × QueryCache HashSpec) × AttackerActionTrace :=
-  ((actionTraceOutcome keyView.publicKey
-    (Concrete.materializePrecomputation keyView.cache keyView.secretKey)
-    (execution.1, execution.2.2), execution.2.1), execution.2.2)
-
-abbrev SourceGlobalTracedProgramResult :=
-  ProgrammedGlobalChainKeygenView ×
-    ((Forgery × Bool) × SourceTracedState)
-
-abbrev GlobalHighMonitoredProgramResult :=
-  KeygenViewWithBaseHigh × ((Forgery × Bool) × GlobalMonitoredTracedState)
-
-noncomputable def sourceGlobalTracedProgram
-    (adversary : Adversary) :
-    ProbComp SourceGlobalTracedProgramResult := do
-  let keyView ← trajectoryProgrammedGlobalChainKeygen
-  let execution ← sourceGlobalTracedDetailedExecution adversary keyView
-  pure (keyView, execution)
-
-def sourceGlobalProgramResult
-    (result : SourceGlobalTracedProgramResult) :
-    GlobalChainActionTracedResult :=
-  let execution := sourceGlobalExecutionResult result.1 result.2
-  ((result.1, execution.1), execution.2)
-
-noncomputable def globalHighMonitoredProgram
-    (adversary : Adversary) :
-    ProbComp GlobalHighMonitoredProgramResult := do
-  let right ← coupledGlobalChainKeygenWithBaseHighFull
-  let execution ← globalHighMonitoredDetailedExecution adversary right
-  pure (right, execution)
-
-def SourceGlobalHighMonitoredProgramRelation
-    (left : SourceGlobalTracedProgramResult)
-    (right : GlobalHighMonitoredProgramResult) : Prop :=
-  ProgrammedGlobalChainKeygenBaseHighStableRelation left.1 right.1 ∧
-    ((left.2.1 = right.2.1 ∧
-      GlobalMonitoredTracedStateRelation left.1 right.1.1 left.2.2
-        right.2.2) ∨ right.2.2.1.bad right.1.1.2)
 
 def GlobalCausalRevealsCovered
     (covered : Set GlobalChainValueIndex)
@@ -1175,17 +1101,6 @@ theorem globalHighMonitoredMappedAdversaryImpl_support_covered_of_final
     · exact hdecode
   · exact hbaseResult
 
-theorem globalHighMonitoredMappedAdversaryImpl_preserves_cache_extension
-    (right : KeygenViewWithBaseHigh)
-    (initialCache : QueryCache HashSpec) :
-    QueryImpl.PreservesInv (globalHighMonitoredMappedAdversaryImpl right)
-      (fun state : GlobalMonitoredTracedState =>
-        initialCache ≤ state.1.causal.cache) := by
-  intro input state hstate result hresult
-  exact hstate.trans
-    (globalHighMonitoredMappedAdversaryImpl_support_cache_le right input state
-      result hresult)
-
 theorem globalHighMonitoredMappedAdversaryImpl_preserves_trace_extension
     (right : KeygenViewWithBaseHigh)
     (initialTrace : AttackerActionTrace) :
@@ -1206,267 +1121,6 @@ theorem globalHighMonitoredMappedAdversaryImpl_preserves_trace_extension
   subst result
   intro action haction
   exact List.mem_append_left _ (hstate action haction)
-
-theorem simulate_globalHighMonitoredMappedAdversary_support_cache_le {α : Type _}
-    (right : KeygenViewWithBaseHigh)
-    (computation : OracleComp (OracleWorld + SigningSpec) α)
-    (state : GlobalMonitoredTracedState)
-    (result : α × GlobalMonitoredTracedState)
-    (hresult : result ∈ support
-      ((simulateQ (globalHighMonitoredMappedAdversaryImpl right)
-        computation).run state)) :
-    state.1.causal.cache ≤ result.2.1.causal.cache :=
-  OracleComp.simulateQ_run_preservesInv
-    (globalHighMonitoredMappedAdversaryImpl right)
-    (fun current : GlobalMonitoredTracedState =>
-      state.1.causal.cache ≤ current.1.causal.cache)
-    (globalHighMonitoredMappedAdversaryImpl_preserves_cache_extension right
-      state.1.causal.cache) computation state le_rfl result hresult
-
-theorem simulate_globalHighMonitoredMappedAdversary_support_trace_le {α : Type _}
-    (right : KeygenViewWithBaseHigh)
-    (computation : OracleComp (OracleWorld + SigningSpec) α)
-    (state : GlobalMonitoredTracedState)
-    (result : α × GlobalMonitoredTracedState)
-    (hresult : result ∈ support
-      ((simulateQ (globalHighMonitoredMappedAdversaryImpl right)
-        computation).run state)) :
-    ∀ action ∈ state.2, action ∈ result.2.2 :=
-  OracleComp.simulateQ_run_preservesInv
-    (globalHighMonitoredMappedAdversaryImpl right)
-    (fun current : GlobalMonitoredTracedState =>
-      ∀ action ∈ state.2, action ∈ current.2)
-    (globalHighMonitoredMappedAdversaryImpl_preserves_trace_extension right
-      state.2) computation state (by simp) result hresult
-
-theorem simulate_globalHighMonitoredMappedAdversary_support_covered_of_final {α : Type _}
-    (right : KeygenViewWithBaseHigh)
-    (computation : OracleComp (OracleWorld + SigningSpec) α)
-    (state : GlobalMonitoredTracedState)
-    (covered : Set GlobalChainValueIndex)
-    (finalCache : QueryCache HashSpec)
-    (finalTrace : AttackerActionTrace)
-    (hcovered : GlobalMonitoredCausalStateCovered covered state.1)
-    (hforward : GlobalChainValueIndicesForwardClosed covered)
-    (hdirect : ∀ request signature encoding chain,
-      AttackerAction.sign request (some signature) ∈ finalTrace →
-      TargetSum.decodeDigest
-        (Concrete.CacheView.encodingHash finalCache
-          right.1.1.secretKey.parameter right.1.1.secretKey.root request.leafIndex
-          (request.message, signature.randomness)) = some encoding →
-      (chain, request.leafIndex, encoding chain) ∈ covered)
-    (result : α × GlobalMonitoredTracedState)
-    (hresult : result ∈ support
-      ((simulateQ (globalHighMonitoredMappedAdversaryImpl right)
-        computation).run state))
-    (hcacheLe : result.2.1.causal.cache ≤ finalCache)
-    (htraceLe : ∀ action, action ∈ result.2.2 → action ∈ finalTrace) :
-    GlobalMonitoredCausalStateCovered covered result.2.1 := by
-  induction computation using OracleComp.inductionOn generalizing state result with
-  | pure value =>
-      simp only [simulateQ_pure, StateT.run_pure, support_pure,
-        Set.mem_singleton_iff] at hresult
-      subst result
-      exact hcovered
-  | query_bind input next ih =>
-      simp only [simulateQ_query_bind, StateT.run_bind] at hresult
-      rw [mem_support_bind_iff] at hresult
-      obtain ⟨head, hhead, htail⟩ := hresult
-      have hheadCacheLe : head.2.1.causal.cache ≤ finalCache :=
-        (simulate_globalHighMonitoredMappedAdversary_support_cache_le right
-          (next head.1) head.2 result htail).trans hcacheLe
-      have hheadTraceLe : ∀ action, action ∈ head.2.2 →
-          action ∈ finalTrace := by
-        intro action haction
-        apply htraceLe action
-        exact simulate_globalHighMonitoredMappedAdversary_support_trace_le right
-          (next head.1) head.2 result htail action haction
-      have hheadCovered :=
-        globalHighMonitoredMappedAdversaryImpl_support_covered_of_final right
-          input state covered finalCache hcovered hforward head hheadCacheLe
-            (fun request signature encoding chain haction hdecode =>
-              hdirect request signature encoding chain
-                (hheadTraceLe _ haction) hdecode)
-            hhead
-      exact ih head.1 head.2 hheadCovered result htail hcacheLe htraceLe
-
-theorem globalHighMonitoredVerifierImpl_support_cache_le
-    (right : KeygenViewWithBaseHigh)
-    (input : OracleWorld.Domain) (state : GlobalMonitoredTracedState)
-    (result : OracleWorld.Range input × GlobalMonitoredTracedState)
-    (hresult : result ∈ support
-      ((globalHighMonitoredVerifierImpl right input).run state)) :
-    state.1.causal.cache ≤ result.2.1.causal.cache := by
-  unfold globalHighMonitoredVerifierImpl at hresult
-  simp only [StateT.run_mk] at hresult
-  rw [support_map] at hresult
-  obtain ⟨baseResult, hbaseResult, rfl⟩ := hresult
-  exact globalHighMonitoredBaseMappedAdversaryImpl_support_cache_le right
-    (.inl input) state.1 baseResult hbaseResult
-
-theorem globalHighMonitoredVerifierImpl_support_covered
-    (right : KeygenViewWithBaseHigh)
-    (input : OracleWorld.Domain) (state : GlobalMonitoredTracedState)
-    (covered : Set GlobalChainValueIndex)
-    (hcovered : GlobalMonitoredCausalStateCovered covered state.1)
-    (hforward : GlobalChainValueIndicesForwardClosed covered)
-    (result : OracleWorld.Range input × GlobalMonitoredTracedState)
-    (hresult : result ∈ support
-      ((globalHighMonitoredVerifierImpl right input).run state)) :
-    GlobalMonitoredCausalStateCovered covered result.2.1 := by
-  unfold globalHighMonitoredVerifierImpl at hresult
-  simp only [StateT.run_mk] at hresult
-  rw [support_map] at hresult
-  obtain ⟨baseResult, hbaseResult, rfl⟩ := hresult
-  apply globalHighMonitoredBaseMappedAdversaryImpl_support_covered_of_final
-    right (.inl input) state.1 covered baseResult.2.causal.cache hcovered
-      hforward baseResult le_rfl
-  · intro request signature encoding chain haction _hdecode
-    rcases input with n | hashInput
-    · simp [attackerActionFragment] at haction
-    · simp [attackerActionFragment] at haction
-  · exact hbaseResult
-
-theorem globalHighMonitoredVerifierImpl_preserves_cache_extension
-    (right : KeygenViewWithBaseHigh)
-    (initialCache : QueryCache HashSpec) :
-    QueryImpl.PreservesInv (globalHighMonitoredVerifierImpl right)
-      (fun state : GlobalMonitoredTracedState =>
-        initialCache ≤ state.1.causal.cache) := by
-  intro input state hstate result hresult
-  exact hstate.trans
-    (globalHighMonitoredVerifierImpl_support_cache_le right input state result
-      hresult)
-
-theorem globalHighMonitoredVerifierImpl_preserves_covered
-    (right : KeygenViewWithBaseHigh)
-    (covered : Set GlobalChainValueIndex)
-    (hforward : GlobalChainValueIndicesForwardClosed covered) :
-    QueryImpl.PreservesInv (globalHighMonitoredVerifierImpl right)
-      (fun state : GlobalMonitoredTracedState =>
-        GlobalMonitoredCausalStateCovered covered state.1) := by
-  intro input state hstate result hresult
-  exact globalHighMonitoredVerifierImpl_support_covered right input state
-    covered hstate hforward result hresult
-
-theorem globalHighMonitoredVerifierImpl_preserves_attacker_trace
-    (right : KeygenViewWithBaseHigh)
-    (initialTrace : AttackerActionTrace) :
-    QueryImpl.PreservesInv (globalHighMonitoredVerifierImpl right)
-      (fun state : GlobalMonitoredTracedState => state.2 = initialTrace) := by
-  intro input state hstate result hresult
-  unfold globalHighMonitoredVerifierImpl at hresult
-  simp only [StateT.run_mk] at hresult
-  rw [support_map] at hresult
-  obtain ⟨baseResult, _hbaseResult, rfl⟩ := hresult
-  exact hstate
-
-theorem simulate_globalHighMonitoredVerifier_support_cache_le {α : Type _}
-    (right : KeygenViewWithBaseHigh)
-    (computation : OracleComp OracleWorld α)
-    (state : GlobalMonitoredTracedState)
-    (result : α × GlobalMonitoredTracedState)
-    (hresult : result ∈ support
-      ((simulateQ (globalHighMonitoredVerifierImpl right) computation).run
-        state)) :
-    state.1.causal.cache ≤ result.2.1.causal.cache :=
-  OracleComp.simulateQ_run_preservesInv
-    (globalHighMonitoredVerifierImpl right)
-    (fun current : GlobalMonitoredTracedState =>
-      state.1.causal.cache ≤ current.1.causal.cache)
-    (globalHighMonitoredVerifierImpl_preserves_cache_extension right
-      state.1.causal.cache) computation state le_rfl result hresult
-
-theorem simulate_globalHighMonitoredVerifier_support_covered {α : Type _}
-    (right : KeygenViewWithBaseHigh)
-    (computation : OracleComp OracleWorld α)
-    (state : GlobalMonitoredTracedState)
-    (covered : Set GlobalChainValueIndex)
-    (hcovered : GlobalMonitoredCausalStateCovered covered state.1)
-    (hforward : GlobalChainValueIndicesForwardClosed covered)
-    (result : α × GlobalMonitoredTracedState)
-    (hresult : result ∈ support
-      ((simulateQ (globalHighMonitoredVerifierImpl right) computation).run
-        state)) :
-    GlobalMonitoredCausalStateCovered covered result.2.1 :=
-  OracleComp.simulateQ_run_preservesInv
-    (globalHighMonitoredVerifierImpl right)
-    (fun current : GlobalMonitoredTracedState =>
-      GlobalMonitoredCausalStateCovered covered current.1)
-    (globalHighMonitoredVerifierImpl_preserves_covered right covered hforward)
-      computation state hcovered result hresult
-
-theorem simulate_globalHighMonitoredVerifier_support_attacker_trace_eq {α : Type _}
-    (right : KeygenViewWithBaseHigh)
-    (computation : OracleComp OracleWorld α)
-    (state : GlobalMonitoredTracedState)
-    (result : α × GlobalMonitoredTracedState)
-    (hresult : result ∈ support
-      ((simulateQ (globalHighMonitoredVerifierImpl right) computation).run
-        state)) :
-    result.2.2 = state.2 :=
-  OracleComp.simulateQ_run_preservesInv
-    (globalHighMonitoredVerifierImpl right)
-    (fun current : GlobalMonitoredTracedState => current.2 = state.2)
-    (globalHighMonitoredVerifierImpl_preserves_attacker_trace right state.2)
-      computation state rfl result hresult
-
-theorem globalHighMonitoredDetailedExecution_support_returnedCovered
-    (adversary : Adversary)
-    (right : KeygenViewWithBaseHigh)
-    (result : (Forgery × Bool) × GlobalMonitoredTracedState)
-    (hresult : result ∈ support
-      (globalHighMonitoredDetailedExecution adversary right)) :
-    GlobalMonitoredCausalStateCovered
-      (GlobalReturnedChainValueCovered result.2.1.causal.cache
-        right.1.1.secretKey result.2.2.toSigningLog) result.2.1 := by
-  unfold globalHighMonitoredDetailedExecution at hresult
-  rw [mem_support_bind_iff] at hresult
-  obtain ⟨handled, hhandled, hresult⟩ := hresult
-  rw [mem_support_bind_iff] at hresult
-  obtain ⟨verified, hvertified, hresult⟩ := hresult
-  simp only [support_pure, Set.mem_singleton_iff] at hresult
-  subst result
-  let covered := GlobalReturnedChainValueCovered
-    verified.2.1.causal.cache right.1.1.secretKey
-      verified.2.2.toSigningLog
-  have hforward : GlobalChainValueIndicesForwardClosed covered :=
-    globalReturnedChainValueCovered_forwardClosed verified.2.1.causal.cache
-      right.1.1.secretKey verified.2.2.toSigningLog
-  have hinitial : GlobalMonitoredCausalStateCovered covered
-      ⟨globalFilteredCausalKeygenState right.1.1, []⟩ := by
-    constructor
-    · intro index value hrevealed
-      simp [globalFilteredCausalKeygenState] at hrevealed
-    · simp [GlobalCausalTraceRevealsCovered]
-  have hhandledCacheLe : handled.2.1.causal.cache ≤
-      verified.2.1.causal.cache :=
-    simulate_globalHighMonitoredVerifier_support_cache_le right
-      (Concrete.scheme.verify right.1.1.publicKey handled.1.leafIndex
-        handled.1.message handled.1.signature) handled.2 verified hvertified
-  have hhandledCovered : GlobalMonitoredCausalStateCovered covered
-      handled.2.1 := by
-    apply simulate_globalHighMonitoredMappedAdversary_support_covered_of_final
-      right (adversary.main right.1.1.publicKey)
-        (⟨globalFilteredCausalKeygenState right.1.1, []⟩, [])
-        covered verified.2.1.causal.cache verified.2.2 hinitial hforward
-    · intro request signature encoding chain haction hdecode
-      exact globalReturnedChainValueCovered_contains_returned
-        verified.2.1.causal.cache right.1.1.secretKey
-          verified.2.2.toSigningLog request signature encoding
-            (verified.2.2.sign_mem_toSigningLog request signature haction)
-              hdecode chain
-    · exact hhandled
-    · exact hhandledCacheLe
-    · intro action haction
-      rw [simulate_globalHighMonitoredVerifier_support_attacker_trace_eq right
-        (Concrete.scheme.verify right.1.1.publicKey handled.1.leafIndex
-          handled.1.message handled.1.signature) handled.2 verified hvertified]
-      exact haction
-  exact simulate_globalHighMonitoredVerifier_support_covered right
-    (Concrete.scheme.verify right.1.1.publicKey handled.1.leafIndex
-      handled.1.message handled.1.signature) handled.2 covered hhandledCovered
-        hforward verified hvertified
 
 end leanXMSS.Security.CappedChain
 end

@@ -11,9 +11,7 @@ section
 
 `verifyFromCache` runs the verifier with every hash answer read from a query cache (`CacheView`):
 `rootFromCache` recomputes the root a signature reaches, which it compares with the public key.
-`verifyFromCache_eq_true_iff` unfolds acceptance, and `sameLeafIndex_badEvent_of_verifyFromCache`
-turns two distinct accepted signatures at one leaf index into a `SameLeafIndexBadEventOccurs` event
-in the cache.
+`verifyFromCache_eq_true_iff` unfolds acceptance.
 -/
 
 open OracleSpec
@@ -76,35 +74,6 @@ theorem verifyFromCache_eq_true_iff (cache : QueryCache HashSpec)
         rw [hdecode] at hencoding
         cases hencoding
         exact htop
-
-/-- Two distinct accepted openings at one leaf index yield a concrete cache-level bad event. -/
-theorem sameLeafIndex_badEvent_of_verifyFromCache
-    (cache : QueryCache HashSpec) (publicKey : PublicKey) (leafIndex : LeafIndex)
-    (signedMessage forgedMessage : Message)
-    (signedSignature forgedSignature : Signature)
-    (hsigned : verifyFromCache cache publicKey leafIndex signedMessage signedSignature = true)
-    (hforged : verifyFromCache cache publicKey leafIndex forgedMessage forgedSignature = true)
-    (hstrong : signedMessage ≠ forgedMessage ∨ signedSignature ≠ forgedSignature) :
-    ∃ signedEncoding forgedEncoding,
-      ∃ hsignedEncoding : TargetSum.decodeDigest
-        (CacheView.encodingHash cache publicKey.parameter publicKey.root leafIndex
-          (signedMessage, signedSignature.randomness)) = some signedEncoding,
-      ∃ _hforgedEncoding : TargetSum.decodeDigest
-        (CacheView.encodingHash cache publicKey.parameter publicKey.root leafIndex
-          (forgedMessage, forgedSignature.randomness)) = some forgedEncoding,
-      ∃ event, SameLeafIndexBadEventOccurs cache publicKey.parameter publicKey.root leafIndex
-        signedMessage forgedMessage signedEncoding forgedEncoding
-        signedSignature forgedSignature
-        (TargetSum.decodeDigest_eq_some_iff.mp hsignedEncoding).2 event := by
-  obtain ⟨signedEncoding, hsignedEncoding, hsignedRoot⟩ :=
-    (verifyFromCache_eq_true_iff cache publicKey leafIndex signedMessage signedSignature).mp hsigned
-  obtain ⟨forgedEncoding, hforgedEncoding, hforgedRoot⟩ :=
-    (verifyFromCache_eq_true_iff cache publicKey leafIndex forgedMessage forgedSignature).mp hforged
-  obtain ⟨event, hevent⟩ := Concrete.sameLeafIndex_forgery_has_badEvent
-    cache publicKey.parameter publicKey.root leafIndex signedMessage forgedMessage
-    signedEncoding forgedEncoding signedSignature forgedSignature
-    hsignedEncoding hforgedEncoding (hforgedRoot.trans hsignedRoot.symm) hstrong
-  exact ⟨signedEncoding, forgedEncoding, hsignedEncoding, hforgedEncoding, event, hevent⟩
 
 end leanXMSS.Security.Concrete
 end

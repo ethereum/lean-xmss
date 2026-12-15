@@ -12,8 +12,7 @@ section
 The source side of the first lane's coupling: `sourceGlobalExactTracedProgram` presamples key
 generation's chain trajectories (`trajectoryProgrammedGlobalChainKeygen`) and runs the detailed game
 from the programmed key with the encoding trace and the attacker's action trace. Its distribution is
-the game's (`evalDist_sourceGlobalExact_eq_cappedBothTraces`), so the exact first-lane event has the
-same probability on both (`cappedExactFirstLane_probability_eq_sourceGlobalExact`). Each of its
+the game's (`evalDist_sourceGlobalExact_eq_cappedBothTraces`). Each of its
 oracle steps couples with the monitored causal oracle (`globalHighMonitoredMappedAdversaryImpl`,
 `relTriple_programmed_globalHighMonitored_sourceExact_action`), the encoding observations agreeing
 while the signing caches do. The encoding branch of the event, a winning encoding event that is not
@@ -509,11 +508,6 @@ noncomputable def sourceGlobalExactTracedDetailedExecution
   pure ((handled.1, verified.1),
     ((verified.2.1, finalEncodingTrace), verified.2.2))
 
-def sourceGlobalExactErasedExecution
-    (result : (Forgery × Bool) × SourceExactTracedState) :
-    (Forgery × Bool) × SourceTracedState :=
-  (result.1, (result.2.1.1.1, result.2.2))
-
 abbrev SourceGlobalExactTracedProgramResult :=
   ProgrammedGlobalChainKeygenView ×
     ((Forgery × Bool) × SourceExactTracedState)
@@ -524,59 +518,6 @@ noncomputable def sourceGlobalExactTracedProgram
   let keyView ← trajectoryProgrammedGlobalChainKeygen
   let execution ← sourceGlobalExactTracedDetailedExecution adversary keyView
   pure (keyView, execution)
-
-def sourceGlobalExactErasedResult
-    (result : SourceGlobalExactTracedProgramResult) :
-    SourceGlobalTracedProgramResult :=
-  (result.1, sourceGlobalExactErasedExecution result.2)
-
-theorem sourceGlobalExactTracedDetailedExecution_projection
-    (adversary : Adversary)
-    (keyView : ProgrammedGlobalChainKeygenView) :
-    sourceGlobalExactErasedExecution <$>
-        sourceGlobalExactTracedDetailedExecution adversary keyView =
-      sourceGlobalTracedDetailedExecution adversary keyView := by
-  unfold sourceGlobalExactTracedDetailedExecution
-    sourceGlobalTracedDetailedExecution
-  let secretKey :=
-    Concrete.materializePrecomputation keyView.cache keyView.secretKey
-  let finish : Forgery × SourceTracedState →
-      ProbComp ((Forgery × Bool) × SourceTracedState) := fun handled => do
-    let verified ← (simulateQ sourceDirectTracedVerifierImpl
-      (Concrete.scheme.verify keyView.publicKey handled.1.leafIndex
-        handled.1.message handled.1.signature)).run handled.2
-    pure ((handled.1, verified.1), verified.2)
-  have hprojection := cappedBothTracedMappedAdversaryImpl_actionProjection
-    keyView.publicKey secretKey (adversary.main keyView.publicKey)
-      (((keyView.cache, []), [])) []
-  have hbound := congrArg (fun computation => computation >>= finish)
-    hprojection
-  simpa [secretKey, finish, sourceGlobalExactErasedExecution, map_bind,
-    bind_map_left, bind_assoc, sourceSigningTracedVerifierImpl_run_eq,
-    sourceDirectTracedVerifierImpl_run_eq, sourceExactSigningProjection,
-    Prod.map]
-    using hbound
-
-theorem sourceGlobalExactTracedProgram_projection
-    (adversary : Adversary) :
-    sourceGlobalExactErasedResult <$>
-        sourceGlobalExactTracedProgram adversary =
-      sourceGlobalTracedProgram adversary := by
-  unfold sourceGlobalExactTracedProgram sourceGlobalTracedProgram
-  simp only [map_eq_bind_pure_comp, bind_assoc]
-  apply bind_congr
-  intro keyView
-  rw [← sourceGlobalExactTracedDetailedExecution_projection]
-  simp [sourceGlobalExactErasedResult, map_eq_bind_pure_comp]
-
-theorem sourceGlobalExactErasedResult_mem_support
-    (adversary : Adversary)
-    {left : SourceGlobalExactTracedProgramResult}
-    (hleft : left ∈ support (sourceGlobalExactTracedProgram adversary)) :
-    sourceGlobalExactErasedResult left ∈
-      support (sourceGlobalTracedProgram adversary) := by
-  rw [← sourceGlobalExactTracedProgram_projection, support_map]
-  exact ⟨left, hleft, rfl⟩
 
 def sourceGlobalExactExecutionResult
     (keyView : ProgrammedGlobalChainKeygenView)
@@ -655,29 +596,6 @@ theorem evalDist_sourceGlobalExact_eq_cappedBothTraces
     _ = _ := by
       simp only [bind_pure_comp]
 
-def SourceWinningExactFirstLaneEvent
-    (result : SourceGlobalExactTracedProgramResult) : Prop :=
-  WinningExactFirstLaneBadEventOccurs
-    (cappedBothEncodingProjection (sourceGlobalExactProgramResult result))
-
-theorem cappedExactFirstLane_probability_eq_sourceGlobalExact
-    (adversary : Adversary) :
-    Pr{let x ← cappedDetailedGameWithEncodingTrace adversary}[WinningExactFirstLaneBadEventOccurs x] =
-      Pr{let x ← sourceGlobalExactTracedProgram adversary}[SourceWinningExactFirstLaneEvent x] := by
-  calc
-    _ = Pr{let x ← cappedDetailedGameWithKeygenCacheAndBothTraces adversary}[(WinningExactFirstLaneBadEventOccurs ∘ cappedBothEncodingProjection) x] := by
-      rw [← cappedDetailedGameWithKeygenCacheAndBothTraces_encodingProjection_eq adversary,
-        prEvent_map]
-      rfl
-
-    _ = Pr{let x ← (sourceGlobalExactProgramResult <$>
-          sourceGlobalExactTracedProgram adversary)}[(WinningExactFirstLaneBadEventOccurs ∘ cappedBothEncodingProjection) x] :=
-      probEvent_eq_of_evalDist_eq _
-        (evalDist_sourceGlobalExact_eq_cappedBothTraces adversary).symm
-    _ = _ := by
-      rw [prEvent_map]
-      rfl
-
 theorem cappedExactEncodingBranch_implies_monitorHit
     (adversary : Adversary)
     (execution : CappedEncodingTraceExecution)
@@ -702,50 +620,6 @@ theorem cappedExactEncodingBranch_implies_monitorHit
       cappedDetailedGameWithEncodingTrace_postSigningFreshForgedCollision_monitorHit
         adversary execution hmem hbranch.1 encoding hdecode
           ⟨entry, hentry, hpostSigning⟩
-
-theorem cappedBothTraceGameResult_keyResult_mem_support
-    (adversary : Adversary)
-    (result : CappedBothTraceGameResult)
-    (hresult : result ∈ support
-      (cappedDetailedGameWithKeygenCacheAndBothTraces adversary)) :
-    result.1 ∈ support
-      ((simulateQ romImpl Concrete.scheme.keygen).run ∅) := by
-  unfold cappedDetailedGameWithKeygenCacheAndBothTraces at hresult
-  rw [mem_support_bind_iff] at hresult
-  obtain ⟨keyResult, hkeyResult, hrest⟩ := hresult
-  rw [mem_support_bind_iff] at hrest
-  obtain ⟨execution, _hexecution, hpure⟩ := hrest
-  simp only [support_pure, Set.mem_singleton_iff] at hpure
-  subst result
-  exact hkeyResult
-
-theorem cappedBothTraceGameResult_cacheExecution_mem_support
-    (adversary : Adversary)
-    (result : CappedBothTraceGameResult)
-    (hresult : result ∈ support
-      (cappedDetailedGameWithKeygenCacheAndBothTraces adversary)) :
-    (result.2.1, result.2.2.1.1.1) ∈ support
-      ((simulateQ romImpl
-        (detailedGameAfterKeygen Concrete.scheme adversary result.1.1.1
-          result.1.1.2)).run result.1.2) := by
-  have hboth :=
-    cappedDetailedGameWithKeygenCacheAndBothTraces_support_execution
-      adversary result hresult
-  have hencoding : (result.2.1, result.2.2.1) ∈ support
-      (cappedDetailedGameAfterKeygenWithEncodingTrace adversary
-        result.1.1.1 result.1.1.2 result.1.2) := by
-    rw [← cappedDetailedGameAfterKeygenWithBothTraces_encodingProjection,
-      support_map]
-    exact ⟨result.2, hboth, rfl⟩
-  have hsigning : (result.2.1, result.2.2.1.1) ∈ support
-      (cappedDetailedGameAfterKeygenWithSigningTrace adversary
-        result.1.1.1 result.1.1.2 result.1.2) := by
-    rw [← cappedDetailedGameAfterKeygenWithEncodingTrace_projection,
-      support_map]
-    exact ⟨(result.2.1, result.2.2.1), hencoding, rfl⟩
-  rw [← cappedDetailedGameAfterKeygenWithSigningTrace_cache_projection,
-    support_map]
-  exact ⟨(result.2.1, result.2.2.1.1), hsigning, rfl⟩
 
 end leanXMSS.Security.CappedChain
 end

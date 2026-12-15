@@ -586,28 +586,6 @@ theorem GlobalFirstLaneErases.pure {α : Type _} (result : α) :
   unfold GlobalFirstLaneErases
   simp [globalFirstLaneErase]
 
-theorem globalFirstLaneErases_simulateQ_run {ι : Type _} {spec : OracleSpec ι} {stateType α : Type}
-    (sourceImpl : QueryImpl spec
-      (StateT stateType (OracleComp GlobalFirstLaneWorld)))
-    (targetImpl : QueryImpl spec
-      (StateT stateType
-        (OracleComp
-          (RevealProbeOracleSimulation.World GlobalChainValueIndex))))
-    (himpl : ∀ input state,
-      GlobalFirstLaneErases ((sourceImpl input).run state)
-        ((targetImpl input).run state))
-    (computation : OracleComp spec α) (state : stateType) :
-    GlobalFirstLaneErases
-      ((simulateQ sourceImpl computation).run state)
-      ((simulateQ targetImpl computation).run state) := by
-  induction computation using OracleComp.inductionOn generalizing state with
-  | pure result => exact GlobalFirstLaneErases.pure _
-  | query_bind input next ih =>
-      simp only [simulateQ_query_bind, StateT.run_bind]
-      apply (himpl input state).bind
-      intro result
-      exact ih result.1 result.2
-
 theorem globalFirstLaneErase_liftProbComp {α : Type _} (computation : ProbComp α) :
     globalFirstLaneErase
       (FirstLaneOracleSimulation.liftProbComp
@@ -1199,42 +1177,6 @@ theorem cappedUnloggedMappedAdversaryImpl_eq_sourceDirectMappedAdversaryImpl
   | inl worldInput => rfl
   | inr request => rfl
 
-theorem cappedEncodingTracedMappedAdversaryImpl_actionProjection {α : Type _}
-    (publicKey : PublicKey) (secretKey : SecretKey)
-    (computation : OracleComp (OracleWorld + SigningSpec) α)
-    (initialState : (QueryCache HashSpec × SigningCacheTrace) ×
-      EncodingActionTrace) :
-    Prod.map id (fun state => state.1.1) <$>
-        (simulateQ (cappedEncodingTracedMappedAdversaryImpl publicKey secretKey)
-          computation).run initialState =
-      (simulateQ (sourceDirectMappedAdversaryImpl publicKey secretKey)
-        computation).run initialState.1.1 := by
-  calc
-    _ = Prod.map id Prod.fst <$>
-        (simulateQ (cappedCacheTracedMappedAdversaryImpl publicKey secretKey)
-          computation).run initialState.1 := by
-      rw [← cappedEncodingTracedMappedAdversaryImpl_projection publicKey
-        secretKey computation initialState.1 initialState.2]
-      simp only [Functor.map_map]
-      rfl
-    _ = (simulateQ (cappedUnloggedMappedAdversaryImpl publicKey secretKey)
-          computation).run initialState.1.1 :=
-      cappedCacheTracedMappedAdversaryImpl_cache_projection publicKey secretKey
-        computation initialState.1.1 initialState.1.2
-    _ = _ := by
-      rw [cappedUnloggedMappedAdversaryImpl_eq_sourceDirectMappedAdversaryImpl]
-
-theorem cappedBothTracedMappedAdversaryImpl_eq_actionTracedStateImpl
-    (publicKey : PublicKey) (secretKey : SecretKey) :
-    cappedBothTracedMappedAdversaryImpl publicKey secretKey =
-      actionTracedStateImpl
-        (cappedEncodingTracedMappedAdversaryImpl publicKey secretKey)
-        attackerActionFragment := by
-  funext input
-  unfold cappedBothTracedMappedAdversaryImpl appendAttackerActionTrace
-    QueryImpl.extendState actionTracedStateImpl
-  rfl
-
 theorem cappedBothTracedMappedAdversaryImpl_query_logs_eq
     (publicKey : PublicKey) (secretKey : SecretKey)
     (input : (OracleWorld + SigningSpec).Domain)
@@ -1300,43 +1242,6 @@ theorem cappedBothTracedMappedAdversaryImpl_logs_eq {α : Type _}
         publicKey secretKey input state result hstate hresult)
     computation initialState hlogs result hmem
 
-theorem cappedBothTracedMappedAdversaryImpl_actionProjection {α : Type _}
-    (publicKey : PublicKey) (secretKey : SecretKey)
-    (computation : OracleComp (OracleWorld + SigningSpec) α)
-    (initialState : (QueryCache HashSpec × SigningCacheTrace) ×
-      EncodingActionTrace)
-    (initialTrace : AttackerActionTrace) :
-    Prod.map id (fun state => (state.1.1.1, state.2)) <$>
-        (simulateQ (cappedBothTracedMappedAdversaryImpl publicKey secretKey)
-          computation).run (initialState, initialTrace) =
-      (simulateQ (sourceDirectTracedMappedAdversaryImpl publicKey secretKey)
-        computation).run (initialState.1.1, initialTrace) := by
-  rw [cappedBothTracedMappedAdversaryImpl_eq_actionTracedStateImpl]
-  apply OracleComp.map_run_simulateQ_eq_of_query_map_eq
-    (actionTracedStateImpl
-      (cappedEncodingTracedMappedAdversaryImpl publicKey secretKey)
-      attackerActionFragment)
-    (sourceDirectTracedMappedAdversaryImpl publicKey secretKey)
-    (fun state => (state.1.1.1, state.2))
-  intro input state
-  have hbase := cappedEncodingTracedMappedAdversaryImpl_actionProjection
-    publicKey secretKey
-      (liftM (OracleSpec.query input) :
-        OracleComp (OracleWorld + SigningSpec) _) state.1
-  have hbase' :
-      Prod.map id (fun state => state.1.1) <$>
-          (cappedEncodingTracedMappedAdversaryImpl publicKey secretKey input).run
-            state.1 =
-        (sourceDirectMappedAdversaryImpl publicKey secretKey input).run
-          state.1.1.1 := by
-    simpa [simulateQ_query] using hbase
-  unfold sourceDirectTracedMappedAdversaryImpl
-  unfold actionTracedStateImpl
-  simp only [StateT.run_mk, map_bind]
-  rw [← hbase']
-  simp only [bind_map_left, map_pure]
-  rfl
-
 abbrev CappedBothTraceExecution :=
   GameOutcome × (((QueryCache HashSpec × SigningCacheTrace) ×
     EncodingActionTrace) × AttackerActionTrace)
@@ -1384,31 +1289,6 @@ theorem cappedDetailedGameAfterKeygenWithBothTraces_logs_eq
     (adversary.main publicKey) ((((initialCache, []), []), []))
       (forgery, adversaryState) rfl hadversary
 
-theorem cappedDetailedGameAfterKeygenWithBothTraces_outcome_eq_actionTraceOutcome
-    (adversary : Adversary)
-    (publicKey : PublicKey) (secretKey : SecretKey)
-    (initialCache : QueryCache HashSpec)
-    (result : CappedBothTraceExecution)
-    (hresult : result ∈ support
-      (cappedDetailedGameAfterKeygenWithBothTraces adversary publicKey
-        secretKey initialCache)) :
-    result.1 = actionTraceOutcome publicKey secretKey
-      ((result.1.forgery, result.1.verified), result.2.2) := by
-  have hlogs := cappedDetailedGameAfterKeygenWithBothTraces_logs_eq
-    adversary publicKey secretKey initialCache result hresult
-  unfold cappedDetailedGameAfterKeygenWithBothTraces at hresult
-  rw [mem_support_bind_iff] at hresult
-  obtain ⟨⟨forgery, adversaryState⟩, hadversary, hverifyRest⟩ := hresult
-  rw [mem_support_bind_iff] at hverifyRest
-  obtain ⟨⟨verified, finalCache⟩, hverify, hfinal⟩ := hverifyRest
-  simp only [support_pure, Set.mem_singleton_iff] at hfinal
-  subst result
-  simp only [actionTraceOutcome]
-  have hlogs' : adversaryState.1.1.2.toSigningLog =
-      adversaryState.2.toSigningLog := by
-    simpa using hlogs
-  rw [hlogs']
-
 theorem cappedDetailedGameAfterKeygenWithBothTraces_encodingProjection
     (adversary : Adversary)
     (publicKey : PublicKey) (secretKey : SecretKey)
@@ -1439,20 +1319,9 @@ abbrev CappedBothTraceGameResult :=
   ((PublicKey × SecretKey) × QueryCache HashSpec) ×
     CappedBothTraceExecution
 
-abbrev CappedActionTraceGameResult :=
-  ((((PublicKey × SecretKey) × QueryCache HashSpec) ×
-    (GameOutcome × QueryCache HashSpec)) × AttackerActionTrace)
-
 def cappedBothEncodingProjection
     (result : CappedBothTraceGameResult) : CappedEncodingTraceExecution :=
   (result.2.1, result.2.2.1)
-
-def cappedBothActionProjection
-    (result : CappedBothTraceGameResult) : CappedActionTraceGameResult :=
-  ((result.1,
-    (actionTraceOutcome result.1.1.1 result.1.1.2
-      ((result.2.1.forgery, result.2.1.verified), result.2.2.2),
-      result.2.2.1.1.1)), result.2.2.2)
 
 noncomputable def cappedDetailedGameWithKeygenCacheAndBothTraces
     (adversary : Adversary) :
@@ -1478,17 +1347,6 @@ theorem cappedDetailedGameWithKeygenCacheAndBothTraces_support_execution
   simp only [support_pure, Set.mem_singleton_iff] at hfinal
   subst result
   exact hexecution
-
-theorem cappedDetailedGameWithKeygenCacheAndBothTraces_outcome_eq
-    (adversary : Adversary)
-    (result : CappedBothTraceGameResult)
-    (hresult : result ∈ support
-      (cappedDetailedGameWithKeygenCacheAndBothTraces adversary)) :
-    result.2.1 = (cappedBothActionProjection result).1.2.1 :=
-  cappedDetailedGameAfterKeygenWithBothTraces_outcome_eq_actionTraceOutcome
-    adversary result.1.1.1 result.1.1.2 result.1.2 result.2
-      (cappedDetailedGameWithKeygenCacheAndBothTraces_support_execution
-        adversary result hresult)
 
 theorem cappedDetailedGameWithKeygenCacheAndBothTraces_encodingProjection
     (adversary : Adversary) :

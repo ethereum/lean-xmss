@@ -2,7 +2,7 @@ module
 
 public import Proof.Classification.ForgeryCases
 public import Proof.Scheme.Code
-public import Proof.Classification.Lanes
+public import Proof.Classification.Loss
 public import Proof.Base.QueryBound
 public import Proof.FirstLane.Coupling
 public import Proof.Game.EncodingTraced

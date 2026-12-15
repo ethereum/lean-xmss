@@ -14,7 +14,8 @@ section
 requests with the scheme's signer, keeping no signing log. `actionTracedStateImpl` adds an
 attacker's action trace to a stateful implementation, which gives
 `sourceDirectTracedMappedAdversaryImpl`; the verifier's `sourceDirectTracedVerifierImpl` leaves the
-trace unchanged and runs as `romImpl` on the cache (`sourceDirectTracedVerifierImpl_run_eq`).
+trace unchanged and answers each query as `romImpl` on the cache
+(`sourceDirectTracedVerifierImpl_query_run_eq`).
 -/
 
 open OracleComp OracleSpec
@@ -98,17 +99,6 @@ theorem sourceDirectTracedVerifierImpl_query_run_eq
       (fun result => (result.1, (result.2, trace))) <$>
         (romImpl input).run cache := by
   rcases input with n | hashInput <;> rfl
-
-theorem sourceDirectTracedVerifierImpl_run_eq {α : Type _}
-    (computation : OracleComp OracleWorld α)
-    (cache : QueryCache HashSpec) (trace : AttackerActionTrace) :
-    (simulateQ sourceDirectTracedVerifierImpl computation).run (cache, trace) =
-      (fun result => (result.1, (result.2, trace))) <$>
-        (simulateQ romImpl computation).run cache :=
-  (StateLens.fst : StateLens SourceTracedState (QueryCache HashSpec)
-    ).simulateQ_run_eq sourceDirectTracedVerifierImpl romImpl
-    (fun input state => sourceDirectTracedVerifierImpl_query_run_eq
-      input state.1 state.2) computation (cache, trace)
 
 end leanXMSS.Security.CappedChain
 end
