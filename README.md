@@ -36,9 +36,9 @@ checks that the generated files stay consistent.
 ## Verify
 
 ```sh
-cd evm && forge test                           # EVM verifier tests (Foundry)
-cd formal && lake exe cache get && lake build  # Lean 4 proofs, axioms, and statement checks
-python3 scripts/check.py                       # generated files, gas.json, and formal/BUILT (needs pycryptodome + geas v0.3.3)
+(cd evm && forge test)                           # EVM verifier tests (Foundry)
+(cd formal && lake exe cache get && lake build)  # Lean 4 proofs, axioms, and statement checks
+python3 scripts/check.py                         # generated files and source hashes (needs pycryptodome + geas v0.3.3)
 ```
 
 ## License
