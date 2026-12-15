@@ -50,6 +50,35 @@ theorem le_verifier_of_win {scheme : SignatureScheme Seed PK SK Index M Sig} {V 
   simp only [QueryCounts.single, Pi.add_apply, Pi.single_eq_same]
   omega
 
+/-- In the verifier-inclusive mode, count successful runs within the almost-sure budget. -/
+private theorem advantage_eq_prEvent_win_and_budget {scheme : SignatureScheme Seed PK SK Index M Sig}
+    (adversary : PK →
+      OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) (Index × M × Sig))
+    (q : ℕ) (hq : HasQueryBound scheme {.direct, .verifier} adversary q) :
+    advantage scheme adversary =
+      Pr{let r ← runWithRandomPermutation (forgeryGame scheme adversary)}[
+        r.1 = true ∧ r.2 .direct + r.2 .verifier ≤ q] := by
+  have hq' := (OracleComp.prEvent_eq_one_iff _ _).mp hq
+  have hsum : ∀ r : Bool × QueryCounts,
+      ∑ kind ∈ ({.direct, .verifier} : Finset QueryKind), r.2 kind =
+        r.2 .direct + r.2 .verifier := fun r ↦ Finset.sum_pair (by decide)
+  exact prEvent_congr_of_support _ _ _ fun r hr ↦ ⟨fun hw ↦ ⟨hw, hsum r ▸ hq' r hr⟩, And.left⟩
+
+/-- A verifier-inclusive budget below the cost of accepting gives zero advantage. -/
+theorem advantage_eq_zero_of_lt_acceptCost {scheme : SignatureScheme Seed PK SK Index M Sig} {V : ℕ}
+    (hV : AcceptCost scheme V) (q : ℕ) (hqV : q < V)
+    (adversary : PK →
+      OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) (Index × M × Sig))
+    (hq : HasQueryBound scheme {.direct, .verifier} adversary q) :
+    advantage scheme adversary = 0 := by
+  refine le_antisymm ?_ bot_le
+  rw [advantage_eq_prEvent_win_and_budget adversary q hq]
+  refine (prEvent_runWithRandomPermutation_le _ (forgeryGame scheme adversary) _
+      (fun _ ↦ False) fun σ ↦ prEvent_mono_of_support _ _ _ fun r hr hw ↦ ?_).trans ?_
+  · have := le_verifier_of_win hV σ adversary r hr hw.1
+    omega
+  · exact (prEvent_eq_zero_of_forall_mem_support _ _ fun _ _ ↦ id).le
+
 /-- Security with bounds on every path and a slack of at most the cost of an accepting verification
 gives security in the mode that counts the adversary's own calls and the verification: on a run that
 the adversary wins within `q`, the verification takes `V` of the `q`, so the adversary cut to
@@ -60,17 +89,9 @@ theorem stronglyUnforgeable_directVerifier {scheme : SignatureScheme Seed PK SK 
     (hV : AcceptCost scheme V) (hslack : slack ≤ V) :
     StronglyUnforgeable scheme {.direct, .verifier} securityBits := by
   intro q _ adversary hq
-  have hq' := (OracleComp.prEvent_eq_one_iff _ _).mp hq
-  have hsum : ∀ r : Bool × QueryCounts,
-      ∑ kind ∈ ({.direct, .verifier} : Finset QueryKind), r.2 kind =
-        r.2 .direct + r.2 .verifier := fun r ↦ Finset.sum_pair (by decide)
-  have hadv : advantage scheme adversary =
-      Pr{let r ← runWithRandomPermutation (forgeryGame scheme adversary)}[
-        r.1 = true ∧ r.2 .direct + r.2 .verifier ≤ q] :=
-    prEvent_congr_of_support _ _ _ fun r hr ↦ ⟨fun hw ↦ ⟨hw, hsum r ▸ hq' r hr⟩, And.left⟩
-  rw [hadv]
   by_cases hVq : V ≤ q
-  · calc
+  · rw [advantage_eq_prEvent_win_and_budget adversary q hq]
+    calc
       _ ≤ Pr{let b ← runWithRandomPermutation (Transfer.SufCma.forgeryGame scheme.toSufCma
             fun pk ↦ truncate Transfer.SufCma.adversaryPermutationCost (adversary pk) (q - V))}[
               b = true] :=
@@ -84,11 +105,8 @@ theorem stronglyUnforgeable_directVerifier {scheme : SignatureScheme Seed PK SK 
       _ ≤ (q : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ securityBits := by
         gcongr ?_ * _
         exact_mod_cast (by omega : q - V + slack ≤ q)
-  · refine le_trans (prEvent_runWithRandomPermutation_le _ (forgeryGame scheme adversary) _
-      (fun _ ↦ False) fun σ ↦ prEvent_mono_of_support _ _ _ fun r hr hw ↦ ?_) (le_trans ?_ bot_le)
-    · have := le_verifier_of_win hV σ adversary r hr hw.1
-      omega
-    · exact (prEvent_eq_zero_of_forall_mem_support _ _ fun _ _ ↦ id).le
+  · rw [advantage_eq_zero_of_lt_acceptCost hV q (Nat.lt_of_not_ge hVq) adversary hq]
+    exact bot_le
 
 end leanXMSS.Model
 

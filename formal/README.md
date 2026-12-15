@@ -18,6 +18,8 @@ Reviewing `Statements/` and `Model/` shows that there is a scheme with the prope
 - `security` (`Statements/Security.lean`): proof of strong unforgeability (SUF-CMA) in the random permutation
   model, at 159 bits. The adversary chooses the leaf index of each signing request; a run that requests one leaf
   index twice is a loss. See below for nuances on the bit-security notion.
+- `securityBelow126` and `securityAllBudgets` (`Statements/Security.lean`): in `{direct, verifier}`, advantage
+  is zero below 126 charged calls and the bound of `security` includes `q = 0`.
 - `correctness` (`Statements/Correctness.lean`): for a seed, a leaf index and a message, the signer returns a valid
   signature, except with negligible probability.
 
