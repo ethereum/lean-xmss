@@ -15,7 +15,9 @@ game's permutation calls `Q ≤ q + 2^100`. Below `2^159` calls the last two ter
 (`rpmBound_le_two`), and the bound is `(2q + ownModelSlack + 1) · 2^-160`: security of `Spec.scheme`
 at `bits` bits whenever `ownModelSlack + 1 ≤ 126 · 2^(160 - bits)`, `126` the calls of an accepting
 verification (`spec_stronglyUnforgeable_of_slack`), so at 159 bits (`spec_stronglyUnforgeable_159`,
-`ownModelSlack + 1 = 250 ≤ 252 = 126 · 2`).
+`ownModelSlack + 1 = 40 ≤ 252 = 126 · 2`). Counting only the adversary's own calls, the bound
+`(2q + 40) · 2^-160 = (q + 20) · 2^-159` holds for every `q` (`spec_direct_le`), which is 154 bits for
+`q ≥ 1` (`spec_stronglyUnforgeable_direct_154`).
 -/
 
 open ENNReal
@@ -85,9 +87,68 @@ theorem spec_stronglyUnforgeable_of_slack (bits k : ℕ) (hk : bits + k = 160) (
   rw [hk]
   exact rpmBound_le_two q (hq.trans_le (Nat.pow_le_pow_right (by norm_num) (by omega)))
 
-/-- **Security of `Spec.scheme` at 159 bits**: `ownModelSlack + 1 = 250 ≤ 126 · 2`. -/
+/-- **Security of `Spec.scheme` at 159 bits**: `ownModelSlack + 1 = 40 ≤ 126 · 2`. -/
 theorem spec_stronglyUnforgeable_159 : StronglyUnforgeable Spec.scheme {.direct, .verifier} 159 :=
   spec_stronglyUnforgeable_of_slack 159 1 rfl (by norm_num) (by rw [ownModelSlack_eq]; norm_num)
+
+open Transfer in
+/-- A bound on every path also bounds the advantage of an adversary whose `{direct}` calls are at
+most `q` with probability one: `(q + slack) · 2^-bits`. -/
+theorem _root_.leanXMSS.Model.StronglyUnforgeableOnPaths.advantage_le_direct
+    {Seed PK SK Index M Sig : Type} [DecidableEq Index] [DecidableEq M] [DecidableEq Sig]
+    {scheme : SignatureScheme Seed PK SK Index M Sig} {slack bits : ℕ}
+    (h : StronglyUnforgeableOnPaths scheme slack bits) (q : ℕ)
+    (adversary : PK → OracleComp (RandomPermutationOracles + SigningOracle Index M Sig)
+      (Index × M × Sig))
+    (hq : HasQueryBound scheme {.direct} adversary q) :
+    advantage scheme adversary ≤ ((q : ℝ≥0∞) + slack) * (2 : ℝ≥0∞)⁻¹ ^ bits := by
+  have hbudget := (OracleComp.prEvent_eq_one_iff _ _).mp hq
+  have hadv : advantage scheme adversary =
+      Pr{let r ← runWithRandomPermutation (forgeryGame scheme adversary)}[
+        r.1 = true ∧ r.2 .direct ≤ q] :=
+    prEvent_congr_of_support _ _ _ fun r hr ↦
+      ⟨fun hw ↦ ⟨hw, by simpa only [Finset.sum_singleton] using hbudget r hr⟩, And.left⟩
+  rw [hadv]
+  exact (prEvent_runWithRandomPermutation_le _ _ _ _ fun σ ↦
+    prEvent_countedGame_le_truncate σ scheme adversary q).trans
+      (h q _ fun pk ↦ truncate_cost _ _ _)
+
+/-- `Spec.scheme` on every path with slack `20` at 159 bits: the proofs' bound below `2^159` calls,
+`(2q + 40) · 2^-160` (`rpmBound_le_two`), is `(q + 20) · 2^-159`. -/
+theorem spec_stronglyUnforgeableOnPaths_20 : StronglyUnforgeableOnPaths Spec.scheme 20 159 := by
+  refine Spec.encoding.stronglyUnforgeableOnPaths
+    (stronglyUnforgeableOnPaths_of_advantageAtMost xmssScheme
+      (advantageAtMost_xmssScheme leanXMSS_rpm_security)
+      (by rw [Fintype.card_fin]) ?_)
+  intro q hq
+  exact (rpmBound_le_two q hq).trans
+    (scaled_bound_le (k := 1) (by decide) (by rw [ownModelSlack_eq]; decide) q)
+
+/-- An adversary whose `{direct}` calls are at most `q` with probability one has advantage at most
+`(q + 20) · 2^-159` against `Spec.scheme`. -/
+theorem spec_direct_le (q : ℕ)
+    (adversary : Spec.Bytes → OracleComp
+      (RandomPermutationOracles +
+        SigningOracle (Fin (2 ^ Spec.H)) (Vector UInt8 Spec.MSG_LEN) Spec.Bytes)
+      (Fin (2 ^ Spec.H) × Vector UInt8 Spec.MSG_LEN × Spec.Bytes))
+    (hq : HasQueryBound Spec.scheme {.direct} adversary q) :
+    advantage Spec.scheme adversary ≤ ((q : ℝ≥0∞) + 20) * (2 : ℝ≥0∞)⁻¹ ^ 159 := by
+  simpa only [Nat.cast_ofNat] using
+    spec_stronglyUnforgeableOnPaths_20.advantage_le_direct q adversary hq
+
+/-- **Security of `Spec.scheme` at 154 bits in the mode `{direct}`**: `q + 20 ≤ 2^5 · q` for
+`q ≥ 1`. -/
+theorem spec_stronglyUnforgeable_direct_154 : StronglyUnforgeable Spec.scheme {.direct} 154 := by
+  intro q hq adversary ha
+  refine (spec_direct_le q adversary ha).trans ?_
+  calc
+    _ ≤ ((q * 2 ^ 5 : ℕ) : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 159 := by
+      gcongr ?_ * _
+      exact_mod_cast (by omega : q + 20 ≤ q * 2 ^ 5)
+    _ = (q : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 154 := by
+      rw [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, show 159 = 5 + 154 by decide,
+        pow_add, mul_assoc, ← mul_assoc ((2 : ℝ≥0∞) ^ 5), ← mul_pow,
+        ENNReal.mul_inv_cancel two_ne_zero ofNat_ne_top, one_pow, one_mul]
 
 end leanXMSS.Rpm
 
