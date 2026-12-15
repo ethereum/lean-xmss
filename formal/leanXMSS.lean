@@ -244,6 +244,7 @@ public import Proof.Spec.LiftRpm
 public import Proof.Spec.LiftSpec
 public import Proof.Spec.Lists
 public import Proof.Spec.Main
+public import Proof.Spec.Merkle
 public import Proof.Spec.Transport
 public import Proof.Transfer.AdvBudget
 public import Proof.Transfer.CostCombinators
