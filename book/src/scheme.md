@@ -19,7 +19,7 @@ Here are the parameters used in the scheme. In the algorithm descriptions below,
 | `T` | $T$ | $160$ | Required sum of the 80 digits |
 | `H` | $h$ | $32$ | Tree height, giving $2^{32}$ one-time keys |
 | `CACHED` | $c^{\ast}$ | $10$ | Lowest tree level stored in the secret key |
-| `MSG_LEN` | $\ell_m$ | $40$ | Bytes per message |
+| `MSG_LEN` | $\ell _m$ | $40$ | Bytes per message |
 | `ATTEMPTS` | $A$ | $2^{32}$ | Maximum randomizer attempts per signature |
 | `SIG` | $n+vn+hn$ | $2260$ | Bytes per signature |
 
@@ -77,7 +77,7 @@ bytes separate the tag from the first index. Set
 
 $$
 B=\mathit{TAG}\mathbin{\Vert}\texttt{00 00 00 00}\mathbin{\Vert}
-\mathrm{BE}_4(0)\mathbin{\Vert}\mathrm{BE}_4(2^{32}-1).
+\mathrm{BE} _4(0)\mathbin{\Vert}\mathrm{BE} _4(2^{32}-1).
 $$
 
 In the first two operations we generate public parameter $P$ and the pseudorandom function key $\mathit{prf}$ from the seed $S$.
@@ -95,10 +95,10 @@ In the first two operations we generate public parameter $P$ and the pseudorando
 Then for each timeslot $e$ we compute $80$ secret chain starts. Each chain start is then iterated through the non-invertible $\mathsf{chain}$ function to produce 3 more chain elements. The 80 chain ends are then compressed into a single value using the tweakable hash $\mathrm{Th}$ to form the leaf node of the Merkle tree.
 
 3. **for** $e=0,1,\dots,2^{32}-1$ **do**
-4. &emsp;$(\mathit{sk}_{e,i})_{i<80}\gets\mathsf{chunks}\bigl(\mathrm{SHAKE256}(P\mathbin{\Vert}\mathrm{ADRS}(5,e)\mathbin{\Vert}S,1600),20\bigr)$
+4. &emsp; $(\mathit{sk} _{e,i}) _{i<80}\gets\mathsf{chunks}\bigl(\mathrm{SHAKE256}(P\mathbin{\Vert}\mathrm{ADRS}(5,e)\mathbin{\Vert}S,1600),20\bigr)$
 5. &emsp;**for** $i=0,\dots,79$ **do**
-6. &emsp;&emsp;$p_{e,i}\gets\mathsf{chain}(P,e,i,\mathit{sk}_{e,i},0,3)$
-7. &emsp;$X_{0,e}\gets\mathrm{Th}(P,\mathrm{ADRS}(1,e),p_{e,0}\mathbin{\Vert}\cdots\mathbin{\Vert}p_{e,79})$
+6. &emsp;&emsp; $p _{e,i}\gets\mathsf{chain}(P,e,i,\mathit{sk} _{e,i},0,3)$
+7. &emsp; $X _{0,e}\gets\mathrm{Th}(P,\mathrm{ADRS}(1,e),p _{e,0}\mathbin{\Vert}\cdots\mathbin{\Vert}p _{e,79})$
 
 <details>
 <summary>Chain construction</summary>
@@ -107,12 +107,12 @@ Then for each timeslot $e$ we compute $80$ secret chain starts. Each chain start
 
 </details>
 
-All leaf nodes $X_{0,e}$ are then used to build the Merkle tree up to the root $X_{32,0}$.
+All leaf nodes $X _{0,e}$ are then used to build the Merkle tree up to the root $X _{32,0}$.
 
 8. **for** $z=1,\dots,32$ **do**
 9. &emsp;**for** $j=0,\dots,2^{32-z}-1$ **do**
-10. &emsp;&emsp;$X_{z,j}\gets\mathrm{Th}(P,\mathrm{ADRS}(2,0,z,j),X_{z-1,2j}\mathbin{\Vert} X_{z-1,2j+1})$
-11. $\mathit{root}\gets X_{32,0}$
+10. &emsp;&emsp; $X _{z,j}\gets\mathrm{Th}(P,\mathrm{ADRS}(2,0,z,j),X _{z-1,2j}\mathbin{\Vert} X _{z-1,2j+1})$
+11. $\mathit{root}\gets X _{32,0}$
 
 <details>
 <summary>Tree construction</summary>
@@ -123,7 +123,7 @@ All leaf nodes $X_{0,e}$ are then used to build the Merkle tree up to the root $
 
 Top level nodes of the Merkle tree are stored in the secret key for efficient signing.
 
-12. **return** $\begin{cases}\mathit{pk}=\mathit{root}\mathbin{\Vert}P,\\ \mathsf{SK}=\bigl(S,P,\mathit{prf},\mathit{root},\mathit{upper}\bigr),\ \mathit{upper}=(X_{z,j})_{10\le z\le 32,\ \text{all } j}\end{cases}$
+12. **return** $\mathit{pk}=\mathit{root}\mathbin{\Vert}P$ and $\mathsf{SK}=\bigl(S,P,\mathit{prf},\mathit{root},\mathit{upper}\bigr)$, where $\mathit{upper}=(X _{z,j}) _{10\le z\le 32,\ \text{all } j}$
 
 ## Signing
 
@@ -143,14 +143,13 @@ In the first step we reject messages that do not have the expected length or tim
 
 1. **if** $|m|\ne40$ or $e\ge2^{32}$ **then return** $\bot$
 
-Then we compute the initial value of the randomizer $R_0$ from the secret key, public parameter,  message, and timeslot. We iterate over successive values of $c$ to derive candidate randomizers $R$ until we find one that hashes into digits summing to the target sum.
+Then we compute the initial value of the randomizer $R _0$ from the secret key, public parameter,  message, and timeslot. We iterate over successive values of $c$ to derive candidate randomizers $R$ until we find one that hashes into digits summing to the target sum.
 
-2. $R_0\gets\mathrm{BE}^{-1}\bigl(\lfloor \mathrm{Keccak256}(\mathit{prf}\mathbin{\Vert}P\mathbin{\Vert}\mathit{FRAME}\mathbin{\Vert}m\mathbin{\Vert}\mathrm{BE}_{4}(e))\rfloor_{20}\bigr)$
+2. $R _0\gets\mathrm{BE}^{-1}\bigl(\lfloor \mathrm{Keccak256}(\mathit{prf}\mathbin{\Vert}P\mathbin{\Vert}\mathit{FRAME}\mathbin{\Vert}m\mathbin{\Vert}\mathrm{BE} _{4}(e))\rfloor _{20}\bigr)$
 3. **for** $c=0,1,\dots,2^{32}-1$ **do**
-4. &emsp;$R\gets\mathrm{BE}_{20}\bigl((R_0+c)\bmod2^{160}\bigr)$
-5. &emsp;$x\gets\mathsf{digits}(\mathrm{Keccak256}(R\mathbin{\Vert}P\mathbin{\Vert}\mathit{root}
-\mathbin{\Vert}\mathit{FRAME}\mathbin{\Vert}m\mathbin{\Vert}\mathrm{BE}_4(e)))$
-6. &emsp;**if** $\sum_{i=0}^{79}x_i=160$ **then go to** line 8 with $(R,x)$
+4. &emsp; $R\gets\mathrm{BE} _{20}\bigl((R _0+c)\bmod2^{160}\bigr)$
+5. &emsp; $x\gets\mathsf{digits}(\mathrm{Keccak256}(R\mathbin{\Vert}P\mathbin{\Vert}\mathit{root}\mathbin{\Vert}\mathit{FRAME}\mathbin{\Vert}m\mathbin{\Vert}\mathrm{BE} _4(e)))$
+6. &emsp;**if** $\sum _{i=0}^{79}x _i=160$ **then go to** line 8 with $(R,x)$
 7. **return** $\bot$ ▷ *all attempts failed*
 
 In the unlikely event that no suitable randomizer is found after exhausting all values of $c$, the algorithm **returns failure**.
@@ -162,23 +161,23 @@ In the unlikely event that no suitable randomizer is found after exhausting all 
 </details>
 
 
-If we reach this point, it means we have found a suitable randomizer $R$ and corresponding digits $x$ that satisfy the target sum condition. We can now proceed with the signature generation using these values. The node values $val_i$ are derived from the chains and form the first part of the signature.
+If we reach this point, it means we have found a suitable randomizer $R$ and corresponding digits $x$ that satisfy the target sum condition. We can now proceed with the signature generation using these values. The node values $val _i$ are derived from the chains and form the first part of the signature.
 
-8. Derive $(\mathit{sk}_{e,i})_{i<80}$ as in [Algorithm 1](#alg-kg), line 4
-9. $\mathit{val}_i\gets\mathsf{chain}(P,e,i,\mathit{sk}_{e,i},0,x_i)$ for $0\le i<80$
+8. Derive $(\mathit{sk} _{e,i}) _{i<80}$ as in [Algorithm 1](#alg-kg), line 4
+9. $\mathit{val} _i\gets\mathsf{chain}(P,e,i,\mathit{sk} _{e,i},0,x _i)$ for $0\le i<80$
 
 In order to compute the authentication path for the leaf corresponding to timeslot $e$, we first determine the first leaf index $f$ under the height-10 node above $e$. We then compute the leaves of this subtree and derive the lower part of the Merkle tree up to height 10.
 
-10. $f\gets\lfloor e/2^{10}\rfloor\cdot2^{10}$ ▷ *first leaf index under the height-10 node above $e$*
-11. Compute $\mathit{leaf}_j=X_{0,j}$ for $f\le j<f+1024$ using [Algorithm 1](#alg-kg), lines 4–7
-12. $\mathit{lower}\gets\mathsf{merkle}(f,10,(\mathit{leaf}_{f+j})_{j<1024})$ ▷ *levels $0..10$ of that subtree*
+10. $f\gets\lfloor e/2^{10}\rfloor\cdot2^{10}$ ▷ *first leaf index under the height-10 node above* $e$
+11. Compute $\mathit{leaf} _j=X _{0,j}$ for $f\le j<f+1024$ using [Algorithm 1](#alg-kg), lines 4–7
+12. $\mathit{lower}\gets\mathsf{merkle}(f,10,(\mathit{leaf} _{f+j}) _{j<1024})$ ▷ *levels* $0..10$ *of that subtree*
 
 Retrieve the rest of the authentication path from the upper levels of the Merkle tree, which are stored in $\mathsf{SK}$ as $\mathit{upper}$.
 
 13. **for** $z=0,\dots,31$ **do**
-14. &emsp;**if** $z<10$ **then** $s_z\gets$ entry $(\lfloor e/2^z\rfloor\oplus1)-f/2^z$ of level $z$ of $\mathit{lower}$
-15. &emsp;**else** $s_z\gets$ entry $\lfloor e/2^z\rfloor\oplus1$ of $\mathit{upper}[z-10]$
-16. **return** $\sigma=R\mathbin{\Vert}\mathit{val}_0\mathbin{\Vert}\cdots\mathbin{\Vert}\mathit{val}_{79}\mathbin{\Vert}s_0\mathbin{\Vert}\cdots\mathbin{\Vert}s_{31}$
+14. &emsp;**if** $z<10$ **then** $s _z\gets$ entry $(\lfloor e/2^z\rfloor\oplus1)-f/2^z$ of level $z$ of $\mathit{lower}$
+15. &emsp;**else** $s _z\gets$ entry $\lfloor e/2^z\rfloor\oplus1$ of $\mathit{upper}[z-10]$
+16. **return** $\sigma=R\mathbin{\Vert}\mathit{val} _0\mathbin{\Vert}\cdots\mathbin{\Vert}\mathit{val} _{79}\mathbin{\Vert}s _0\mathbin{\Vert}\cdots\mathbin{\Vert}s _{31}$
 
 <details>
 <summary>Forming the signature</summary>
@@ -196,8 +195,8 @@ three fields.
 | Byte range | Field | Bytes |
 |---|---|---:|
 | $[0,20)$ | Randomizer $R$ | 20 |
-| $[20,1620)$ | 80 chain values $\mathit{val}_0,\ldots,\mathit{val}_{79}$ | 1,600 |
-| $[1620,2260)$ | 32 siblings $s_0,\ldots,s_{31}$, starting at leaf level | 640 |
+| $[20,1620)$ | 80 chain values $\mathit{val} _0,\ldots,\mathit{val} _{79}$ | 1,600 |
+| $[1620,2260)$ | 32 siblings $s _0,\ldots,s _{31}$, starting at leaf level | 640 |
 
 <a id="alg-verify"></a>
 **Algorithm 3** $\mathsf{Verify}(\mathit{pk},e,m,\sigma)$ ([`Spec.verify`](https://github.com/ethereum/lean-xmss/blob/5856693ec1e5c07dab91dc6ec0325c71898e652d/formal/Scheme/Spec.lean#L199-L206))
@@ -212,9 +211,8 @@ Verifier rejects if any supplied input has an incorrect length.
 
 Verifier computes the message digest using the supplied randomizer, public key,  message, and leaf index, and then derives the corresponding digits. It rejects if the sum of the digits is not equal to 160.
 
-3. $x\gets\mathsf{digits}(\mathrm{Keccak256}(R\mathbin{\Vert}P\mathbin{\Vert}\mathit{root}
-\mathbin{\Vert}\mathit{FRAME}\mathbin{\Vert}m\mathbin{\Vert}\mathrm{BE}_4(e)))$
-4. **Reject** if $\sum_{i=0}^{79}x_i\ne160$.
+3. $x\gets\mathsf{digits}(\mathrm{Keccak256}(R\mathbin{\Vert}P\mathbin{\Vert}\mathit{root}\mathbin{\Vert}\mathit{FRAME}\mathbin{\Vert}m\mathbin{\Vert}\mathrm{BE} _4(e)))$
+4. **Reject** if $\sum _{i=0}^{79}x _i\ne160$.
 
 <details>
 <summary>Recomputing the digits</summary>
@@ -224,15 +222,15 @@ Verifier computes the message digest using the supplied randomizer, public key, 
 
 Interpret the digits as the number of steps already taken in each chain. Then compute the all remaining steps to reach the end of each chain.
 
-5. $p_{e,i}\gets\mathsf{chain}(P,e,i,\mathit{val}_i,x_i,3)$ for $0\le i<80$
-6. $u\gets\mathrm{Th}(P,\mathrm{ADRS}(1,e),p_{e,0}\mathbin{\Vert}\cdots\mathbin{\Vert}p_{e,79})$
+5. $p _{e,i}\gets\mathsf{chain}(P,e,i,\mathit{val} _i,x _i,3)$ for $0\le i<80$
+6. $u\gets\mathrm{Th}(P,\mathrm{ADRS}(1,e),p _{e,0}\mathbin{\Vert}\cdots\mathbin{\Vert}p _{e,79})$
 
 Using the siblings from the signature, the verifier climbs the tree from the leaf to the root and compares to the root from the public key.
 
 7. **for** $z=0,\dots,31$ **do**
-8. &emsp;$j\gets\lfloor e/2^z\rfloor$
-9. &emsp;$b\gets u\mathbin{\Vert}s_z$ if $j$ is even, otherwise $b\gets s_z\mathbin{\Vert}u$
-10. &emsp;$u\gets\mathrm{Th}(P,\mathrm{ADRS}(2,0,z+1,\lfloor j/2\rfloor),b)$
+8. &emsp; $j\gets\lfloor e/2^z\rfloor$
+9. &emsp; $b\gets u\mathbin{\Vert}s _z$ if $j$ is even, otherwise $b\gets s _z\mathbin{\Vert}u$
+10. &emsp; $u\gets\mathrm{Th}(P,\mathrm{ADRS}(2,0,z+1,\lfloor j/2\rfloor),b)$
 11. **Accept** if $u=\mathit{root}$, otherwise **reject**.
 
  <details>
