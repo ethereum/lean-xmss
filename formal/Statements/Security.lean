@@ -19,8 +19,10 @@ and a run that requests one leaf index twice is a loss. The game counts the work
 and a counting mode says which kinds are charged to the adversary. The theorem is in the mode
 `{direct, verifier}`: the adversary's own calls of `π` and `π⁻¹` and the calls of `π` of the final
 verification are charged; key generation and the signer are not. An adversary whose charged work is
-at most `q ≥ 1`, with probability one, forges with probability at most `q · 2^-159`. The same bound
-holds in every mode that charges more kinds (`StronglyUnforgeable.mono_mode`).
+at most `q ≥ 1`, with probability one, forges with probability at most `q · 2^-159`. Advantage is
+zero for budgets below the 126 calls needed by an accepting verification (`securityBelow126`).
+The bound therefore includes `q = 0` (`securityAllBudgets`) and holds in any mode that charges
+more kinds (`StronglyUnforgeable.mono_mode`).
 
 Obligation: the scheme is stateful, so the application must never sign at one leaf index twice.
 
@@ -40,5 +42,27 @@ calls of `π` of the final verification, are at most `q`, forges with probabilit
 `q · 2^-159`. Key generation and the signer are not charged to `q`. -/
 theorem security : StronglyUnforgeable Spec.scheme {.direct, .verifier} 159 :=
   Rpm.spec_stronglyUnforgeable_159
+
+/-- In `{direct, verifier}`, a budget below 126 charged calls gives zero advantage. -/
+theorem securityBelow126 (q : ℕ) (hq : q < 126)
+    (adversary : Spec.Bytes → OracleComp
+      (RandomPermutationOracles + SigningOracle (Fin (2 ^ Spec.H)) (Vector UInt8 Spec.MSG_LEN) Spec.Bytes)
+      (Fin (2 ^ Spec.H) × Vector UInt8 Spec.MSG_LEN × Spec.Bytes))
+    (h : HasQueryBound Spec.scheme {.direct, .verifier} adversary q) :
+    advantage Spec.scheme adversary = 0 :=
+  advantage_eq_zero_of_lt_acceptCost Rpm.spec_acceptCost q hq adversary h
+
+open scoped ENNReal in
+/-- The `{direct, verifier}` bound `q · 2^-159` holds for every natural budget `q`. -/
+theorem securityAllBudgets (q : ℕ)
+    (adversary : Spec.Bytes → OracleComp
+      (RandomPermutationOracles + SigningOracle (Fin (2 ^ Spec.H)) (Vector UInt8 Spec.MSG_LEN) Spec.Bytes)
+      (Fin (2 ^ Spec.H) × Vector UInt8 Spec.MSG_LEN × Spec.Bytes))
+    (h : HasQueryBound Spec.scheme {.direct, .verifier} adversary q) :
+    advantage Spec.scheme adversary ≤ (q : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 159 := by
+  rcases Nat.eq_zero_or_pos q with rfl | hq
+  · rw [securityBelow126 0 (by decide) adversary h]
+    exact bot_le
+  · exact security q hq adversary h
 
 end leanXMSS

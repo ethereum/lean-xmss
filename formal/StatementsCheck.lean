@@ -16,6 +16,39 @@ info: leanXMSS.security : leanXMSS.Model.StronglyUnforgeable leanXMSS.Spec.schem
 #check @leanXMSS.security
 
 /--
+info: leanXMSS.securityBelow126 : ∀ q < 126,
+  ∀
+    (adversary :
+      leanXMSS.Spec.Bytes →
+        OracleComp
+          (leanXMSS.Model.RandomPermutationOracles +
+            leanXMSS.Model.SigningOracle (Fin (2 ^ leanXMSS.Spec.H)) (Vector UInt8 leanXMSS.Spec.MSG_LEN)
+              leanXMSS.Spec.Bytes)
+          (Fin (2 ^ leanXMSS.Spec.H) × Vector UInt8 leanXMSS.Spec.MSG_LEN × leanXMSS.Spec.Bytes)),
+    leanXMSS.Model.HasQueryBound leanXMSS.Spec.scheme
+        {leanXMSS.Model.QueryKind.direct, leanXMSS.Model.QueryKind.verifier} adversary q →
+      leanXMSS.Model.advantage leanXMSS.Spec.scheme adversary = 0
+-/
+#guard_msgs (whitespace := lax) in
+#check @leanXMSS.securityBelow126
+
+/--
+info: leanXMSS.securityAllBudgets : ∀ (q : ℕ)
+  (adversary :
+    leanXMSS.Spec.Bytes →
+      OracleComp
+        (leanXMSS.Model.RandomPermutationOracles +
+          leanXMSS.Model.SigningOracle (Fin (2 ^ leanXMSS.Spec.H)) (Vector UInt8 leanXMSS.Spec.MSG_LEN)
+            leanXMSS.Spec.Bytes)
+        (Fin (2 ^ leanXMSS.Spec.H) × Vector UInt8 leanXMSS.Spec.MSG_LEN × leanXMSS.Spec.Bytes)),
+  leanXMSS.Model.HasQueryBound leanXMSS.Spec.scheme {leanXMSS.Model.QueryKind.direct, leanXMSS.Model.QueryKind.verifier}
+      adversary q →
+    leanXMSS.Model.advantage leanXMSS.Spec.scheme adversary ≤ ↑q * 2⁻¹ ^ 159
+-/
+#guard_msgs (whitespace := lax) in
+#check @leanXMSS.securityAllBudgets
+
+/--
 info: leanXMSS.fixedCosts : leanXMSS.Model.CostsAtMost leanXMSS.Spec.scheme 1142461300736 126
 -/
 #guard_msgs (whitespace := lax) in

@@ -11,6 +11,14 @@ an axiom other than `propext`, `Classical.choice` and `Quot.sound`: for instance
 #guard_msgs (whitespace := lax) in
 #print axioms leanXMSS.security
 
+/-- info: 'leanXMSS.securityBelow126' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms leanXMSS.securityBelow126
+
+/-- info: 'leanXMSS.securityAllBudgets' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms leanXMSS.securityAllBudgets
+
 /-- info: 'leanXMSS.fixedCosts' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms leanXMSS.fixedCosts
