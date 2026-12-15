@@ -10,7 +10,8 @@
   Solidity interface/library/deployer, tests (evm/gen.py) and formal/StatementsCheck.lean (below, from the cost model);
 - evm/gas.json hashes, tool config, scheme metadata, linear gas model, DP worst-case bound, witness digits, all
   accepted vector predictions/zero-byte counts, and empirical sample/rejected summary invariants are consistent;
-- the Lean source hash matches formal/BUILT.
+- the Lean source hash matches formal/BUILT;
+- outside the generated statement check, the Lean sources and lakefile.toml omit the kernel bypass names below.
 
 Run `python3 evm/gen.py --measure` to measure gas. Run `lake build` in formal/ before recording its source hash.
 
@@ -55,6 +56,15 @@ if "--built" in sys.argv:
     sys.exit(0)
 check(os.path.exists(os.path.join(FORMAL, "BUILT")) and read("formal", "BUILT") == built,
       "the Lean source hash differs from formal/BUILT: run `lake build` in formal/, then `scripts/check.py --built`")
+
+# The generated statement check reads the kernel option. Its text is compared with the template below.
+kernel_bypass_names = re.compile(r"\b(?:skipKernelTC|addDeclWithoutChecking)\b")
+kernel_guard_files = [p for p in sources if p != os.path.join(FORMAL, "StatementsCheck.lean")]
+kernel_guard_files.append(os.path.join(FORMAL, "lakefile.toml"))
+for path in kernel_guard_files:
+    with open(path, encoding="utf-8") as source:
+        if match := kernel_bypass_names.search(source.read()):
+            check(False, f"{os.path.relpath(path, ROOT)} mentions {match[0]}")
 
 # ---------------------------------------------------------------- the message context
 
