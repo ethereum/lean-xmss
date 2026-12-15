@@ -217,6 +217,8 @@ public import Proof.SeedGame.Seed
 public import Proof.SeedGame.Shape
 public import Proof.SeedGame.Signer
 public import Proof.SeedGame.Translate
+public import Proof.Selected.Classification
+public import Proof.Selected.Events
 public import Proof.Signing.Adaptive
 public import Proof.Signing.Codeword
 public import Proof.Signing.Generic
