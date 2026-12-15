@@ -9,9 +9,9 @@ section
 /-!
 # Bad events without their coordinate
 
-`GlobalBadEvent` forgets the chain, slot or level of a `BadEvent`. A consistent winning outcome has
-a global bad event
-(`winning_outcome_has_globalBadEvent`, from `winning_outcome_has_badEvent`).
+`GlobalBadEvent` forgets the chain, slot or level of a `BadEvent`: `GlobalOutcomeBadEventOccurs`
+holds when the outcome has a bad event of that kind at some coordinate, and
+`WinningGlobalBadEventOccurs` when the outcome also wins.
 -/
 
 open OracleComp OracleSpec ENNReal
@@ -41,25 +41,6 @@ def WinningGlobalBadEventOccurs
     (event : GlobalBadEvent) : Prop :=
   outcome.won = true ∧ GlobalOutcomeBadEventOccurs cache outcome event
 
-theorem outcomeBadEventOccurs_implies_global
-    {cache : QueryCache HashSpec} {outcome : GameOutcome} {event : BadEvent}
-    (hevent : OutcomeBadEventOccurs cache outcome event) :
-    ∃ globalEvent, GlobalOutcomeBadEventOccurs cache outcome globalEvent := by
-  cases event with
-  | encoding => exact ⟨.encoding, hevent⟩
-  | chain chain => exact ⟨.chain, chain, hevent⟩
-  | suffixCollision slot => exact ⟨.suffixCollision, slot, hevent⟩
-  | leaf => exact ⟨.leaf, hevent⟩
-  | merkle level => exact ⟨.merkle, level, hevent⟩
-
-theorem winning_outcome_has_globalBadEvent
-    (cache : QueryCache HashSpec) (outcome : GameOutcome)
-    (hconsistent : ConcreteOutcomeConsistent cache outcome)
-    (hwin : outcome.won = true) :
-    ∃ event, WinningGlobalBadEventOccurs cache outcome event := by
-  obtain ⟨event, hevent⟩ := winning_outcome_has_badEvent cache outcome hconsistent hwin
-  obtain ⟨globalEvent, hglobal⟩ := outcomeBadEventOccurs_implies_global hevent
-  exact ⟨globalEvent, hwin, hglobal⟩
 end leanXMSS.Security
 end
 

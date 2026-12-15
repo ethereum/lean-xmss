@@ -53,18 +53,6 @@ theorem trajectoryProgrammedGlobalChainKeygen_support_table
   exact (OracleComp.support_eq_of_evalDistEq
     evalDist_actualGlobalChainKeygen_eq_trajectoryProgrammed).symm.subset hresult
 
-abbrev GlobalChainActionTracedResult :=
-  ((ProgrammedGlobalChainKeygenView × (GameOutcome × QueryCache HashSpec)) ×
-    AttackerActionTrace)
-
-def eraseGlobalChainKeygenView
-    (result : GlobalChainActionTracedResult) :
-    ((((PublicKey × SecretKey) × QueryCache HashSpec) ×
-      (GameOutcome × QueryCache HashSpec)) × AttackerActionTrace) :=
-  ((((result.1.1.publicKey, Concrete.materializePrecomputation
-      result.1.1.cache result.1.1.secretKey), result.1.1.cache),
-    result.1.2), result.2)
-
 structure GlobalCausalHashState where
   cache : QueryCache HashSpec
   keygenCache : QueryCache HashSpec

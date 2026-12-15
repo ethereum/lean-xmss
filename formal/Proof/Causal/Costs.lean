@@ -1,6 +1,6 @@
 module
 
-public import Proof.Causal.TracedGame
+public import Proof.Chains.ReturnedList
 import all PolyFun.PFunctor.Handler.Instrumentation
 
 section

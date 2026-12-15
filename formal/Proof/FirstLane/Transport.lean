@@ -3,7 +3,7 @@ module
 public import Proof.Game.EncodingTraced
 public import Proof.FirstLane.Coupling
 public import Proof.FirstLane.Source
-public import Proof.Classification.Lanes
+public import Proof.Classification.Loss
 public import Proof.Base.QueryBound
 public import Proof.Classification.ForgeryCases
 public import Proof.Own.SecondLane
@@ -15,20 +15,21 @@ section
 /-!
 # The exact first lane, transported into the first-lane oracle
 
-`globalFirstLaneExactTracedProgram` is the causal simulation's detailed game, with the attacker's
-action trace, run in the first-lane oracle. It erases to the causal simulation's traced execution
-(`globalHighDirectTracedDetailedExecution`, `globalFirstLaneErase_exactTracedDetailedExecution`),
-and each adversary query costs at most its `directHashActionCost` in hazards, the verifier's at most
-its input's `firstLaneHazardCost` (`globalFirstLaneExactTracedMappedAdversaryImpl_hazardBound`,
-`globalFirstLaneExactTracedVerifierImpl_hazardBound_of_input`). Along its eager trace, every encoding action
-the game's encoding trace records is among the first-lane trace's encoding actions
+`globalFirstLaneExactTracedMappedAdversaryImpl` and `globalFirstLaneExactTracedVerifierImpl` answer
+the adversary and the verifier of the causal simulation, with the attacker's action trace, in the
+first-lane oracle. They erase to the causal simulation's traced oracles
+(`globalFirstLaneErase_exactTracedMappedAdversaryImpl`,
+`globalFirstLaneErase_exactTracedVerifierImpl`), and each adversary query costs at most its
+`directHashActionCost` in hazards, the verifier's at most its input's `firstLaneHazardCost`
+(`globalFirstLaneExactTracedMappedAdversaryImpl_hazardBound`,
+`globalFirstLaneExactTracedVerifierImpl_hazardBound_of_input`). Along its eager trace, every encoding
+action the game's encoding trace records is among the first-lane trace's encoding actions
 (`globalFirstLaneExactTracedMappedAdversaryImpl_query_trace_sublist`), and its valid signed leaf
 indices form a sublist of the signing log's
 (`globalFirstLaneExactTracedMappedAdversary_validSignLeafIndices_sublist`), so a hit of the capped
 encoding monitor on the game's trace is a combined hit
-(`globalHighExactEncodingEvent_implies_combinedHit`). `globalFirstLaneExactPublicEagerExperiment`
-runs the program, then emits the forgery's primary probes, in the eager experiment;
-`Proof/FirstLane/Bound.lean` bounds it.
+(`globalHighExactEncodingEvent_implies_combinedHit`). `GlobalFirstLaneExactPublicEagerResult` is a
+result of the public eager experiment: the base table, the run and the first-lane trace.
 -/
 
 open OracleComp OracleSpec ENNReal
@@ -140,53 +141,9 @@ noncomputable def globalFirstLaneExactTracedVerifierImpl :
       (globalFirstLaneVerifierImpl keyView edgeHigh input).run
         state.causalState
 
-noncomputable def globalHighDirectTracedDetailedExecution
-    (adversary : Adversary)
-    (keyView : ProgrammedGlobalChainKeygenView)
-    (edgeHigh : GlobalChainEdgeIndex → Residual) :
-    StateT GlobalHighDirectTracedState
-      (OracleComp
-        (RevealProbeOracleSimulation.World GlobalChainValueIndex))
-      (Forgery × Bool) := StateT.mk fun initial => do
-  let handled ← (simulateQ
-    (globalHighDirectTracedMappedAdversaryImpl keyView edgeHigh)
-      (adversary.main keyView.publicKey)).run initial
-  let verified ← (simulateQ
-    (globalHighDirectTracedVerifierImpl keyView edgeHigh)
-      (Concrete.scheme.verify keyView.publicKey handled.1.leafIndex
-        handled.1.message handled.1.signature)).run handled.2
-  pure ((handled.1, verified.1), verified.2)
-
-noncomputable def globalFirstLaneExactTracedDetailedExecution
-    (adversary : Adversary)
-    (keyView : ProgrammedGlobalChainKeygenView)
-    (edgeHigh : GlobalChainEdgeIndex → Residual) :
-    StateT GlobalHighDirectTracedState
-      (OracleComp GlobalFirstLaneWorld) (Forgery × Bool) :=
-  StateT.mk fun initial => do
-    let handled ← (simulateQ
-      (globalFirstLaneExactTracedMappedAdversaryImpl keyView edgeHigh)
-        (adversary.main keyView.publicKey)).run initial
-    let verified ← (simulateQ
-      (globalFirstLaneExactTracedVerifierImpl keyView edgeHigh)
-        (Concrete.scheme.verify keyView.publicKey handled.1.leafIndex
-          handled.1.message handled.1.signature)).run handled.2
-    pure ((handled.1, verified.1), verified.2)
-
 abbrev GlobalExactTracedResult :=
   GlobalHighDirectKeyResult ×
     ((Forgery × Bool) × GlobalHighDirectTracedState)
-
-noncomputable def globalFirstLaneExactTracedProgram
-    (adversary : Adversary) :
-    OracleComp GlobalFirstLaneWorld GlobalExactTracedResult := do
-  let keyResult ← FirstLaneOracleSimulation.liftProbComp
-    globalHighDirectKeygen
-  let execution ← (globalFirstLaneExactTracedDetailedExecution adversary
-    keyResult.1 keyResult.2).run
-      (GlobalHighDirectTracedState.initial
-        (globalFilteredCausalKeygenState keyResult.1))
-  pure (keyResult, execution)
 
 theorem globalFirstLaneErase_exactTracedLift
     (input : (OracleWorld + SigningSpec).Domain)
@@ -280,30 +237,6 @@ theorem globalFirstLaneErase_exactTracedVerifierImpl
   apply (globalFirstLaneOracleErasure keyView edgeHigh input
     state.causalState).bind
   intro result
-  exact GlobalFirstLaneErases.pure _
-
-theorem globalFirstLaneErase_exactTracedDetailedExecution
-    (adversary : Adversary)
-    (keyView : ProgrammedGlobalChainKeygenView)
-    (edgeHigh : GlobalChainEdgeIndex → Residual)
-    (state : GlobalHighDirectTracedState) :
-    GlobalFirstLaneErases
-      ((globalFirstLaneExactTracedDetailedExecution adversary keyView edgeHigh
-        ).run state)
-      ((globalHighDirectTracedDetailedExecution adversary keyView
-        edgeHigh).run state) := by
-  unfold globalFirstLaneExactTracedDetailedExecution
-    globalHighDirectTracedDetailedExecution
-  simp only [StateT.run_mk]
-  apply (globalFirstLaneErases_simulateQ_run _ _
-    (globalFirstLaneErase_exactTracedMappedAdversaryImpl keyView edgeHigh)
-    (adversary.main keyView.publicKey) state).bind
-  intro handled
-  apply (globalFirstLaneErases_simulateQ_run _ _
-    (globalFirstLaneErase_exactTracedVerifierImpl keyView edgeHigh)
-    (Concrete.scheme.verify keyView.publicKey handled.1.leafIndex
-      handled.1.message handled.1.signature) handled.2).bind
-  intro verified
   exact GlobalFirstLaneErases.pure _
 
 noncomputable def firstLaneValidEncodingActions
@@ -1234,29 +1167,6 @@ theorem concreteVerify_eq_encodingHash_bind_afterDigest
   intro digest
   cases TargetSum.decodeDigest digest <;> rfl
 
-theorem globalFirstLaneVerifier_eq_hashExecution (forgery : Forgery) :
-    simulateQ (globalFirstLaneVerifierImpl keyView edgeHigh)
-        (Concrete.scheme.verify keyView.publicKey forgery.leafIndex
-          forgery.message forgery.signature) =
-      simulateQ (fun hashInput => StateT.mk
-        (globalFirstLaneVerifierHashExecution keyView edgeHigh hashInput))
-        (Concrete.verify keyView.publicKey forgery.leafIndex forgery.message
-          forgery.signature : OracleComp HashSpec Bool) := by
-  change simulateQ (globalFirstLaneVerifierImpl keyView edgeHigh)
-      (liftM (Concrete.verify keyView.publicKey forgery.leafIndex
-        forgery.message forgery.signature : OracleComp HashSpec Bool)) = _
-  rw [← OracleComp.liftComp_eq_liftM]
-  trans simulateQ (globalFirstLaneHashImpl keyView edgeHigh)
-    (Concrete.verify keyView.publicKey forgery.leafIndex forgery.message
-      forgery.signature : OracleComp HashSpec Bool)
-  · apply QueryImpl.simulateQ_liftComp_right_eq_of_apply
-    intro hashInput
-    exact globalFirstLaneVerifierImpl_hash keyView edgeHigh hashInput
-  · congr 1
-    funext hashInput
-    unfold globalFirstLaneVerifierHashExecution
-    rfl
-
 theorem concreteEncodingHash_eq_query
     (parameter : PublicParameter) (root : Digest) (leafIndex : LeafIndex) (message : Message)
     (randomness : Randomness) :
@@ -1329,177 +1239,6 @@ theorem globalFirstLaneEncodingHash_support_decompose
       initialState result (mem_of_heq_set hresult rfl HEq.rfl HEq.rfl)
   exact ⟨queryHead, mem_of_heq_set hquery rfl HEq.rfl HEq.rfl, hresultEq⟩
 
-/-- A run of `first >>= next` splits into a run of `first` and one of `next`. -/
-theorem simulateQ_eagerTrace_bind_support_decompose {ι : Type _}
-    {spec : OracleSpec ι} {State α β : Type}
-    (table : GlobalChainValueIndex → Digest)
-    (implRun : ∀ input : spec.Domain, State →
-      OracleComp GlobalFirstLaneWorld (spec.Range input × State))
-    (first : OracleComp spec α) (next : α → OracleComp spec β) (initialState : State)
-    (result : (β × State) × FirstLaneOracleSimulation.ActionTrace GlobalChainValueIndex)
-    (hresult : result ∈ support
-      ((simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table)
-        ((simulateQ (fun queryInput => StateT.mk (implRun queryInput))
-          (first >>= next)).run initialState)).run)) :
-    ∃ (head : (α × State) × FirstLaneOracleSimulation.ActionTrace GlobalChainValueIndex)
-      (tail : (β × State) × FirstLaneOracleSimulation.ActionTrace GlobalChainValueIndex),
-      head ∈ support
-        ((simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table)
-          ((simulateQ (fun queryInput => StateT.mk (implRun queryInput)) first).run
-            initialState)).run) ∧
-      tail ∈ support
-        ((simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table)
-          ((simulateQ (fun queryInput => StateT.mk (implRun queryInput)) (next head.1.1)).run
-            head.1.2)).run) ∧
-      result = (tail.1, head.2 ++ tail.2) := by
-  rw [simulateQ_bind, StateT.run_bind, simulateQ_bind,
-    WriterT.run_bind', mem_support_bind_iff] at hresult
-  obtain ⟨head, hhead, htail⟩ := hresult
-  rw [support_map] at htail
-  obtain ⟨tail, htail, rfl⟩ := htail
-  refine ⟨head, tail, hhead, htail, ?_⟩
-  cases tail
-  rfl
-
-theorem globalFirstLaneVerifier_support_decompose_raw
-    (forgery : Forgery) (initialState : GlobalCausalHashState)
-    (result : (Bool × GlobalCausalHashState) ×
-      FirstLaneOracleSimulation.ActionTrace GlobalChainValueIndex)
-    (hresult : result ∈ support
-      ((simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table)
-        ((simulateQ (globalFirstLaneVerifierImpl keyView edgeHigh)
-          (Concrete.scheme.verify keyView.publicKey forgery.leafIndex
-            forgery.message forgery.signature)).run initialState)).run)) :
-    ∃ (queryHead : (HashOutput × GlobalCausalHashState) ×
-          FirstLaneOracleSimulation.ActionTrace GlobalChainValueIndex)
-      (tail : (Bool × GlobalCausalHashState) ×
-          FirstLaneOracleSimulation.ActionTrace GlobalChainValueIndex),
-      queryHead ∈ support
-        ((simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table)
-          (globalFirstLaneVerifierHashExecution keyView edgeHigh
-            (Concrete.encodingHashInput keyView.publicKey.parameter keyView.publicKey.root forgery.leafIndex forgery.message
-                forgery.signature.randomness) initialState)).run) ∧
-      tail ∈ support
-        ((simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table)
-          ((simulateQ (fun hashInput => StateT.mk
-            (globalFirstLaneVerifierHashExecution keyView edgeHigh hashInput))
-              (concreteVerificationAfterDigest keyView.publicKey forgery.leafIndex
-                forgery.signature (truncateHash queryHead.1.1))).run
-                  queryHead.1.2)).run) ∧
-      result = (tail.1, queryHead.2 ++ tail.2) := by
-  rw [globalFirstLaneVerifier_eq_hashExecution keyView edgeHigh forgery]
-    at hresult
-  rw [concreteVerify_eq_encodingHash_bind_afterDigest] at hresult
-  obtain ⟨head, tail, hhead, htail, rfl⟩ := simulateQ_eagerTrace_bind_support_decompose table
-    (globalFirstLaneVerifierHashExecution keyView edgeHigh) _ _ initialState result
-    (mem_of_heq_set hresult rfl HEq.rfl HEq.rfl)
-  obtain ⟨queryHead, hquery, rfl⟩ :=
-    globalFirstLaneEncodingHash_support_decompose table keyView edgeHigh
-      forgery.leafIndex forgery.message forgery.signature.randomness initialState
-        head (mem_of_heq_set hhead rfl HEq.rfl HEq.rfl)
-  exact ⟨queryHead, tail, hquery, mem_of_heq_set htail rfl HEq.rfl HEq.rfl, rfl⟩
-
-theorem globalFirstLaneVerifier_support_decompose
-    (forgery : Forgery) (initialState : GlobalCausalHashState)
-    (hparameter : keyView.publicKey.parameter = keyView.secretKey.parameter)
-    (hroot : keyView.publicKey.root = keyView.secretKey.root)
-    (result : (Bool × GlobalCausalHashState) ×
-      FirstLaneOracleSimulation.ActionTrace GlobalChainValueIndex)
-    (hresult : result ∈ support
-      ((simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table)
-        ((simulateQ (globalFirstLaneVerifierImpl keyView edgeHigh)
-          (Concrete.scheme.verify keyView.publicKey forgery.leafIndex
-            forgery.message forgery.signature)).run initialState)).run)) :
-    ∃ (queryHead : (HashOutput × GlobalCausalHashState) ×
-          FirstLaneOracleSimulation.ActionTrace GlobalChainValueIndex)
-      (tail : (Bool × GlobalCausalHashState) ×
-          FirstLaneOracleSimulation.ActionTrace GlobalChainValueIndex),
-      queryHead ∈ support
-        ((simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table)
-          (globalFirstLaneAttackerHashQueryAtLeafIndex keyView.secretKey
-            (Concrete.CacheView.encodingInput keyView.secretKey.parameter keyView.secretKey.root
-              forgery.leafIndex
-                (forgery.message, forgery.signature.randomness))
-            initialState forgery.leafIndex)).run) ∧
-      tail ∈ support
-        ((simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table)
-          ((simulateQ (fun hashInput => StateT.mk
-            (globalFirstLaneVerifierHashExecution keyView edgeHigh hashInput))
-              (concreteVerificationAfterDigest keyView.publicKey forgery.leafIndex
-                forgery.signature (truncateHash queryHead.1.1))).run
-                  queryHead.1.2)).run) ∧
-      result = (tail.1, queryHead.2 ++ tail.2) := by
-  obtain ⟨queryHead, tail, hquery, htail, hresultEq⟩ :=
-    globalFirstLaneVerifier_support_decompose_raw table keyView edgeHigh
-      forgery initialState result hresult
-  let targetInput := Concrete.CacheView.encodingInput keyView.secretKey.parameter keyView.secretKey.root forgery.leafIndex
-      (forgery.message, forgery.signature.randomness)
-  have hqueryInput :
-      Concrete.encodingHashInput keyView.publicKey.parameter keyView.publicKey.root forgery.leafIndex forgery.message
-            forgery.signature.randomness = targetInput := by
-    simp [targetInput, Concrete.CacheView.encodingInput, hparameter, hroot]
-  have hleafIndex : encodingInputLeafIndex? keyView.secretKey.parameter keyView.secretKey.root targetInput =
-      some forgery.leafIndex := by
-    simp [targetInput]
-  have hexecution : globalFirstLaneVerifierHashExecution keyView edgeHigh
-      (Concrete.encodingHashInput keyView.publicKey.parameter keyView.publicKey.root forgery.leafIndex forgery.message forgery.signature.randomness) initialState =
-      globalFirstLaneAttackerHashQueryAtLeafIndex keyView.secretKey targetInput initialState
-        forgery.leafIndex := by
-    rw [hqueryInput]
-    unfold globalFirstLaneVerifierHashExecution
-    exact globalFirstLaneAttackerHashQueryFromHighRun_eq_some _ _ _ _ forgery.leafIndex hleafIndex
-  exact ⟨queryHead, tail, mem_of_heq_set hquery rfl (by rw [hexecution]) HEq.rfl, htail, hresultEq⟩
-
-theorem globalFirstLaneVerifier_freshEncoding_mem_trace
-    (forgery : Forgery) (initialState : GlobalCausalHashState)
-    (hparameter : keyView.publicKey.parameter = keyView.secretKey.parameter)
-    (hroot : keyView.publicKey.root = keyView.secretKey.root)
-    (result : (Bool × GlobalCausalHashState) ×
-      FirstLaneOracleSimulation.ActionTrace GlobalChainValueIndex)
-    (targetOutput : HashOutput)
-    (hfresh : initialState.cache
-      (Concrete.CacheView.encodingInput keyView.secretKey.parameter keyView.secretKey.root
-        forgery.leafIndex (forgery.message, forgery.signature.randomness)) = none)
-    (hfinal : result.1.2.cache
-      (Concrete.CacheView.encodingInput keyView.secretKey.parameter keyView.secretKey.root
-        forgery.leafIndex (forgery.message, forgery.signature.randomness)) =
-          some targetOutput)
-    (hresult : result ∈ support
-      ((simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table)
-        ((simulateQ (globalFirstLaneVerifierImpl keyView edgeHigh)
-          (Concrete.scheme.verify keyView.publicKey forgery.leafIndex
-            forgery.message forgery.signature)).run initialState)).run)) :
-    .query forgery.leafIndex targetOutput ∈ result.2.encodingActions := by
-  obtain ⟨queryHead, tail, hquery, htail, rfl⟩ :=
-    globalFirstLaneVerifier_support_decompose table keyView edgeHigh forgery
-      initialState hparameter hroot result hresult
-  let targetInput := Concrete.CacheView.encodingInput keyView.secretKey.parameter keyView.secretKey.root forgery.leafIndex
-      (forgery.message, forgery.signature.randomness)
-  have hhead := globalFirstLaneAttackerHashQueryAtLeafIndex_cacheGrowth table
-    keyView.secretKey targetInput initialState forgery.leafIndex queryHead hquery
-  have htailLe := globalFirstLaneVerifierHashExecution_simulateQ_cache_le
-    table keyView edgeHigh
-      (concreteVerificationAfterDigest keyView.publicKey forgery.leafIndex
-        forgery.signature (truncateHash queryHead.1.1))
-      queryHead.1.2 tail htail
-  have htailGrowth : CacheGrowthRepresented
-      (fun _ : Unit => targetInput)
-      (fun _ output => EncodingMonitor.ObservedAction.query forgery.leafIndex output)
-      queryHead.1.2.cache tail.1.2.cache tail.2.encodingActions := by
-    constructor
-    · exact htailLe
-    · intro _ output hfreshMiddle _hfinal
-      have hcached := (globalFirstLaneAttackerHashQueryAtLeafIndex_cacheGrowth
-        table keyView.secretKey targetInput initialState forgery.leafIndex
-          queryHead hquery).2
-      rw [hcached] at hfreshMiddle
-      contradiction
-  have hgrowth := hhead.1.trans htailGrowth
-  simpa [FirstLaneOracleSimulation.ActionTrace.encodingActions_append] using
-    hgrowth.2 () targetOutput
-      (by simpa [targetInput] using hfresh)
-      (by simpa [targetInput] using hfinal)
-
 theorem globalFirstLaneExactTracedVerifierImpl_run_eq_map
     (input : OracleWorld.Domain)
     (state : GlobalHighDirectTracedState) :
@@ -1551,49 +1290,6 @@ theorem globalFirstLaneExactTracedVerifier_eager_support_decompose {α : Type _}
   rw [simulateQ_map, WriterT.run_map', support_map] at hresult
   obtain ⟨baseResult, hbase, heq⟩ := hresult
   exact ⟨baseResult, hbase, heq.symm⟩
-
-theorem globalFirstLaneExactTracedVerifier_append_trace_sublist
-    (forgery : Forgery)
-    (state : GlobalHighDirectTracedState)
-    (initialTrace : EncodingActionTrace)
-    (hparameter : keyView.publicKey.parameter = keyView.secretKey.parameter)
-    (hroot : keyView.publicKey.root = keyView.secretKey.root)
-    (result : (Bool × GlobalHighDirectTracedState) ×
-      FirstLaneOracleSimulation.ActionTrace GlobalChainValueIndex)
-    (hresult : result ∈ support
-      ((simulateQ (FirstLaneOracleSimulation.eagerTraceImpl table)
-        ((simulateQ (globalFirstLaneExactTracedVerifierImpl keyView edgeHigh)
-          (Concrete.scheme.verify keyView.publicKey forgery.leafIndex
-            forgery.message forgery.signature)).run state)).run)) :
-    List.Sublist
-      (appendVerificationEncodingObservation keyView.secretKey forgery
-        state.causalState.cache result.1.2.causalState.cache
-          initialTrace)
-      (initialTrace ++ result.2.encodingActions) := by
-  obtain ⟨baseResult, hbase, heq⟩ :=
-    globalFirstLaneExactTracedVerifier_eager_support_decompose table keyView
-      edgeHigh
-      (Concrete.scheme.verify keyView.publicKey forgery.leafIndex
-        forgery.message forgery.signature)
-      state result hresult
-  subst result
-  let forgedInput := Concrete.CacheView.encodingInput keyView.secretKey.parameter keyView.secretKey.root forgery.leafIndex
-      (forgery.message, forgery.signature.randomness)
-  by_cases hfresh : state.causalState.cache forgedInput = none
-  · cases houtput : baseResult.1.2.cache forgedInput with
-    | none =>
-        simp [appendVerificationEncodingObservation, forgedInput, hfresh,
-          houtput]
-    | some output =>
-        have haction := globalFirstLaneVerifier_freshEncoding_mem_trace table
-          keyView edgeHigh forgery state.causalState hparameter hroot baseResult
-            output (by simpa [forgedInput] using hfresh)
-              (by simpa [forgedInput] using houtput) hbase
-        simpa [appendVerificationEncodingObservation, forgedInput, hfresh,
-          houtput] using
-            (List.Sublist.refl initialTrace).append
-              (List.singleton_sublist.mpr haction)
-  · simp [appendVerificationEncodingObservation, forgedInput, hfresh]
 
 theorem globalFirstLaneUniformImpl_run
     (n : Nat) (state : GlobalCausalHashState) :
@@ -2217,89 +1913,6 @@ theorem map_globalHighMonitored_adversary_exact_query
   map_globalHighMonitored_adversary_full_query keyView base edgeHigh
     input state.1 state.2
 
-theorem map_simulate_globalHighMonitored_exact_of_query {ι : Type _} {α : Type _}
-    {spec : OracleSpec ι}
-    (table : GlobalChainValueIndex → Digest)
-    (left : QueryImpl spec
-      (StateT GlobalMonitoredTracedState ProbComp))
-    (right : QueryImpl spec
-      (StateT GlobalHighDirectTracedState
-        (OracleComp
-          (RevealProbeOracleSimulation.World GlobalChainValueIndex))))
-    (hquery : ∀ (input : spec.Domain)
-      (state : GlobalMonitoredTracedState),
-      (fun result : spec.Range input × GlobalMonitoredTracedState =>
-        ((result.1, GlobalHighDirectTracedState.mk result.2.1.causal result.2.2),
-          result.2.1.trace)) <$>
-          (left input).run state =
-        (fun result : ((spec.Range input ×
-            GlobalHighDirectTracedState) ×
-            RevealProbeOracleSimulation.ActionTrace GlobalChainValueIndex) =>
-          (result.1, state.1.trace ++ result.2)) <$>
-          (simulateQ (RevealProbeOracleSimulation.eagerTraceImpl table)
-            ((right input).run
-              (GlobalHighDirectTracedState.mk state.1.causal state.2))).run)
-    (computation : OracleComp spec α)
-    (state : GlobalMonitoredTracedState) :
-    (fun result : α × GlobalMonitoredTracedState =>
-      ((result.1, GlobalHighDirectTracedState.mk result.2.1.causal result.2.2),
-        result.2.1.trace)) <$>
-        (simulateQ left computation).run state =
-      (fun result : ((α × GlobalHighDirectTracedState) ×
-          RevealProbeOracleSimulation.ActionTrace GlobalChainValueIndex) =>
-        (result.1, state.1.trace ++ result.2)) <$>
-        (simulateQ (RevealProbeOracleSimulation.eagerTraceImpl table)
-          ((simulateQ right computation).run
-            (GlobalHighDirectTracedState.mk state.1.causal state.2))).run := by
-  induction computation using OracleComp.inductionOn generalizing state with
-  | pure value => simp
-  | query_bind input next ih =>
-      simp only [simulateQ_bind, StateT.run_bind, WriterT.run_bind', map_bind,
-        simulateQ_spec_query]
-      simp_rw [ih]
-      let project := fun result :
-          spec.Range input × GlobalMonitoredTracedState =>
-        ((result.1, GlobalHighDirectTracedState.mk result.2.1.causal result.2.2),
-          result.2.1.trace)
-      let tail := fun head : ((spec.Range input ×
-          GlobalHighDirectTracedState) ×
-          RevealProbeOracleSimulation.ActionTrace GlobalChainValueIndex) =>
-        (fun result => (result.1, head.2 ++ result.2)) <$>
-          (simulateQ (RevealProbeOracleSimulation.eagerTraceImpl table)
-            ((simulateQ right (next head.1.1)).run head.1.2)).run
-      change (do
-        let head ← (left input).run state
-        tail (project head)) = _
-      rw [← bind_map_left project]
-      have hhead := hquery input state
-      change project <$> (left input).run state = _ at hhead
-      rw [hhead, bind_map_left]
-      apply bind_congr
-      intro head
-      simp [tail, Functor.map_map, List.append_assoc]
-
-theorem map_simulate_globalHighMonitored_adversary_exact {α : Type _}
-    (keyView : ProgrammedGlobalChainKeygenView)
-    (base : GlobalChainValueIndex → Digest)
-    (edgeHigh : GlobalChainEdgeIndex → Residual)
-    (computation : OracleComp (OracleWorld + SigningSpec) α)
-    (state : GlobalMonitoredTracedState) :
-    (fun result : α × GlobalMonitoredTracedState =>
-      ((result.1, GlobalHighDirectTracedState.mk result.2.1.causal result.2.2),
-        result.2.1.trace)) <$>
-        (simulateQ (globalHighMonitoredMappedAdversaryImpl
-          ((keyView, base), edgeHigh)) computation).run state =
-      (fun result : ((α × GlobalHighDirectTracedState) ×
-          RevealProbeOracleSimulation.ActionTrace GlobalChainValueIndex) =>
-        (result.1, state.1.trace ++ result.2)) <$>
-        (simulateQ (RevealProbeOracleSimulation.eagerTraceImpl base)
-          ((simulateQ
-            (globalHighDirectTracedMappedAdversaryImpl keyView edgeHigh)
-            computation).run
-              (GlobalHighDirectTracedState.mk state.1.causal state.2))).run := by
-  apply map_simulate_globalHighMonitored_exact_of_query
-  exact map_globalHighMonitored_adversary_exact_query keyView base edgeHigh
-
 theorem map_simulate_globalHighMonitored_verifier_exact {α : Type _}
     (keyView : ProgrammedGlobalChainKeygenView)
     (base : GlobalChainValueIndex → Digest)
@@ -2321,135 +1934,6 @@ theorem map_simulate_globalHighMonitored_verifier_exact {α : Type _}
               (GlobalHighDirectTracedState.mk state.1.causal state.2))).run :=
   map_simulate_globalHighMonitored_verifier_full_projection keyView
     base edgeHigh computation state.1 state.2
-
-theorem map_globalHighMonitoredDetailedExecution_full_projection
-    (adversary : Adversary)
-    (keyView : ProgrammedGlobalChainKeygenView)
-    (base : GlobalChainValueIndex → Digest)
-    (edgeHigh : GlobalChainEdgeIndex → Residual) :
-    (fun result : (Forgery × Bool) × GlobalMonitoredTracedState =>
-      ((result.1, GlobalHighDirectTracedState.mk result.2.1.causal result.2.2),
-        result.2.1.trace)) <$>
-        globalHighMonitoredDetailedExecution adversary
-          ((keyView, base), edgeHigh) =
-      (simulateQ (RevealProbeOracleSimulation.eagerTraceImpl base)
-        ((globalHighDirectTracedDetailedExecution adversary keyView
-          edgeHigh).run (GlobalHighDirectTracedState.initial
-            (globalFilteredCausalKeygenState keyView)))).run := by
-  let initial : GlobalMonitoredTracedState :=
-    (⟨globalFilteredCausalKeygenState keyView, []⟩, [])
-  let project := fun result : Forgery × GlobalMonitoredTracedState =>
-    ((result.1, GlobalHighDirectTracedState.mk result.2.1.causal result.2.2),
-      result.2.1.trace)
-  let tail := fun head : ((Forgery × GlobalHighDirectTracedState) ×
-      RevealProbeOracleSimulation.ActionTrace GlobalChainValueIndex) =>
-    (fun result : ((Bool × GlobalHighDirectTracedState) ×
-        RevealProbeOracleSimulation.ActionTrace GlobalChainValueIndex) =>
-      (((head.1.1, result.1.1), result.1.2), head.2 ++ result.2)) <$>
-      (simulateQ (RevealProbeOracleSimulation.eagerTraceImpl base)
-        ((simulateQ (globalHighDirectTracedVerifierImpl keyView edgeHigh)
-          (Concrete.scheme.verify keyView.publicKey head.1.1.leafIndex
-            head.1.1.message head.1.1.signature)).run head.1.2)).run
-  have htail (handled : Forgery × GlobalMonitoredTracedState) :
-      (do
-        let verified ← (simulateQ (globalHighMonitoredVerifierImpl
-          ((keyView, base), edgeHigh))
-          (Concrete.scheme.verify keyView.publicKey handled.1.leafIndex
-            handled.1.message handled.1.signature)).run handled.2
-        pure (((handled.1, verified.1),
-          GlobalHighDirectTracedState.mk verified.2.1.causal verified.2.2),
-            verified.2.1.trace)) = tail (project handled) := by
-    have hvertifier :=
-      map_simulate_globalHighMonitored_verifier_exact keyView
-        base edgeHigh
-        (Concrete.scheme.verify keyView.publicKey handled.1.leafIndex
-          handled.1.message handled.1.signature) handled.2
-    simpa [tail, project, Functor.map_map] using
-      congrArg
-      (fun candidate =>
-        (fun result : ((Bool × GlobalHighDirectTracedState) ×
-            RevealProbeOracleSimulation.ActionTrace GlobalChainValueIndex) =>
-          (((handled.1, result.1.1), result.1.2), result.2)) <$>
-          candidate)
-        hvertifier
-  unfold globalHighMonitoredDetailedExecution
-    globalHighDirectTracedDetailedExecution
-  simp only [map_bind, StateT.run_mk, simulateQ_bind, WriterT.run_bind',
-    map_pure]
-  simp_rw [htail]
-  change (do
-    let handled ← (simulateQ (globalHighMonitoredMappedAdversaryImpl
-      ((keyView, base), edgeHigh))
-        (adversary.main keyView.publicKey)).run initial
-    tail (project handled)) = _
-  rw [← bind_map_left project]
-  have hhead :=
-    map_simulate_globalHighMonitored_adversary_exact keyView
-      base edgeHigh (adversary.main keyView.publicKey) initial
-  change project <$>
-    (simulateQ (globalHighMonitoredMappedAdversaryImpl
-      ((keyView, base), edgeHigh))
-        (adversary.main keyView.publicKey)).run initial = _ at hhead
-  simp only [initial, List.nil_append] at hhead
-  rw [hhead, bind_map_left]
-  apply bind_congr
-  intro head
-  simp [tail]
-
-def globalHighMonitoredFullProjection
-    (result : GlobalHighMonitoredProgramResult) :
-    (GlobalChainValueIndex → Digest) ×
-      (GlobalExactTracedResult ×
-        RevealProbeOracleSimulation.ActionTrace GlobalChainValueIndex) :=
-  (result.1.1.2,
-    (((result.1.1.1, result.1.2),
-      (result.2.1, GlobalHighDirectTracedState.mk result.2.2.1.causal
-        result.2.2.2)), result.2.2.1.trace))
-
-def globalHighDirectExactTracedBaseProjection
-    (result : GlobalExactTracedResult) : GlobalHighDirectResult :=
-  (result.1, (result.2.1, result.2.2.causalState))
-
-noncomputable def globalHighDirectExactForgeryPrimaryProbeTrace
-    (result : GlobalExactTracedResult) :
-    RevealProbeOracleSimulation.ActionTrace GlobalChainValueIndex :=
-  globalHighDirectForgeryPrimaryProbeTrace
-    (globalHighDirectExactTracedBaseProjection result)
-
-noncomputable def appendGlobalHighDirectExactPublicTrace
-    (result : (GlobalChainValueIndex → Digest) ×
-      (GlobalExactTracedResult ×
-        RevealProbeOracleSimulation.ActionTrace GlobalChainValueIndex)) :
-    (GlobalChainValueIndex → Digest) ×
-      (GlobalExactTracedResult ×
-        RevealProbeOracleSimulation.ActionTrace GlobalChainValueIndex) :=
-  (result.1, (result.2.1, result.2.2 ++
-    globalHighDirectExactForgeryPrimaryProbeTrace result.2.1))
-
-noncomputable def globalFirstLaneExactTracedPublicProgram
-    (adversary : Adversary) :
-    OracleComp GlobalFirstLaneWorld GlobalExactTracedResult := do
-  let result ← globalFirstLaneExactTracedProgram adversary
-  let _ ← globalFirstLaneLiftRevealProbe
-    (RevealProbeOracleSimulation.emitObservedTrace
-      (globalHighDirectExactForgeryPrimaryProbeTrace result))
-  pure result
-
-theorem globalHighDirectExactForgeryPrimaryProbeTrace_agrees
-    (result : GlobalExactTracedResult) :
-    RevealProbeOracleSimulation.TraceAgrees table
-      (globalHighDirectExactForgeryPrimaryProbeTrace result) := by
-  unfold globalHighDirectExactForgeryPrimaryProbeTrace
-  exact globalHighDirectForgeryPrimaryProbeTrace_agrees table _
-
-theorem globalHighMonitored_fullProjection_public_eq
-    (result : GlobalHighMonitoredProgramResult) :
-    let projected := appendGlobalHighDirectExactPublicTrace
-      (globalHighMonitoredFullProjection result)
-    (projected.1, ((), projected.2.2)) =
-      globalHighMonitoredPublicProjection result := by
-  rw [globalHighMonitoredPublicProjection_eq_append_direct]
-  rfl
 
 theorem globalHighExactEncodingEvent_implies_combinedHit
     (encodingTrace : EncodingActionTrace)
@@ -2477,12 +1961,6 @@ abbrev GlobalFirstLaneExactPublicEagerResult :=
   (GlobalChainValueIndex → Digest) ×
     (GlobalExactTracedResult ×
       FirstLaneOracleSimulation.ActionTrace GlobalChainValueIndex)
-
-noncomputable def globalFirstLaneExactPublicEagerExperiment
-    (adversary : Adversary) :
-    ProbComp GlobalFirstLaneExactPublicEagerResult :=
-  FirstLaneOracleSimulation.eagerExperiment
-    (globalFirstLaneExactTracedPublicProgram adversary)
 
 end leanXMSS.Security.CappedChain
 end

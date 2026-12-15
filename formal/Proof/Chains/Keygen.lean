@@ -100,31 +100,6 @@ theorem globalChainInputProbe?_keyChainInput
   · rename_i h
     exact (h ⟨(key, chain, step, value), rfl⟩).elim
 
-@[simp]
-theorem globalChainInputProbe?_chainInput
-    (parameter : PublicParameter) (leafIndex : LeafIndex) (chain : ChainIndex)
-    (step : ChainStep) (value : Digest) :
-    globalChainInputProbe? parameter
-      (Concrete.CacheView.chainInput parameter leafIndex chain step value) =
-      some ((chain, leafIndex, chainStepDigit step), value) :=
-  globalChainInputProbe?_keyChainInput parameter leafIndex chain step value
-
-theorem globalChainInputProbe?_eq_none_of_atHashAddress
-    (parameter : PublicParameter) (domain : HashDomain) (input : HashInput)
-    (haddress : AtHashAddress parameter domain input)
-    (hdomain : ∀ (key : ChainKey) chain step, key.chainDomain chain step ≠ domain) :
-    globalChainInputProbe? parameter input = none := by
-  unfold globalChainInputProbe?
-  split
-  · rename_i hexists
-    obtain ⟨data, hdata⟩ := hexists
-    exfalso
-    apply hdomain data.1 data.2.1 data.2.2.1
-    apply atHashAddress_unique parameter _ _ input _ haddress
-    rw [hdata]
-    exact Concrete.CacheView.keyChainInput_atHashAddress _ _ _ _ _
-  · rfl
-
 theorem globalChainInputProbe?_eq_none_of_tweakableHashInput
     (parameter : PublicParameter) (domain : HashDomain) (payload : HashInput)
     (hdomain : ∀ (key : ChainKey) chain step, key.chainDomain chain step ≠ domain) :

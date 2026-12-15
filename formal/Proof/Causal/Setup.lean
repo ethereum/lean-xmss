@@ -3,7 +3,7 @@ module
 public import Proof.SeedGame.Naturality
 public import Proof.Game.EncodingTraced
 public import Proof.Base.Marginals
-public import Proof.Classification.Lanes
+public import Proof.Classification.Loss
 public import VCVio.ProgramLogic.Relational.FromUnary
 public import Proof.Classification.ForgeryCases
 

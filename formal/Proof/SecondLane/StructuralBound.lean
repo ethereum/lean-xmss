@@ -7,15 +7,10 @@ section
 @[expose] public section
 
 /-!
-# The structural collisions' bound on the source game
+# Encoding inputs are never moved
 
-`keygenStructuralTargetInput` fixes every encoding input, so an encoding hash query is never a moved
-query (`encodingHashQuery_structuralQuery_disjoint`). The structural collisions' probability is at
-most `expectedPostKeygenStructuralQueries` over `2^digestBits`
-(`winningStructuralCollision_probability_le_expectedPostKeygenStructuralQueries`), the expected
-number of moved queries after key generation counted on the unlogged source game
-(`cappedSourceUnloggedDetailedGameAfterKeygen`), a map of the detailed game and so with the same
-count (`expectedStructuralQueries_detailed_eq_source`).
+`keygenStructuralTargetInput` fixes every encoding input (`keygenStructuralTargetInput_encodingInput`),
+so an encoding hash query is never a moved query (`encodingHashQuery_structuralQuery_disjoint`).
 -/
 
 open OracleComp OracleSpec ENNReal
@@ -95,53 +90,6 @@ theorem encodingHashQuery_structuralQuery_disjoint
           rw [← hpayload] at hstructural
           exact hstructural
             (keygenStructuralTargetInput_encodingInput secretKey cache leafIndex payload)
-
-noncomputable def expectedPostKeygenStructuralQueries
-    (adversary : Adversary) : ENNReal :=
-  ∑' keyResult,
-    Pr{let x ← (simulateQ romImpl Concrete.scheme.keygen).run ∅}[x = keyResult] *
-      expectedSimulatedQueryCount romImpl
-        (Rom.IsRelevantHashQuery fun input =>
-          keygenStructuralTargetInput keyResult.1.2 keyResult.2 input ≠ input)
-        (cappedSourceUnloggedDetailedGameAfterKeygen adversary
-          keyResult.1.1 keyResult.1.2) keyResult.2
-
-theorem expectedStructuralQueries_detailed_eq_source
-    (adversary : Adversary)
-    (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec) :
-    expectedSimulatedQueryCount romImpl
-        (Rom.IsRelevantHashQuery fun input =>
-          keygenStructuralTargetInput keyResult.1.2 keyResult.2 input ≠ input)
-        (detailedGameAfterKeygen Concrete.scheme adversary
-          keyResult.1.1 keyResult.1.2) keyResult.2 =
-      expectedSimulatedQueryCount romImpl
-        (Rom.IsRelevantHashQuery fun input =>
-          keygenStructuralTargetInput keyResult.1.2 keyResult.2 input ≠ input)
-        (cappedSourceUnloggedDetailedGameAfterKeygen adversary
-          keyResult.1.1 keyResult.1.2) keyResult.2 := by
-  have hprojection := congrArg
-    (fun computation => expectedSimulatedQueryCount romImpl
-      (Rom.IsRelevantHashQuery fun input =>
-        keygenStructuralTargetInput keyResult.1.2 keyResult.2 input ≠ input)
-      computation keyResult.2)
-    (cappedDetailedGameAfterKeygen_unloggedProjection adversary
-      keyResult.1.1 keyResult.1.2)
-  rw [expectedSimulatedQueryCount_map] at hprojection
-  exact hprojection
-
-theorem winningStructuralCollision_probability_le_expectedPostKeygenStructuralQueries
-    (adversary : Adversary) :
-    Pr{let execution ← detailedGameWithCache Concrete.scheme adversary}[WinningStructuralCollisionOccurs execution.2 execution.1] ≤
-      expectedPostKeygenStructuralQueries adversary /
-        ((2 ^ digestBits : Nat) : ENNReal) := by
-  apply (winningStructuralCollision_probability_le_expectedMovedQueries
-    adversary).trans_eq
-  unfold expectedPostKeygenStructuralQueries
-  congr 1
-  apply tsum_congr
-  intro keyResult
-  congr 1
-  exact expectedStructuralQueries_detailed_eq_source adversary keyResult
 
 end leanXMSS.Security
 end

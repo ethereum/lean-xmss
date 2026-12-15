@@ -229,45 +229,6 @@ theorem Concrete.precomputedKeygen_cache_chainInput_eq_none_of_ne
         candidateOutput honestOutput
         ((atHashAddress_tweakableHashInput_iff keyResult.1.2.parameter _ _ _).2 ⟨rfl, by simp⟩)
         ((atHashAddress_tweakableHashInput_iff keyResult.1.2.parameter _ _ _).2 ⟨rfl, by simp⟩) hcandidate hhonest
-theorem Concrete.precomputedKeygen_cache_has_chainValue_preimage
-    (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec)
-    (hmem : keyResult ∈ support
-      ((simulateQ romImpl Concrete.precomputedKeygen).run ∅))
-    (leafIndex : LeafIndex) (chain : ChainIndex) (digit : Digit)
-    (hpositive : 0 < digit.val) :
-    ∃ previous : ChainStep, ∃ output,
-      previous.val + 1 = digit.val ∧
-      keyResult.2
-        (Concrete.CacheView.chainInput keyResult.1.2.parameter leafIndex chain previous
-          (Wots.walk
-            (Concrete.CacheView.chainStep keyResult.2 keyResult.1.2.parameter leafIndex chain)
-            0 previous.val (keyResult.1.2.chainStart leafIndex chain))) = some output ∧
-      truncateHash output =
-        Wots.signChain
-          (Concrete.CacheView.chainStep keyResult.2 keyResult.1.2.parameter leafIndex chain)
-          digit (keyResult.1.2.chainStart leafIndex chain) := by
-  let previous : ChainStep := ⟨digit.val - 1, by
-    have hdigit := digit.isLt
-    omega⟩
-  obtain ⟨output, hcached⟩ :=
-    Concrete.precomputedKeygen_cache_has_chainInput keyResult hmem leafIndex chain previous
-  refine ⟨previous, output, by dsimp only [previous]; omega, hcached, ?_⟩
-  let step := Concrete.CacheView.chainStep keyResult.2 keyResult.1.2.parameter leafIndex chain
-  calc
-    truncateHash output = Concrete.CacheView.digestAt keyResult.2
-        (Concrete.CacheView.chainInput keyResult.1.2.parameter leafIndex chain previous
-          (Wots.walk step 0 previous.val
-            (keyResult.1.2.chainStart leafIndex chain))) :=
-      (Concrete.CacheView.digestAt_eq_of_cache_eq_some hcached).symm
-    _ = step previous.val
-        (Wots.walk step 0 previous.val (keyResult.1.2.chainStart leafIndex chain)) := by
-      symm
-      exact Concrete.CacheView.chainStep_eq keyResult.2 keyResult.1.2.parameter leafIndex chain
-        previous.val _ previous.isLt
-    _ = Wots.signChain step digit (keyResult.1.2.chainStart leafIndex chain) := by
-      unfold Wots.signChain
-      rw [show digit.val = previous.val + 1 by dsimp only [previous]; omega]
-      simp only [Wots.walk, zero_add]
 end leanXMSS.Security
 end
 

@@ -9,11 +9,13 @@ section
 /-!
 # Lane 2 at the adversary's own count
 
-The cached-selection term counts the adversary's own encoding queries and the verification's, and the
-structural term the adversary's own moved queries and the verification's: the signer's queries are
-encoding queries, never moved. The adversary's two kinds are disjoint, so both terms together cost at
-most the adversary's own hash calls and the verification's; so does a third kind of the adversary's
-queries off the tweakable inputs, the seed guesses, weighted `2^-96` (`secondLane_add_extra_le`).
+The cached-selection term counts the adversary's own encoding queries and the verification's
+(`capped_cachedSelection_le`), and the structural term the adversary's own moved queries
+(`StructuralQuery`): the signer's queries are encoding queries, never moved
+(`sign_structural_zero`). The adversary's two kinds are disjoint (`advEncoding_add_structural_le`),
+so one own hash call pays for at most one of them, also with a third kind of the adversary's queries
+added, off the tweakable inputs (the seed guesses), weighted `2^-96`
+(`advEncoding_add_structural_add_extra_le`). `Proof/Selected/SecondLane.lean` assembles lane 2.
 The potential argument needs only the adversary's own count below `2^159`: the ghost count of its
 queries never passes it.
 -/
@@ -235,13 +237,6 @@ theorem capped_cachedSelection_le (q : Nat) (adversary : Adversary)
   · rw [(prEvent_eq_zero_of_not_mem_support _) hkey, zero_mul]
     exact zero_le
 
-theorem verifyCont_bound (publicKey : PublicKey) (forgery : Forgery) :
-    IsQueryBoundP (verifyCont publicKey forgery) IsWorldHashQuery verifyHashCalls := by
-  unfold verifyCont
-  rw [show verifyHashCalls = verifyHashCalls + 0 from rfl]
-  exact isQueryBoundP_bind (isQueryBoundP_liftM_of_total _ _ (total_verify _ _ _ _)) fun _ _ =>
-    isQueryBoundP_pure _ _ _
-
 /-- The structural predicate of a key. -/
 abbrev StructuralQuery (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec) :
     OracleWorld.Domain → Prop :=
@@ -283,8 +278,8 @@ theorem advEncoding_add_structural_le (keyResult : (PublicKey × SecretKey) × Q
 
 Lane 2 charges the adversary's encoding and moved queries at `2^-160` each. Another kind of its own
 queries, `extra`, disjoint from the encoding inputs and from the model's tweakable inputs with an
-honest payload's length, costs `2^-256` each on top (`secondLane_add_extra_le`): one own call pays
-for at most one of the three. -/
+honest payload's length, costs `2^-256` each on top (`Selected.selectedSecondLane_add_extra_le`): one
+own call pays for at most one of the three (`advEncoding_add_structural_add_extra_le`). -/
 
 section Extra
 
@@ -382,130 +377,6 @@ theorem sign_extra_zero (hextra : OffTweakable extra) (secretKey : SecretKey) (r
     (Concrete.scheme.sign secretKey request.leafIndex request.message) cache 0
     (precomputedCappedSign_zero secretKey request.leafIndex request.message _ hextra.unif
       fun _ => hextra.encoding _ _ _ _ _)
-
-/-- One key's lane-2 terms and its `extra` term at weight `w ≤ 1` cost at most the adversary's own
-calls and the verification's. -/
-theorem ownDigestTerm_add_structural_add_extra_le (q : Nat) (adversary : Adversary)
-    (hown : OwnHashBound adversary q) (hextra : OffTweakable extra) (w : ℝ≥0∞) (hw : w ≤ 1)
-    (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec) :
-    ownDigestTerm adversary keyResult +
-        expectedSimulatedQueryCount romImpl (StructuralQuery keyResult)
-          (cappedSourceUnloggedDetailedGameAfterKeygen adversary keyResult.1.1 keyResult.1.2) keyResult.2 +
-      w * extraTerm extra adversary keyResult ≤
-      ((q + verifyHashCalls : Nat) : ℝ≥0∞) := by
-  obtain ⟨⟨publicKey, secretKey⟩, cache0⟩ := keyResult
-  set head := simulateQ (cappedSourceUnloggedMappedAdversaryImpl publicKey secretKey) (adversary.main publicKey)
-  set I := Ghost.impl publicKey secretKey
-  set run := (simulateQ romImpl head).run cache0
-  have hgame : cappedSourceUnloggedDetailedGameAfterKeygen adversary publicKey secretKey =
-      head >>= verifyCont publicKey := rfl
-  rw [hgame, expectedSimulatedQueryCount_bind_tsum]
-  have hhead := Ghost.expectedSimulatedQueryCount_source_le publicKey secretKey
-    (StructuralQuery ((publicKey, secretKey), cache0))
-    (fun request cache => sign_structural_zero ((publicKey, secretKey), cache0) request cache)
-    (adversary.main publicKey) cache0 [] 0
-  have hextraHead := Ghost.expectedSimulatedQueryCount_source_le publicKey secretKey extra
-    (fun request cache => sign_extra_zero hextra secretKey request cache)
-    (adversary.main publicKey) cache0 [] 0
-  have hadv : expectedSimulatedCost I (fun input _ => if Ghost.IsAdvEncoding secretKey.parameter secretKey.root input then 1 else 0)
-        (adversary.main publicKey) ((cache0, []), 0) +
-      expectedSimulatedCost I (fun input _ => if OnWorld (StructuralQuery ((publicKey, secretKey), cache0)) input
-        then 1 else 0) (adversary.main publicKey) ((cache0, []), 0) +
-      w * expectedSimulatedCost I (fun input _ => if OnWorld extra input then 1 else 0)
-        (adversary.main publicKey) ((cache0, []), 0) ≤ q := by
-    rw [← expectedSimulatedCost_add, ← expectedSimulatedCost_const_mul, ← expectedSimulatedCost_add]
-    exact expectedSimulatedCost_le_of_isQueryBoundP I IsAdvHashAction _
-      (fun input _ => advEncoding_add_structural_add_extra_le hextra ((publicKey, secretKey), cache0) w hw
-        input) _ q _ (hown publicKey)
-  have hverify : (∑' y, Pr{let x ← run}[x = y] *
-        expectedSimulatedQueryCount romImpl (CappedEncodingMonitor.IsEncodingHashQuery secretKey.parameter secretKey.root)
-          (verifyCont publicKey y.1) y.2) +
-      (∑' y, Pr{let x ← run}[x = y] *
-        expectedSimulatedQueryCount romImpl (StructuralQuery ((publicKey, secretKey), cache0))
-          (verifyCont publicKey y.1) y.2) ≤ verifyHashCalls := by
-    rw [← tsum_add]
-    calc _ ≤ ∑' y, Pr{let x ← run}[x = y] * (verifyHashCalls : ℝ≥0∞) := by
-          refine tsum_le_tsum fun y => ?_
-          rw [← mul_add, ← expectedSimulatedQueryCount_or_of_disjoint romImpl _ _
-            (encodingHashQuery_structuralQuery_disjoint secretKey cache0)]
-          refine mul_le_mul' le_rfl (expectedSimulatedQueryCount_le_of_isQueryBoundP romImpl _ _ _ _ ?_)
-          refine IsQueryBoundP.of_imp (fun t ht => ?_) (verifyCont_bound publicKey y.1)
-          rcases t with _ | _
-          · rcases ht with h | h <;> exact absurd h id
-          · exact rfl
-      _ = (∑' y, Pr{let x ← run}[x = y]) * (verifyHashCalls : ℝ≥0∞) := ENNReal.tsum_mul_right
-      _ ≤ 1 * (verifyHashCalls : ℝ≥0∞) := mul_le_mul' (OracleComp.tsum_prEvent_le_one _) le_rfl
-      _ = _ := one_mul _
-  have key : ∀ a b c d e x y f g : ℝ≥0∞, c ≤ e → x ≤ y → a + e + w * y ≤ f → b + d ≤ g →
-      (a + b) + (c + d) + w * x ≤ f + g := fun a b c d e x y f g hce hxy h1 h2 =>
-    calc (a + b) + (c + d) + w * x ≤ (a + b) + (e + d) + w * y := by gcongr
-      _ = (a + e + w * y) + (b + d) := by ring
-      _ ≤ f + g := add_le_add h1 h2
-  unfold ownDigestTerm extraTerm
-  refine (key _ _ _ _ _ _ _ _ _ hhead hextraHead hadv hverify).trans_eq ?_
-  push_cast; rfl
-
-/-- **Lane 2 at the adversary's own count, with `extra` at `2^-256` per query.** -/
-theorem secondLane_add_extra_le (q : Nat) (adversary : Adversary) (hown : OwnHashBound adversary q)
-    (hq : q < 2 ^ 159) (hextra : OffTweakable extra) :
-    Pr{let x ← cappedDetailedGameWithEncodingTrace adversary}[WinningSecondLaneBadEventOccurs x] +
-        (∑' keyResult, Pr{let x ← (simulateQ romImpl Concrete.scheme.keygen).run ∅}[x = keyResult] *
-          extraTerm extra adversary keyResult) / ((2 ^ 256 : Nat) : ℝ≥0∞) ≤
-      ((q + verifyHashCalls : Nat) : ℝ≥0∞) / ((2 ^ digestBits : Nat) : ℝ≥0∞) := by
-  set keyRun := (simulateQ romImpl Concrete.scheme.keygen).run ∅
-  set w : ℝ≥0∞ := ((2 ^ 96 : Nat) : ℝ≥0∞)⁻¹
-  have hw : w ≤ 1 := ENNReal.inv_le_one.2 (by exact_mod_cast Nat.one_le_two_pow)
-  have hstructural :
-      Pr{let execution ← cappedDetailedGameWithEncodingTrace adversary}[WinningStructuralCollisionOccurs
-        execution.2.1.1 execution.1] ≤
-      expectedPostKeygenStructuralQueries adversary / ((2 ^ digestBits : Nat) : ENNReal) := by
-    calc
-      _ = Pr{let execution ← detailedGameWithCache Concrete.scheme adversary}[WinningStructuralCollisionOccurs
-          execution.2 execution.1] := by
-        rw [← cappedDetailedGameWithEncodingTrace_cache_projection, prEvent_map]
-      _ ≤ _ := winningStructuralCollision_probability_le_expectedPostKeygenStructuralQueries adversary
-  have hextraScale : (∑' keyResult, Pr{let x ← keyRun}[x = keyResult] *
-        extraTerm extra adversary keyResult) / ((2 ^ 256 : Nat) : ℝ≥0∞) =
-      (∑' keyResult, Pr{let x ← keyRun}[x = keyResult] *
-        (w * extraTerm extra adversary keyResult)) / ((2 ^ digestBits : Nat) : ℝ≥0∞) := by
-    simp only [mul_left_comm _ w, ENNReal.tsum_mul_left, div_eq_mul_inv, w]
-    rw [mul_comm _ (∑' _, _), mul_assoc, ← ENNReal.mul_inv (Or.inr (by simp)) (Or.inr (by simp)),
-      ← Nat.cast_mul, show digestBits = 160 from rfl]
-    norm_num
-  unfold WinningSecondLaneBadEventOccurs
-  calc
-    _ ≤ Pr{let x ← cappedDetailedGameWithEncodingTrace adversary}[WinningCachedSelectionOccurs x] +
-        Pr{let execution ← cappedDetailedGameWithEncodingTrace adversary}[WinningStructuralCollisionOccurs
-          execution.2.1.1 execution.1] +
-        (∑' keyResult, Pr{let x ← keyRun}[x = keyResult] *
-          extraTerm extra adversary keyResult) / ((2 ^ 256 : Nat) : ℝ≥0∞) :=
-      add_le_add (prEvent_or_le _ _ _) le_rfl
-    _ ≤ (∑' keyResult, Pr{let x ← keyRun}[x = keyResult] *
-          ownDigestTerm adversary keyResult) / ((2 ^ digestBits : Nat) : ENNReal) +
-        expectedPostKeygenStructuralQueries adversary / ((2 ^ digestBits : Nat) : ENNReal) +
-        (∑' keyResult, Pr{let x ← keyRun}[x = keyResult] *
-          (w * extraTerm extra adversary keyResult)) / ((2 ^ digestBits : Nat) : ℝ≥0∞) := by
-      rw [hextraScale]
-      exact add_le_add (add_le_add (capped_cachedSelection_le q adversary hown hq) hstructural) le_rfl
-    _ = (∑' keyResult, Pr{let x ← keyRun}[x = keyResult] *
-          (ownDigestTerm adversary keyResult + expectedSimulatedQueryCount romImpl
-            (StructuralQuery keyResult) (cappedSourceUnloggedDetailedGameAfterKeygen adversary
-              keyResult.1.1 keyResult.1.2) keyResult.2 + w * extraTerm extra adversary keyResult)) /
-          ((2 ^ digestBits : Nat) : ENNReal) := by
-      rw [← ENNReal.add_div, ← ENNReal.add_div, expectedPostKeygenStructuralQueries, ← tsum_add, ← tsum_add]
-      simp_rw [mul_add]
-      rfl
-    _ ≤ ((q + verifyHashCalls : Nat) : ENNReal) / ((2 ^ digestBits : Nat) : ENNReal) := by
-      gcongr
-      calc _ ≤ ∑' keyResult, Pr{let x ← keyRun}[x = keyResult] *
-              ((q + verifyHashCalls : Nat) : ENNReal) :=
-            tsum_le_tsum fun keyResult => mul_le_mul' le_rfl
-              (ownDigestTerm_add_structural_add_extra_le q adversary hown hextra w hw keyResult)
-        _ = (∑' keyResult, Pr{let x ← keyRun}[x = keyResult]) *
-              ((q + verifyHashCalls : Nat) : ENNReal) := ENNReal.tsum_mul_right
-        _ ≤ 1 * ((q + verifyHashCalls : Nat) : ENNReal) :=
-            mul_le_mul' (OracleComp.tsum_prEvent_le_one _) le_rfl
-        _ = _ := one_mul _
 
 end Extra
 
