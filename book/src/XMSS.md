@@ -23,6 +23,8 @@ u & s=t,\\
 \end{cases}
 $$
 
+Note that **all $\mathrm{ADRS}$ values** used in the chain function are **specific to the leaf index $e$, the chain index $i$ and the step $j$**, ensuring that each chain element is uniquely addressed within the Merkle tree structure.
+
 For example, if digit $x_i=2$, the signer reveals $F_1(F_0(u))$.
 The verifier applies $F_2$ to recover the endpoint.
 

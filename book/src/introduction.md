@@ -26,7 +26,7 @@ The LeanXMSS API provides the following functions:
 
 $\mathsf{KeyGen}(S)$
 - **Input:** seed $S$, 32 bytes
-- **Output:** public key $\mathsf{pk}$ (36 bytes), secret key $\mathsf{SK}$
+- **Output:** public key $\mathsf{pk}$ (40 bytes), secret key $\mathsf{SK}$
 
 The `KeyGen` function generates a new public-secret key pair $(\mathsf{pk}, \mathsf{SK})$ from a given seed $S$. The seed $S$ is the sole source of randomness for the entire leanXMSS lifetime, and must be kept secret. The secret key should be kept confidential as well, while the public key is shared with others to verify signatures.
 
@@ -44,15 +44,16 @@ $\mathsf{Verify}(\mathsf{pk},\mathsf{e},m,\sigma)$
 - **Input:** public key $\mathsf{pk}$, timeslot $\mathsf{e}$, message $m$, signature $\sigma$
 - **Output:** boolean indicating validity
 
-The `verify` function checks whether a given signature $\sigma$ is valid for the message $m$ and timeslot $\mathsf{e}$ under the public key $\mathsf{pk}$. It returns `true` if the signature is valid and `false` otherwise. This function ensures that only one valid signature exists per timeslot, maintaining the integrity of the synchronized signature scheme.
+The `verify` function checks whether a given signature $\sigma$ is valid for the message $m$ and timeslot $\mathsf{e}$ under the public key $\mathsf{pk}$. It returns `true` if the signature is valid and `false` otherwise. Verification does not enforce one signature per timeslot: that is the signer's obligation.
 
 
 ## Do's and Don'ts
 
 ### Do's
-- Keep the secret key $\mathsf{SK}$ confidential.
+- Keep the secret key $\mathsf{SK}$ confidential, particularly the seed $S$, from which all chain starts are derived, and the pseudorandom function key $\mathit{prf}$.
 - Ensure that each timeslot $\mathsf{e}$ has at most one valid signature.
 - Use a secure source of randomness for the seed $S$ during key generation.
+- Store the seed $S$ securely for the whole lifetime of the key: it is part of $\mathsf{SK}$, and every signature derives its chain starts from it.
 - Keep the public key $\mathsf{pk}$ available for verification purposes.
 
 ### Don'ts

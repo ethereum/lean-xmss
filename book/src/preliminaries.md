@@ -41,7 +41,7 @@ Omitted trailing arguments default to zero in [`Spec.adrs`](https://github.com/e
 
 <a id="def-digits"></a>
 **Definition 3 (Digits).** The signer and verifier compute the same 32-byte
-Keccak-256 output for a randomizer $R$, public parameter $P$, Merkle root,
+Keccak-256 output $d$ for a randomizer $R$, public parameter $P$, Merkle root,
 leaf index $e$ and message $m$. The [scheme parameters](scheme.md#def-params)
 specify the fixed prefix $\mathit{FRAME}$ for $m$.
 
@@ -50,7 +50,7 @@ d=\mathrm{Keccak256}(R\mathbin{\Vert}P\mathbin{\Vert}\mathit{root}
 \mathbin{\Vert}\mathit{FRAME}\mathbin{\Vert}m\mathbin{\Vert}\mathrm{BE}_4(e)).
 $$
 
-$\mathsf{digits}(P,\mathit{root},e,m,R)$ reads the first 20 bytes of $d$ as
+$\mathsf{digits}(d)$ reads the first 20 bytes of $d$ as
 80 base-4 digits, most significant digit first within each byte.
 
 $$
