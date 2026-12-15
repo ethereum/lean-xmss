@@ -229,8 +229,8 @@ fun node value e path =>
 #guard_msgs (whitespace := lax) in
 #print leanXMSS.Spec.climb
 
-/-! WOTS+C and the tree: the digest's input and its digits, the secrets, the chains and the nodes (`merkle`,
-a structural recursion: its equations). -/
+/-! WOTS+C and the tree: the digest's input and its digits, the secrets, the chains and the nodes (`merkle`
+and `parents`, structural recursions: their equations). -/
 
 /--
 info: def leanXMSS.Spec.digits : leanXMSS.Spec.Bytes →
@@ -305,15 +305,32 @@ info: leanXMSS.Spec.merkle.eq_2 : ∀ (node : ℕ → ℕ → leanXMSS.Spec.Byte
   (x : List leanXMSS.Spec.Bytes) (height : ℕ),
   leanXMSS.Spec.merkle node first height.succ x = do
     let levels ← leanXMSS.Spec.merkle node first height x
-    have low : List leanXMSS.Spec.Bytes := levels.getLastD []
-    let high ←
-      List.mapM
-          (fun j => node (height + 1) (first / 2 ^ (height + 1) + j) (low.getD (2 * j) [] ++ low.getD (2 * j + 1) []))
-          (List.range (low.length / 2))
+    let high ← leanXMSS.Spec.parents (node (height + 1)) (first / 2 ^ (height + 1)) (levels.getLastD [])
     pure (levels ++ [high])
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXMSS.Spec.merkle.eq_2
+
+/--
+info: leanXMSS.Spec.parents.eq_1 : ∀ (node : ℕ → leanXMSS.Spec.Bytes → leanXMSS.Spec.Perm leanXMSS.Spec.Bytes) (x : ℕ)
+  (left right : leanXMSS.Spec.Bytes) (children : List leanXMSS.Spec.Bytes),
+  leanXMSS.Spec.parents node x (left :: right :: children) = do
+    let parent ← node x (left ++ right)
+    let rest ← leanXMSS.Spec.parents node (x + 1) children
+    pure (parent :: rest)
+-/
+#guard_msgs (whitespace := lax) in
+#check @leanXMSS.Spec.parents.eq_1
+
+/--
+info: leanXMSS.Spec.parents.eq_2 : ∀ (node : ℕ → leanXMSS.Spec.Bytes → leanXMSS.Spec.Perm leanXMSS.Spec.Bytes) (x : ℕ)
+  (x_1 : List leanXMSS.Spec.Bytes),
+  (∀ (left right : leanXMSS.Spec.Bytes) (children : List leanXMSS.Spec.Bytes),
+      x_1 = left :: right :: children → False) →
+    leanXMSS.Spec.parents node x x_1 = pure []
+-/
+#guard_msgs (whitespace := lax) in
+#check @leanXMSS.Spec.parents.eq_2
 
 /-! Address tags, byte encodings and sponge entry points. `Tests/` checks the sponges against known answers. -/
 
