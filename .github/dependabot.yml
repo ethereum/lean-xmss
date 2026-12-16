@@ -1,0 +1,15 @@
+# Proposes new major versions of the GitHub Actions of the workflows. Minor and patch releases
+# arrive through the major-version tags. The Lean toolchain and the VCVio pin (`formal/lean-toolchain`,
+# `formal/lakefile.toml`) and the tools that the workflows pin (Foundry, geas, Python, Go) are updated
+# by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci

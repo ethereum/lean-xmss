@@ -6,6 +6,9 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: read
+
 concurrency:
   group: formal-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -13,15 +16,29 @@ concurrency:
 jobs:
   lean-build:
     name: Lean 4 proofs, axioms, and tests
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # A declaration added with `debug.skipKernelTC` set, or through `addDeclWithoutChecking` or
+      # `addDeclCore`, depends on no axiom, so `AxiomsCheck` accepts it even when it proves `False`.
+      # The two lines of `StatementsCheck.lean` that reject the option when it is set globally are allowed.
+      - name: Reject kernel-check bypasses
+        run: |
+          if git grep -nwE 'skipKernelTC|addDeclWithoutChecking|addDeclCore' -- '*.lean' \
+              | grep -vF -e 'debug.skipKernelTC.get' -e '"debug.skipKernelTC is set'; then
+            echo "::error::a Lean file sets debug.skipKernelTC or calls an unchecked kernel entry point"
+            exit 1
+          fi
 
       - uses: leanprover/lean-action@v1
         with:
           lake-package-directory: formal
           use-mathlib-cache: "true"
           build: "true"
+          build-args: "--wfail"
           test: "false"
           lint: "false"
