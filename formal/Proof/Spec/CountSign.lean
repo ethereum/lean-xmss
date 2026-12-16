@@ -40,7 +40,7 @@ def signTries (sk : SecretKey) (e : ℕ) (m : Bytes) : Perm (Option Bytes × ℕ
       let starts ← wotsSecrets sk.P sk.S e
       let values ← starts.zipIdx.mapM fun (start, i) ↦ chain sk.P e i start 0 (x.getD i 0)
       let path ← path sk e
-      pure (some (le 4 e ++ R ++ values.flatten ++ path.flatten), tries)
+      pure (some (be 4 e ++ R ++ values.flatten ++ path.flatten), tries)
 
 /-- The signer's calls of `π` outside its search: `R0`, the 12 calls of the secrets, the `T` chain
 steps up to the digits, and the `2^CACHED` one-time public keys and the `2^CACHED − 1` nodes of the

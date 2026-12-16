@@ -18,8 +18,8 @@ python3 scripts/check.py             # checks generated files, gas.json model/pr
 | --- | --- |
 | [asm/main.eas](asm/main.eas) | Standalone `geas` verifier runtime (`#pragma target "prague"`, using `.selector(...)` for the Solidity ABI) |
 | [asm/ctor.eas](asm/ctor.eas) | Minimal 10-byte Prague constructor (`#bytes code: .assemble("main.eas")`) |
-| [bytecode/leanxmss.hex](bytecode/leanxmss.hex) | Deployed runtime bytecode (`781` bytes, plain hex) |
-| [bytecode/leanxmss_initcode.hex](bytecode/leanxmss_initcode.hex) | Creation bytecode (`791` bytes = 10-byte constructor + runtime, for Nick's method / `CREATE` / `CREATE2`) |
+| [bytecode/leanxmss.hex](bytecode/leanxmss.hex) | Deployed runtime bytecode (`757` bytes, plain hex) |
+| [bytecode/leanxmss_initcode.hex](bytecode/leanxmss_initcode.hex) | Creation bytecode (`767` bytes = 10-byte constructor + runtime, for Nick's method / `CREATE` / `CREATE2`) |
 | [bytecode/leanxmss.json](bytecode/leanxmss.json) | Manifest (raw binary `sha256` and `keccak256` digests, byte lengths, `geas` version, selector, ABI, scheme parameters) |
 | [src/ILeanXmss.sol](src/ILeanXmss.sol) | Pure external Solidity interface (`STATICCALL`) matching `bytecode/leanxmss.hex` |
 | [src/LeanXmss.sol](src/LeanXmss.sol) | Typed internal library pinning `RUNTIME_CODEHASH` (`isValidVerifier`, `requireValidVerifier`, `verify`, `verifyChecked`, `verifyMemory`) |
@@ -38,7 +38,7 @@ Selector: `0xfa09dd53` (computed in `asm/main.eas` via `.selector("verify(bytes2
 
 - `P` and `root` are `bytes20` values (left-aligned in their 32-byte ABI words; low 12 bytes must be zero).
 - `m0 || m1` is the 40-byte message (`bytes32` + `bytes8`; low 24 bytes of `m1`'s word must be zero).
-- `sig` is the 2,264-byte signature `e || R || chain values || siblings`; its first 4 bytes are the leaf index `e`, little-endian.
+- `sig` is the 2,264-byte signature `e || R || chain values || siblings`; its first 4 bytes are the leaf index `e`, big-endian.
 - `sig` must sit at canonical ABI offset `0xa0` (calldata byte `0xc4`).
 - Invalid signatures (wrong `sig` length, off-sum codeword, or root mismatch) return ABI `false` (32 zero bytes).
 - Malformed calldata (non-zero `callvalue`, wrong selector, non-zero padding bits, offset `!= 0xa0`, overflowing or truncated `sig` length) reverts.
@@ -72,7 +72,7 @@ contract Consumer {
 
 ### Calling from assembly / system contracts (`ethereum/sys-asm`)
 
-This verifier implements the authoritative scheme in [formal/Scheme/Spec.lean](../formal/Scheme/Spec.lean) (20-byte hashes, `v = 80`, `T = 160`, 40-byte public keys and messages, the leaf index in the first 4 bytes of the signature (little-endian), 2,264-byte signatures — targeting EIP-8483 revisions aligned with 40-byte keys, e.g. `ethereum/EIPs#12927`). It is **not** wire-compatible with the earlier 18-byte / 72-chain / 1,894-byte EIP-8483 devnet-1 registration contracts.
+This verifier implements the authoritative scheme in [formal/Scheme/Spec.lean](../formal/Scheme/Spec.lean) (20-byte hashes, `v = 80`, `T = 160`, 40-byte public keys and messages, the leaf index in the first 4 bytes of the signature (big-endian), 2,264-byte signatures — targeting EIP-8483 revisions aligned with 40-byte keys, e.g. `ethereum/EIPs#12927`). It is **not** wire-compatible with the earlier 18-byte / 72-chain / 1,894-byte EIP-8483 devnet-1 registration contracts.
 
 To call it via `STATICCALL` from an assembly caller, write the 196-byte ABI head (`selector || P || root || m0 || m1 || 0xa0 || 2264`) plus the 2,264-byte signature (`2,460` bytes total; trailing 8-byte zero pad is optional) to memory, pass return buffer `[0, 32)` (i.e. `retOffset = 0, retSize = 32`), and verify `success && returndatasize == 32 && mload(0) == 1`. Checking `returndatasize == 32` is mandatory because `STATICCALL` to an empty/undeployed account succeeds with `returndatasize == 0`.
 
@@ -80,6 +80,6 @@ To call it via `STATICCALL` from an assembly caller, write the 196-byte ABI head
 
 [gas.json](gas.json) records the exact worst-case gas over every 80-digit codeword summing to `160` (`execution_gas`), fitted with zero residual on 1,024 signatures in Foundry (calibrated warm `STATICCALL` gas = callee runtime gas + 100 EIP-2929 warm access; add `+2,500` for a cold call):
 
-- Deployed bytecode: **781 B** runtime (**791 B** initcode)
-- Worst-case callee gas consumed (any input): **<= 20,030 gas** warm (`19,930` callee runtime + `100` warm access) / **<= 22,530 gas** cold (sample 1,024 signatures: `19,661..19,947`, mean `19,807`; codeword reject at sum 80: `653`; root mismatch: `19,772`)
-- Call-site gas required: the figures above exclude caller-side ABI setup, caller memory expansion, `extcodehash` checks, return handling, and [EIP-150](https://eips.ethereum.org/EIPS/eip-150) 63/64 forwarding headroom. With memory already expanded and unrestricted `gas()`, the minimum gas needed immediately before `STATICCALL` for the worst path is **20,346** warm (`22,846` cold).
+- Deployed bytecode: **757 B** runtime (**767 B** initcode)
+- Worst-case callee gas consumed (any input): **<= 19,974 gas** warm (`19,874` callee runtime + `100` warm access) / **<= 22,474 gas** cold (sample 1,024 signatures: `19,605..19,891`, mean `19,751`; codeword reject at sum 80: `597`; root mismatch: `19,716`)
+- Call-site gas required: the figures above exclude caller-side ABI setup, caller memory expansion, `extcodehash` checks, return handling, and [EIP-150](https://eips.ethereum.org/EIPS/eip-150) 63/64 forwarding headroom. With memory already expanded and unrestricted `gas()`, the minimum gas needed immediately before `STATICCALL` for the worst path is **20,289** warm (`22,789` cold).

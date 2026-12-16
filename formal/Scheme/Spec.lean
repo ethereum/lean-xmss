@@ -192,7 +192,7 @@ def path (sk : SecretKey) (e : ℕ) : Perm (List Bytes) := do
     if z < CACHED then (lower.getD z []).getD ((e / 2 ^ z).xor 1 - first / 2 ^ z) []
     else (sk.upper.getD (z - CACHED) []).getD ((e / 2 ^ z).xor 1) [])
 
-/-- The signature of `m` at leaf index `e`: `e` on 4 bytes, little-endian, the least randomizer from
+/-- The signature of `m` at leaf index `e`: `e` on 4 bytes, big-endian, the least randomizer from
 `R0` on whose digits sum to `T`, the chains opened at its digits, the path. -/
 def sign (sk : SecretKey) (e : ℕ) (m : Bytes) : Perm (Option Bytes) := do
   if m.length ≠ MSG_LEN ∨ 2 ^ H ≤ e then pure none else do
@@ -201,13 +201,13 @@ def sign (sk : SecretKey) (e : ℕ) (m : Bytes) : Perm (Option Bytes) := do
     let starts ← wotsSecrets sk.P sk.S e
     let values ← starts.zipIdx.mapM fun (start, i) ↦ chain sk.P e i start 0 (x.getD i 0)
     let path ← path sk e
-    pure (some (le 4 e ++ R ++ values.flatten ++ path.flatten))
+    pure (some (be 4 e ++ R ++ values.flatten ++ path.flatten))
 
 def verify (pk m sig : Bytes) : Perm Bool := do
   if pk.length ≠ 2 * N ∨ m.length ≠ MSG_LEN ∨ sig.length ≠ SIG then pure false else do
     let P := pk.take N
     let root := pk.drop N
-    let e := ofLe (sig.take 4)
+    let e := toNat (sig.take 4)
     let some leaf ← wotsPkFromSig P root e m ((sig.drop 4).take N) ((sig.drop (4 + N)).take (V * N))
       | pure false
     let top ← climb (treeNode P) leaf e (chunks (sig.drop (4 + N + V * N)) N)

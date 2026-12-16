@@ -44,7 +44,7 @@ def keys (first last : ℕ) : Perm Bytes :=
 /-- The verifier's steps without the length and sum checks: the digits' sum and the root reached. -/
 def rootOfAnySum (pk m sig : Bytes) : Perm (ℕ × Bytes) := do
   let P := pk.take N
-  let e := ofLe (sig.take 4)
+  let e := toNat (sig.take 4)
   let x ← digits P (pk.drop N) e m ((sig.drop 4).take N)
   let values := chunks ((sig.drop (4 + N)).take (V * N)) N
   let ends ← values.zipIdx.mapM fun (value, i) ↦ chain P e i value (x.getD i 0) (W - 1)
@@ -57,7 +57,7 @@ def rootOfAnySum (pk m sig : Bytes) : Perm (ℕ × Bytes) := do
 def lowPublicKey : Bytes := hex "249b3f5c33cb7304617e77b817102e1ce1ee13220e61665e8237e574498b7d1612dcaaa81ca3b79e"
 
 def lowSignature : Bytes := hex (
-    "640200000b9d9652873f67565bcbcc02be136d80ae59a3c0346e9891080311a90dbee5b8bd92afc1378f6afb973019a5" ++
+    "000002640b9d9652873f67565bcbcc02be136d80ae59a3c0346e9891080311a90dbee5b8bd92afc1378f6afb973019a5" ++
     "2dd4825a8f6229f6ea7474c419a7e40e861883734e6511d00966cbe4b1ac692342bf9ddabe525a5b93192a07aa74a486" ++
     "43099f6e7c7967d14dfd2d4f56401c945190350c506be7734a9637998059e35b07079c373ca1305ae22dd3c65db67b60" ++
     "c778a36942c21600dd4dc25f2ef1388b13f4f59f02ea93fb95f0ce7e7e770bf9b108ae28ab28bf55f6120708a9476548" ++
@@ -116,7 +116,7 @@ def lowPrf : Bytes := hex "dea44d72c73a816bb5083bc19d6691181afdc11f53b8c887f837f
 -- The pruned key's `P ‖ SK.prf` binds its range: the specification's SHAKE256 call with `1023` for `2^32 - 1`.
 #guard run (keys 0 1023) = lowP ++ lowPrf
 
-#guard ofLe (lowSignature.take 4) = 612
+#guard toNat (lowSignature.take 4) = 612
 
 #guard run (verify lowPublicKey message lowSignature)
 
@@ -130,9 +130,9 @@ def lowPrf : Bytes := hex "dea44d72c73a816bb5083bc19d6691181afdc11f53b8c887f837f
 #guard !run (verify lowPublicKey message (lowSignature.modify (SIG - 1) (· ^^^ 1)))
 
 -- Rejected: the leaf index changed to `613`, and to `612 + 2^31`.
-#guard !run (verify lowPublicKey message (lowSignature.modify 0 (· ^^^ 1)))
+#guard !run (verify lowPublicKey message (lowSignature.modify 3 (· ^^^ 1)))
 
-#guard !run (verify lowPublicKey message (lowSignature.modify 3 (· ^^^ 0x80)))
+#guard !run (verify lowPublicKey message (lowSignature.modify 0 (· ^^^ 0x80)))
 
 -- Rejected: one bit flipped in the key's parameter, in its root.
 #guard !run (verify (lowPublicKey.modify 0 (· ^^^ 1)) message lowSignature)
@@ -208,7 +208,7 @@ def highSignature : Bytes := hex (
 
 def highP : Bytes := highPublicKey.take N
 
-#guard highSignature.length = SIG ∧ ofLe (highSignature.take 4) = 2 ^ H - 1
+#guard highSignature.length = SIG ∧ toNat (highSignature.take 4) = 2 ^ H - 1
 
 #guard run (keys (2 ^ H - 3) (2 ^ H - 1)) = highP ++ hex "585f31250518bd5fcc29456cd7eb2cb9c0aab15e46739e1528564679549e07fe"
 
@@ -222,7 +222,7 @@ def highP : Bytes := highPublicKey.take N
 def midPublicKey : Bytes := hex "d4ff70e8036cc3abd0672fe66760c173364ac48217e2dd1941b15e128c51208b7ddede3ce7ca42c6"
 
 def midSignature : Bytes := hex (
-    "0102030437095336d37ebad6dea9ddc4a45ce8a4968da263cb569cf67a9a498f09b80de9cd84f0b3ce5fa83f1aa9ee00" ++
+    "0403020137095336d37ebad6dea9ddc4a45ce8a4968da263cb569cf67a9a498f09b80de9cd84f0b3ce5fa83f1aa9ee00" ++
     "0ca38e1095adfe5bfc39f114f7d206f0dc63f93ac76fc63fd703665958941e68c11fc5f91d433db98c2e52af8cbdbc31" ++
     "8257e3cc6a54e12200e47f0625eeb4572a22792fb876843463e1a2f56e57925cfa121f855839ea99abec03e4022abb04" ++
     "e594b7b088246b88bfb908d0b8d8321170d8a6675f45b5fe379d0bcd103391303384545865fd5d2497f243916add6020" ++
@@ -271,17 +271,17 @@ def midSignature : Bytes := hex (
     "a1c87dcdd72845a23c28f702696b18ce6e7e21c30c278f4d1c76c35cf3969bc26f7829bd7a531d58cb1679edec8651e7" ++
     "f305fd40f4c97778")
 
-#guard midSignature.length = SIG ∧ midSignature.take 4 = [0x01, 0x02, 0x03, 0x04] ∧
-  ofLe (midSignature.take 4) = 0x04030201
+#guard midSignature.length = SIG ∧ midSignature.take 4 = [0x04, 0x03, 0x02, 0x01] ∧
+  toNat (midSignature.take 4) = 0x04030201
 
 #guard run (keys 0x04030200 0x04030202) = midPublicKey.take N ++ hex "896f13a035c67ed5980cc65e6c6f2458e0ae63b0a5bc4f0bdf9d52ab372843ed"
 
 #guard run (verify midPublicKey message midSignature)
 
 -- Rejected: the index with two of its bytes swapped (`0x03040201`, `0x04030102`).
-#guard !run (verify midPublicKey message ([0x01, 0x02, 0x04, 0x03] ++ midSignature.drop 4))
+#guard !run (verify midPublicKey message ([0x03, 0x04, 0x02, 0x01] ++ midSignature.drop 4))
 
-#guard !run (verify midPublicKey message ([0x02, 0x01, 0x03, 0x04] ++ midSignature.drop 4))
+#guard !run (verify midPublicKey message ([0x04, 0x03, 0x01, 0x02] ++ midSignature.drop 4))
 
 /-! ### Digit sums `T - 1` and `T + 1`: only the sum check rejects -/
 

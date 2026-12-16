@@ -7,17 +7,17 @@ import {ILeanXmss} from "./ILeanXmss.sol";
 
 /// @title LeanXmss
 /// @notice Typed internal library for verifying leanXMSS signatures against the canonical verifier runtime.
-/// @dev Calls the standalone verifier runtime (`evm/bytecode/leanxmss.hex`, 781 bytes, assembled from
+/// @dev Calls the standalone verifier runtime (`evm/bytecode/leanxmss.hex`, 757 bytes, assembled from
 ///      `evm/asm/main.eas` with geas v0.3.3). Callers should validate the verifier address once at
 ///      deployment via `requireValidVerifier` (or deploy via `LeanXmssDeployer`) so `extcodehash` is pinned
 ///      to `RUNTIME_CODEHASH`. Deployed bytecode uses PUSH0 (EIP-3855, Shanghai+).
 library LeanXmss {
-    /// @notice Exact byte length of a leanXMSS signature: leaf index (4, little-endian) || R (20) ||
+    /// @notice Exact byte length of a leanXMSS signature: leaf index (4, big-endian) || R (20) ||
     ///         80 chain values (1600) || 32 siblings (640).
     uint256 internal constant SIGNATURE_BYTES = 2264;
 
-    /// @notice Keccak-256 codehash of `evm/bytecode/leanxmss.hex` (781 bytes).
-    bytes32 internal constant RUNTIME_CODEHASH = 0xaefaf24b697c206ec197d491bb01bcb1bfe6803e0c3388b144108633b3ed1bfe;
+    /// @notice Keccak-256 codehash of `evm/bytecode/leanxmss.hex` (757 bytes).
+    bytes32 internal constant RUNTIME_CODEHASH = 0xc85cefb5e01a72b559e87e67fe07772e3e18fc04e62589275de3611736fbe955;
 
     /// @notice Thrown when a verifier address does not hold the exact expected runtime bytecode.
     error InvalidVerifierCodehash(address verifier, bytes32 actual, bytes32 expected);

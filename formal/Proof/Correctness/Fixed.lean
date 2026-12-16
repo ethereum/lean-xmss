@@ -323,7 +323,7 @@ theorem signTriesWith_some {A c h : ℕ} (P S prf : Bytes) {e : ℕ} {m sig : By
     (hsig : (signTriesWith f g A c h (2 ^ h)
       ⟨S, P, prf, tree f g P S h 0, (levels f g P S h).drop c⟩ e m).run.1 = some sig) :
     e < 2 ^ h ∧ m.length = MSG_LEN ∧ ∃ R x, R.length = N ∧
-      x = (digits f P (tree f g P S h 0) e m R).run ∧ x.sum = T ∧ sig = le 4 e ++ R ++
+      x = (digits f P (tree f g P S h 0) e m R).run ∧ x.sum = T ∧ sig = be 4 e ++ R ++
         ((List.range V).map fun i ↦ (chain f P e i (start g P S e i) 0 (x.getD i 0)).run).flatten ++
         ((List.range h).map fun z ↦ tree f g P S z (Nat.xor (e / 2 ^ z) 1)).flatten := by
   unfold signTriesWith at hsig
@@ -385,7 +385,7 @@ theorem wotsPkFromSig_parts (P S root : Bytes) (e : ℕ) {m R : Bytes} {x : List
 theorem verify_parts (P S : Bytes) (hP : P.length = N) {e : ℕ} (he : e < 2 ^ H) {m R : Bytes}
     (hm : m.length = MSG_LEN) (hR : R.length = N) {x : List ℕ}
     (hx : x = (digits f P (tree f g P S H 0) e m R).run) (hs : x.sum = T) :
-    (verify f (P ++ tree f g P S H 0) m (le 4 e ++ R ++
+    (verify f (P ++ tree f g P S H 0) m (be 4 e ++ R ++
       ((List.range V).map fun i ↦ (chain f P e i (start g P S e i) 0 (x.getD i 0)).run).flatten ++
       ((List.range H).map fun z ↦ tree f g P S z (Nat.xor (e / 2 ^ z) 1)).flatten)).run = true := by
   have hleaf := wotsPkFromSig_parts f g hg hf P S (tree f g P S H 0) e hx hs
@@ -407,24 +407,24 @@ theorem verify_parts (P S : Bytes) (hP : P.length = N) {e : ℕ} (he : e < 2 ^ H
     rw [flatten_length vals hvl, ← hvals, List.length_map, List.length_range]
   have hplen : pth.flatten.length = H * N := by
     rw [flatten_length pth hpl, ← hpth, List.length_map, List.length_range]
-  have hsig : (le 4 e ++ R ++ vals.flatten ++ pth.flatten).length = SIG := by
-    simp only [List.length_append, Calls.le_length, hR, hvlen, hplen]
+  have hsig : (be 4 e ++ R ++ vals.flatten ++ pth.flatten).length = SIG := by
+    simp only [List.length_append, Calls.be_length, hR, hvlen, hplen]
     rfl
   have hpk : (P ++ tree f g P S H 0).length = 2 * N := by
     rw [List.length_append, hP, hroot, Nat.two_mul]
-  have h4 : (le 4 e ++ R ++ vals.flatten ++ pth.flatten).take 4 = le 4 e := by
-    rw [List.append_assoc, List.append_assoc, List.take_left' (Calls.le_length 4 e)]
-  have hR' : ((le 4 e ++ R ++ vals.flatten ++ pth.flatten).drop 4).take N = R := by
-    rw [List.append_assoc, List.append_assoc, List.drop_left' (Calls.le_length 4 e),
+  have h4 : (be 4 e ++ R ++ vals.flatten ++ pth.flatten).take 4 = be 4 e := by
+    rw [List.append_assoc, List.append_assoc, List.take_left' (Calls.be_length 4 e)]
+  have hR' : ((be 4 e ++ R ++ vals.flatten ++ pth.flatten).drop 4).take N = R := by
+    rw [List.append_assoc, List.append_assoc, List.drop_left' (Calls.be_length 4 e),
       List.take_left' hR]
-  have hv' : ((le 4 e ++ R ++ vals.flatten ++ pth.flatten).drop (4 + N)).take (V * N) =
+  have hv' : ((be 4 e ++ R ++ vals.flatten ++ pth.flatten).drop (4 + N)).take (V * N) =
       vals.flatten := by
-    rw [List.append_assoc (le 4 e ++ R),
-      List.drop_left' (by rw [List.length_append, Calls.le_length, hR]), List.take_left' hvlen]
-  have hp' : (le 4 e ++ R ++ vals.flatten ++ pth.flatten).drop (4 + N + V * N) = pth.flatten :=
-    List.drop_left' (by rw [List.length_append, List.length_append, Calls.le_length, hR, hvlen])
-  have he' : ofLe (le 4 e) = e := by
-    rw [ofLe_le, Nat.mod_eq_of_lt]
+    rw [List.append_assoc (be 4 e ++ R),
+      List.drop_left' (by rw [List.length_append, Calls.be_length, hR]), List.take_left' hvlen]
+  have hp' : (be 4 e ++ R ++ vals.flatten ++ pth.flatten).drop (4 + N + V * N) = pth.flatten :=
+    List.drop_left' (by rw [List.length_append, List.length_append, Calls.be_length, hR, hvlen])
+  have he' : toNat (be 4 e) = e := by
+    rw [toNat_be, Nat.mod_eq_of_lt]
     exact he.trans_eq (by norm_num [H])
   have hclimb : (climb (treeNode f P) (tree f g P S 0 e) e (chunks pth.flatten N)).run =
       tree f g P S H 0 := by

@@ -132,7 +132,7 @@ def signTriesWith (A c h B : ℕ) (sk : SecretKey) (e : ℕ) (m : Bytes) : M (Op
       let starts ← wotsSecrets sh sk.P sk.S e
       let values ← starts.zipIdx.mapM fun (start, i) ↦ chain kh sk.P e i start 0 (x.getD i 0)
       let path ← pathWith kh sh c h sk e
-      pure (some (le 4 e ++ R ++ values.flatten ++ path.flatten), tries)
+      pure (some (be 4 e ++ R ++ values.flatten ++ path.flatten), tries)
 
 def signTries (sk : SecretKey) (e : ℕ) (m : Bytes) : M (Option Bytes × ℕ) :=
   signTriesWith kh sh ATTEMPTS CACHED H (2 ^ H) sk e m
@@ -141,7 +141,7 @@ def verify (pk m sig : Bytes) : M Bool := do
   if pk.length ≠ 2 * N ∨ m.length ≠ MSG_LEN ∨ sig.length ≠ SIG then pure false else do
     let P := pk.take N
     let root := pk.drop N
-    let e := ofLe (sig.take 4)
+    let e := toNat (sig.take 4)
     let some leaf ← wotsPkFromSig kh P root e m ((sig.drop 4).take N) ((sig.drop (4 + N)).take (V * N))
       | pure false
     let top ← climb (treeNode kh P) leaf e (chunks (sig.drop (4 + N + V * N)) N)

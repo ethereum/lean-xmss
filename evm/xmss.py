@@ -181,7 +181,7 @@ def keygen_range(S, first, last):
 
 
 def sign(sk, e, m):
-    """The signature of m at leaf index e: e (4 bytes, little-endian), the least randomizer from R0 on, big-endian
+    """The signature of m at leaf index e: e (4 bytes, big-endian), the least randomizer from R0 on, big-endian
     modulo 2^(8 N), whose digest has digits of sum T, the chains opened at its digits, the path. Never sign two
     messages at one leaf index."""
     S, P, prf, root, first, last, levels, surrogate = sk
@@ -198,14 +198,14 @@ def sign(sk, e, m):
     values = [chain(P, e, i, starts[i], 0, x[i]) for i in range(V)]
     path = [levels[z][(e >> z ^ 1) - (first >> z)] if 0 <= (e >> z ^ 1) - (first >> z) < len(levels[z])
             else surrogate(z, e >> z ^ 1) for z in range(H)]
-    return e.to_bytes(4, "little") + R + b"".join(values) + b"".join(path)
+    return e.to_bytes(4, "big") + R + b"".join(values) + b"".join(path)
 
 
 def verify(pk, m, sig):
     if len(pk) != 2 * N or len(m) != MSG_LEN or len(sig) != SIG:
         return False
     P, root = pk[:N], pk[N:]
-    e, R = int.from_bytes(sig[:4], "little"), sig[4:4 + N]
+    e, R = int.from_bytes(sig[:4], "big"), sig[4:4 + N]
     leaf = wots_pk_from_sig(P, root, e, m, R, chunks(sig[4 + N:4 + N + V * N], N))
     return leaf is not None and climb(P, leaf, e, chunks(sig[4 + N + V * N:], N)) == root
 
@@ -216,7 +216,7 @@ if __name__ == "__main__":
     pk, sk = keygen_range(bytes(32), 1024, 2047)
     m = bytes(range(MSG_LEN))
     sig = sign(sk, 1500, m)
-    assert len(sig) == SIG == 2264 and verify(pk, m, sig) and sig[:4] == (1500).to_bytes(4, "little")
-    assert not verify(pk, m, (1501).to_bytes(4, "little") + sig[4:])
+    assert len(sig) == SIG == 2264 and verify(pk, m, sig) and sig[:4] == (1500).to_bytes(4, "big")
+    assert not verify(pk, m, (1501).to_bytes(4, "big") + sig[4:])
     assert not verify(pk, m[::-1], sig) and not verify(pk, m, sig[:-1] + bytes([sig[-1] ^ 1]))
     print("ok: public key", pk.hex())

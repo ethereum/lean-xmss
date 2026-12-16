@@ -20,7 +20,7 @@ returning `bool`, using geas's `.selector(...)` builtin so both system contracts
 
 The public key P || root is two words, each value at the start of its word, whose 12 low bytes must be zero; the
 message is two words, m0 its bytes 0 to 31 and m1 its bytes 32 to 39 at the start of its word, whose 24 low bytes must
-be zero: a key and a message have one encoding. The leaf index e is the first 4 bytes of the signature, little-endian
+be zero: a key and a message have one encoding. The leaf index e is the first 4 bytes of the signature, big-endian
 (every 4-byte value is a leaf index of the tree of height 32). The signature must be where the ABI encoder puts it,
 the offset word 0xa0 (it starts at byte 0xc4 of the calldata). A bad signature, one of another length included, gives
 false; bad calldata (non-zero callvalue, wrong selector, low bytes of the key or of m1 that are not zero, another
@@ -28,7 +28,7 @@ offset, truncated or overflowing declared signature bytes) reverts. Both standar
 exact unpadded signature bytes (2,460 B) are accepted.
 
     calldata: selector (4) | P (32) | root (32) | m0 (32) | m1 (32) | 0xa0 (32) | 2,264 (32) | signature (2,264 [+ 8 pad])
-    signature: leaf index e (4, little-endian) | R (20) | 80 chain values (20 each) | 32 siblings (20 each, bottom first)
+    signature: leaf index e (4, big-endian) | R (20) | 80 chain values (20 each) | 32 siblings (20 each, bottom first)
 
 The gas of the verifier is that of a warm STATICCALL to it from a contract (callee runtime gas + 100; a cold account
 adds 2,500). A call whose digits sum to the target costs a base plus a cost for the digit of each chain (`gas_model`),
@@ -338,7 +338,7 @@ def main_eas_source():
 ;;;   0x64..0x84  m1          message bytes 32..{xmss.MSG_LEN - 1} left-aligned (low {32 - TAIL} bytes must be zero)
 ;;;   0x84..0xa4  sig offset  must be 0xa0 (signature bytes start at 0xc4)
 ;;;   0xa4..0xc4  sig length  must not overflow or exceed calldatasize; != {SIG} returns false
-;;;   0xc4..      sig         e (4, little-endian) || R ({N}) || {V} chain values ({V * N}) || {H} siblings ({H * N})
+;;;   0xc4..      sig         e (4, big-endian) || R ({N}) || {V} chain values ({V * N}) || {H} siblings ({H * N})
 ;;;
 ;;; Invalid signatures (wrong length, off-sum codeword, or root mismatch) return
 ;;; ABI `false` (32 zero bytes). Malformed calldata or non-zero callvalue reverts.
@@ -461,30 +461,11 @@ def main_eas_source():
     xor                      ; [len_diff, m1, P, root]
     jumpi @ret_false         ; [m1, P, root]
 
-    ;; The leaf index: the first 4 signature bytes, little-endian.
+    ;; The leaf index: the first 4 signature bytes, big-endian.
     push sig_at              ; [sig_at, m1, P, root]
     calldataload             ; [w, m1, P, root]
-    dup1                     ; [w, w, m1, P, root]
-    push 0                   ; [0, w, w, m1, P, root]
-    byte                     ; [b0, w, m1, P, root]
-    dup2                     ; [w, b0, w, m1, P, root]
-    push 1                   ; [1, w, b0, w, m1, P, root]
-    byte                     ; [b1, b0, w, m1, P, root]
-    push 8                   ; [8, b1, b0, w, m1, P, root]
-    shl                      ; [b1<<8, b0, w, m1, P, root]
-    or                       ; [e01, w, m1, P, root]
-    dup2                     ; [w, e01, w, m1, P, root]
-    push 2                   ; [2, w, e01, w, m1, P, root]
-    byte                     ; [b2, e01, w, m1, P, root]
-    push 16                  ; [16, b2, e01, w, m1, P, root]
-    shl                      ; [b2<<16, e01, w, m1, P, root]
-    or                       ; [e012, w, m1, P, root]
-    swap1                    ; [w, e012, m1, P, root]
-    push 3                   ; [3, w, e012, m1, P, root]
-    byte                     ; [b3, e012, m1, P, root]
-    push 24                  ; [24, b3, e012, m1, P, root]
-    shl                      ; [b3<<24, e012, m1, P, root]
-    or                       ; [e, m1, P, root]
+    push 224                 ; [224, w, m1, P, root]
+    shr                      ; [e, m1, P, root]
     swap1                    ; [m1, e, P, root]
 
 ;;; ----------------------------------------------------------------------------
@@ -838,7 +819,7 @@ pragma solidity ^0.8.20;
 /// @notice Interface of the standalone leanXMSS verifier runtime (`evm/bytecode/leanxmss.hex`).
 /// @dev Public key `P || root` is two `bytes{N}` values (low {32 - N} padding bytes on the wire must be zero);
 ///      message `m0 || m1` is {xmss.MSG_LEN} bytes (`bytes32` + `bytes{TAIL}`, low {32 - TAIL} padding bytes of `m1`
-///      must be zero); the {SIG}-byte signature, which begins with the 4-byte little-endian leaf index, must sit at
+///      must be zero); the {SIG}-byte signature, which begins with the 4-byte big-endian leaf index, must sit at
 ///      canonical ABI offset {SIG_AT - 36:#x} (calldata byte {SIG_AT:#x}). Invalid signatures (including wrong
 ///      lengths) return `false`; malformed calldata or non-zero `callvalue` reverts.
 interface ILeanXmss {{
@@ -869,7 +850,7 @@ import {{ILeanXmss}} from "./ILeanXmss.sol";
 ///      deployment via `requireValidVerifier` (or deploy via `LeanXmssDeployer`) so `extcodehash` is pinned
 ///      to `RUNTIME_CODEHASH`. Deployed bytecode uses PUSH0 (EIP-3855, Shanghai+).
 library LeanXmss {{
-    /// @notice Exact byte length of a leanXMSS signature: leaf index (4, little-endian) || R ({N}) ||
+    /// @notice Exact byte length of a leanXMSS signature: leaf index (4, big-endian) || R ({N}) ||
     ///         {V} chain values ({V * N}) || {H} siblings ({H * N}).
     uint256 internal constant SIGNATURE_BYTES = {SIG};
 
@@ -1095,7 +1076,7 @@ def test_source(vectors, rejected, root_cmp_rejected):
         (bool ok, uint256 used) = run(cd);
         require(!ok, "{label}: run accepted");
         // Must execute all chains and the Merkle path (reaching the final 160-bit root comparison),
-        // not exit early at the ~653-gas codeword check.
+        // not exit early at the ~600-gas codeword check.
         require(used > 15_000, "{label}: exited before final root comparison");
         require(!LeanXmss.verifyMemory(v, bytes{N}(hex"{pk[:N].hex()}"), bytes{N}(hex"{pk[N:].hex()}"),
             bytes32(hex"{m[:32].hex()}"), bytes{TAIL}(hex"{m[32:].hex()}"),
@@ -1453,7 +1434,7 @@ def make_vectors():
             vectors.append(("python_key%d_%d" % (key, j), pk, e, m, sig))
             if key == 1:
                 second_key = pk, sk, e, m, sig
-    check(vectors[-1][4][:4] == bytes([1, 2, 3, 4]), "the third key's leaf index is not 0x04030201")
+    check(vectors[-1][4][:4] == bytes([4, 3, 2, 1]), "the third key's leaf index is not 0x04030201")
 
     # Of the second key and its last message.
     pk, sk, e, m, sig = second_key
