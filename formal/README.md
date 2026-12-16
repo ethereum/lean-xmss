@@ -39,9 +39,13 @@ Bit security of hash-based signatures depends on which calls count as the advers
 Wagner and Wambsgans, [*The Exact Bit Security of Hash-Based Signatures*](https://eprint.iacr.org/2026/2626). Our
 definition is their *Definition 5*.
 
-Our SUF-CMA proof uses their counting mode `{q_H, q_Ver}`: `q` counts the adversary's calls to the random permutation
-oracle (`π` and `π⁻¹`), and also the 126 calls to `π` that are needed to verify the forgery (see `QueryKind`). In their
-most conservative mode, `{q_H}`, our bound becomes `(q + 126) / 2^159`.
+Our SUF-CMA proof uses their counting mode `{q_H, q_Ver}`. The budget includes the adversary's
+own calls to the permutation and its inverse, plus the 126 permutation calls needed to verify
+the forgery (see `QueryKind`).
+
+In their direct-only mode `{q_H}`, `q` counts only the adversary's own calls. Adding the 126
+verification calls to `q` in our theorem gives `(q + 126) / 2^159`, which is at most
+`q / 2^152` for every `q ≥ 1`.
 
 ## Check
 
