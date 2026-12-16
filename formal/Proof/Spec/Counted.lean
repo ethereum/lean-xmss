@@ -1,6 +1,7 @@
 module
 
 public import Scheme.Spec
+public import Proof.Spec.Bytes
 public import Model.Costs
 import all Batteries.Data.List.Basic
 

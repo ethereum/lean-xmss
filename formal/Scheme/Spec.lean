@@ -77,15 +77,8 @@ def shake256 (data : Bytes) (length : ℕ) : Perm Bytes :=
 def be (width x : ℕ) : Bytes :=
   (List.range width).reverse.map fun i ↦ (x / 256 ^ i).toUInt8
 
-/-- `x` on `width` bytes, little-endian. -/
-def le (width x : ℕ) : Bytes :=
-  (List.range width).map fun i ↦ (x / 256 ^ i).toUInt8
-
 /-- The number of a byte string, big-endian. -/
 def toNat (x : Bytes) : ℕ := x.foldl (fun n byte ↦ 256 * n + byte.toNat) 0
-
-/-- The number of a byte string, little-endian. -/
-def ofLe (x : Bytes) : ℕ := x.foldr (fun byte n ↦ byte.toNat + 256 * n) 0
 
 def chunks (x : Bytes) (size : ℕ) : List Bytes := x.toChunks size
 

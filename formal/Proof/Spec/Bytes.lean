@@ -8,13 +8,21 @@ public import Proof.Generic.HashSignatures
 /-!
 # Little- and big-endian bytes
 
-The spec's `le`, `ofLe`, `be` and `toNat` (`Scheme/Spec.lean`) and the proofs' `littleEndianBytes`
+The proofs' `le` and `ofLe` (here: the spec writes every integer big-endian), the spec's `be` and
+`toNat` (`Scheme/Spec.lean`), and the proofs' `littleEndianBytes`
 and `bigEndianBytes` (`Proof/Generic/HashSignatures.lean`): `littleEndianBytes n v = le n v.toNat`,
 `le n` reads back by `ofLe` modulo `256^n`, and the big-endian forms are the reversed little-endian
 ones.
 -/
 
 namespace leanXMSS.Spec
+
+/-- `x` on `width` bytes, little-endian. -/
+def le (width x : ℕ) : Bytes :=
+  (List.range width).map fun i ↦ (x / 256 ^ i).toUInt8
+
+/-- The number of a byte string, little-endian. -/
+def ofLe (x : Bytes) : ℕ := x.foldr (fun byte n ↦ byte.toNat + 256 * n) 0
 
 theorem le_length (n x : ℕ) : (le n x).length = n := by simp [le]
 
