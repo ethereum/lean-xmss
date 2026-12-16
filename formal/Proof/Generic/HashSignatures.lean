@@ -79,7 +79,7 @@ little-endian bit vector. -/
 def truncateHash (output : HashOutput) : Digest :=
   output.extractLsb' 0 digestBits
 
-/-- leanXMSS's public key `pk = (root, P)`. -/
+/-- leanXMSS's public key: its root and its parameter `P`, as bytes `P || root`. -/
 structure PublicKey where
   /-- The Merkle root over the key's one-time public keys. -/
   root : Digest
@@ -106,9 +106,9 @@ def ofLittleEndianBytes (byteCount : Nat) (bytes : List UInt8) : BitVec (8 * byt
 def ofBigEndianBytes (byteCount : Nat) (bytes : List UInt8) : BitVec (8 * byteCount) :=
   BitVec.ofNat (8 * byteCount) (bytes.foldl (fun acc byte ↦ 256 * acc + byte.toNat) 0)
 
-/-- `root || P`, 40 bytes. -/
+/-- `P || root`, 40 bytes. -/
 def PublicKey.toBytes (publicKey : PublicKey) : List UInt8 :=
-  littleEndianBytes 20 publicKey.root ++ littleEndianBytes 20 publicKey.parameter
+  littleEndianBytes 20 publicKey.parameter ++ littleEndianBytes 20 publicKey.root
 
 /-- `d_0 || ... || d_{n-1}`, 20 bytes each: a one-time key's chain ends, which its leaf hashes. -/
 def digestsPayload {n : Nat} (digests : Fin n → Digest) : HashInput :=

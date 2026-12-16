@@ -161,7 +161,7 @@ structure SecretKey where
   upper : List (List Bytes)
 
 /-- The key of the seed `S`: `P` and the randomizer's secret from one SHAKE256 call, whose input
-binds the key's first and last leaf index, `0` and `2^H - 1`; the public key is `root ‖ P`. Every
+binds the key's first and last leaf index, `0` and `2^H - 1`; the public key is `P ‖ root`. Every
 one of the `2^H` one-time keys is hashed. -/
 def keygen (S : Bytes) : Perm (Bytes × SecretKey) := do
   let o ← shake256 (TAG ++ List.replicate 4 0 ++ be 4 0 ++ be 4 (2 ^ H - 1) ++ adrs KEYS ++ S) (N + 32)
@@ -170,7 +170,7 @@ def keygen (S : Bytes) : Perm (Bytes × SecretKey) := do
   let leaves ← (List.range (2 ^ H)).mapM fun e ↦ wotsPk P S e
   let levels ← merkle (treeNode P) 0 H leaves
   let root := (levels.getD H []).getD 0 []
-  pure (root ++ P, ⟨S, P, prf, root, levels.drop CACHED⟩)
+  pure (P ++ root, ⟨S, P, prf, root, levels.drop CACHED⟩)
 
 /-- The least randomizer `R0 + c`, big-endian modulo `2^(8 N)`, `c` from `c` on, whose digits sum to
 `T`, with the digits, in `attempts` tries. -/
@@ -205,8 +205,8 @@ def sign (sk : SecretKey) (e : ℕ) (m : Bytes) : Perm (Option Bytes) := do
 
 def verify (pk m sig : Bytes) : Perm Bool := do
   if pk.length ≠ 2 * N ∨ m.length ≠ MSG_LEN ∨ sig.length ≠ SIG then pure false else do
-    let root := pk.take N
-    let P := pk.drop N
+    let P := pk.take N
+    let root := pk.drop N
     let e := ofLe (sig.take 4)
     let some leaf ← wotsPkFromSig P root e m ((sig.drop 4).take N) ((sig.drop (4 + N)).take (V * N))
       | pure false

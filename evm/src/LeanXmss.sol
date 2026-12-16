@@ -17,7 +17,7 @@ library LeanXmss {
     uint256 internal constant SIGNATURE_BYTES = 2264;
 
     /// @notice Keccak-256 codehash of `evm/bytecode/leanxmss.hex` (781 bytes).
-    bytes32 internal constant RUNTIME_CODEHASH = 0xbe4bd15338f144d69c6c101b759315ee9097619a6456b6e12d2ce58d33dd6625;
+    bytes32 internal constant RUNTIME_CODEHASH = 0xaefaf24b697c206ec197d491bb01bcb1bfe6803e0c3388b144108633b3ed1bfe;
 
     /// @notice Thrown when a verifier address does not hold the exact expected runtime bytecode.
     error InvalidVerifierCodehash(address verifier, bytes32 actual, bytes32 expected);
@@ -41,14 +41,14 @@ library LeanXmss {
     ///      this pure helper does not check `verifier.codehash`.
     function verify(
         ILeanXmss verifier,
-        bytes20 root,
         bytes20 P,
+        bytes20 root,
         bytes32 m0,
         bytes8 m1,
         bytes calldata sig
     ) internal pure returns (bool) {
         if (sig.length != SIGNATURE_BYTES) return false;
-        return verifier.verify(root, P, m0, m1, sig);
+        return verifier.verify(P, root, m0, m1, sig);
     }
 
     /// @notice Verifies `verifier.codehash == RUNTIME_CODEHASH` and then checks a 2264-byte calldata signature.
@@ -56,13 +56,13 @@ library LeanXmss {
     ///      if `verifier` does not hold the pinned runtime bytecode.
     function verifyChecked(
         address verifier,
-        bytes20 root,
         bytes20 P,
+        bytes20 root,
         bytes32 m0,
         bytes8 m1,
         bytes calldata sig
     ) internal view returns (bool) {
-        return verify(requireValidVerifier(verifier), root, P, m0, m1, sig);
+        return verify(requireValidVerifier(verifier), P, root, m0, m1, sig);
     }
 
     /// @notice Verifies a 2264-byte signature in memory for the 40-byte message `m0 || m1`.
@@ -70,13 +70,13 @@ library LeanXmss {
     ///      this pure helper does not check `verifier.codehash`.
     function verifyMemory(
         ILeanXmss verifier,
-        bytes20 root,
         bytes20 P,
+        bytes20 root,
         bytes32 m0,
         bytes8 m1,
         bytes memory sig
     ) internal pure returns (bool) {
         if (sig.length != SIGNATURE_BYTES) return false;
-        return verifier.verify(root, P, m0, m1, sig);
+        return verifier.verify(P, root, m0, m1, sig);
     }
 }

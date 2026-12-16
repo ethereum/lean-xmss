@@ -110,10 +110,10 @@ theorem runFixed_verify_enc (pk : PublicKey) (msg : Message) (sig : Generic.Sign
     simp only [encPublicKey, List.length_append, encDigest_length, encMessage, le_length,
       encSignature_length]
     decide
-  have hroot : (encPublicKey pk).take N = encDigest pk.root := List.take_left' (encDigest_length _)
-  have hP : (encPublicKey pk).drop N = encDigest pk.parameter := List.drop_left' (encDigest_length _)
+  have hP : (encPublicKey pk).take N = encDigest pk.parameter := List.take_left' (encDigest_length _)
+  have hroot : (encPublicKey pk).drop N = encDigest pk.root := List.drop_left' (encDigest_length _)
   rw [verify, ite_eq_right hcond]
-  simp only [runFixed_bind, hroot, hP, ofLe_take_encSignature, randomizer_encSignature,
+  simp only [runFixed_bind, hP, hroot, ofLe_take_encSignature, randomizer_encSignature,
     values_encSignature, chunks_flatMap_encDigest, path_encSignature, wotsPkFromSig,
     runFixed_digits]
   simp only [Verification.verify, otsLeaf, id_bind]

@@ -177,7 +177,7 @@ def keygen_range(S, first, last):
         return secrets(P, S, 1, adrs(SURROGATE, 0, z, j))[0]
     levels = merkle(P, first, [wots_pk(P, S, e) for e in range(first, last + 1)], H, surrogate)
     root = levels[H][0]
-    return root + P, (S, P, prf, root, first, last, levels, surrogate)
+    return P + root, (S, P, prf, root, first, last, levels, surrogate)
 
 
 def sign(sk, e, m):
@@ -204,7 +204,7 @@ def sign(sk, e, m):
 def verify(pk, m, sig):
     if len(pk) != 2 * N or len(m) != MSG_LEN or len(sig) != SIG:
         return False
-    root, P = pk[:N], pk[N:]
+    P, root = pk[:N], pk[N:]
     e, R = int.from_bytes(sig[:4], "little"), sig[4:4 + N]
     leaf = wots_pk_from_sig(P, root, e, m, R, chunks(sig[4 + N:4 + N + V * N], N))
     return leaf is not None and climb(P, leaf, e, chunks(sig[4 + N + V * N:], N)) == root

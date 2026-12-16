@@ -31,12 +31,12 @@ python3 scripts/check.py             # checks generated files, gas.json model/pr
 The standalone contract implements:
 
 ```solidity
-verify(bytes20 root, bytes20 P, bytes32 m0, bytes8 m1, bytes calldata sig) external pure returns (bool)
+verify(bytes20 P, bytes20 root, bytes32 m0, bytes8 m1, bytes calldata sig) external pure returns (bool)
 ```
 
 Selector: `0xfa09dd53` (computed in `asm/main.eas` via `.selector("verify(bytes20,bytes20,bytes32,bytes8,bytes)")`).
 
-- `root` and `P` are `bytes20` values (left-aligned in their 32-byte ABI words; low 12 bytes must be zero).
+- `P` and `root` are `bytes20` values (left-aligned in their 32-byte ABI words; low 12 bytes must be zero).
 - `m0 || m1` is the 40-byte message (`bytes32` + `bytes8`; low 24 bytes of `m1`'s word must be zero).
 - `sig` is the 2,264-byte signature `e || R || chain values || siblings`; its first 4 bytes are the leaf index `e`, little-endian.
 - `sig` must sit at canonical ABI offset `0xa0` (calldata byte `0xc4`).
@@ -63,9 +63,9 @@ contract Consumer {
     }
 
     function check(
-        bytes20 root, bytes20 P, bytes32 m0, bytes8 m1, bytes calldata sig
+        bytes20 P, bytes20 root, bytes32 m0, bytes8 m1, bytes calldata sig
     ) external view returns (bool) {
-        return LeanXmss.verify(verifier, root, P, m0, m1, sig);
+        return LeanXmss.verify(verifier, P, root, m0, m1, sig);
     }
 }
 ```
@@ -74,7 +74,7 @@ contract Consumer {
 
 This verifier implements the authoritative scheme in [formal/Scheme/Spec.lean](../formal/Scheme/Spec.lean) (20-byte hashes, `v = 80`, `T = 160`, 40-byte public keys and messages, the leaf index in the first 4 bytes of the signature (little-endian), 2,264-byte signatures — targeting EIP-8483 revisions aligned with 40-byte keys, e.g. `ethereum/EIPs#12927`). It is **not** wire-compatible with the earlier 18-byte / 72-chain / 1,894-byte EIP-8483 devnet-1 registration contracts.
 
-To call it via `STATICCALL` from an assembly caller, write the 196-byte ABI head (`selector || root || P || m0 || m1 || 0xa0 || 2264`) plus the 2,264-byte signature (`2,460` bytes total; trailing 8-byte zero pad is optional) to memory, pass return buffer `[0, 32)` (i.e. `retOffset = 0, retSize = 32`), and verify `success && returndatasize == 32 && mload(0) == 1`. Checking `returndatasize == 32` is mandatory because `STATICCALL` to an empty/undeployed account succeeds with `returndatasize == 0`.
+To call it via `STATICCALL` from an assembly caller, write the 196-byte ABI head (`selector || P || root || m0 || m1 || 0xa0 || 2264`) plus the 2,264-byte signature (`2,460` bytes total; trailing 8-byte zero pad is optional) to memory, pass return buffer `[0, 32)` (i.e. `retOffset = 0, retSize = 32`), and verify `success && returndatasize == 32 && mload(0) == 1`. Checking `returndatasize == 32` is mandatory because `STATICCALL` to an empty/undeployed account succeeds with `returndatasize == 0`.
 
 ## Gas
 

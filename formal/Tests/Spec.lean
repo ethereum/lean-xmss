@@ -43,9 +43,9 @@ def keys (first last : ℕ) : Perm Bytes :=
 
 /-- The verifier's steps without the length and sum checks: the digits' sum and the root reached. -/
 def rootOfAnySum (pk m sig : Bytes) : Perm (ℕ × Bytes) := do
-  let P := pk.drop N
+  let P := pk.take N
   let e := ofLe (sig.take 4)
-  let x ← digits P (pk.take N) e m ((sig.drop 4).take N)
+  let x ← digits P (pk.drop N) e m ((sig.drop 4).take N)
   let values := chunks ((sig.drop (4 + N)).take (V * N)) N
   let ends ← values.zipIdx.mapM fun (value, i) ↦ chain P e i value (x.getD i 0) (W - 1)
   let leaf ← th P (adrs WOTS_PK e) ends.flatten
@@ -54,7 +54,7 @@ def rootOfAnySum (pk m sig : Bytes) : Perm (ℕ × Bytes) := do
 
 /-! ### A signature of the pruned key over the leaf indices `0..=1023`, at `612` -/
 
-def lowPublicKey : Bytes := hex "0e61665e8237e574498b7d1612dcaaa81ca3b79e249b3f5c33cb7304617e77b817102e1ce1ee1322"
+def lowPublicKey : Bytes := hex "249b3f5c33cb7304617e77b817102e1ce1ee13220e61665e8237e574498b7d1612dcaaa81ca3b79e"
 
 def lowSignature : Bytes := hex (
     "640200000b9d9652873f67565bcbcc02be136d80ae59a3c0346e9891080311a90dbee5b8bd92afc1378f6afb973019a5" ++
@@ -106,7 +106,7 @@ def lowSignature : Bytes := hex (
     "bf8eceae8813ac3af819762073c11e925d1cdf3e31748f27a8e511e1708c2e5839e37f8540bb7a7490983e5a31a130ec" ++
     "3841ccf8b96318d3")
 
-def lowP : Bytes := lowPublicKey.drop N
+def lowP : Bytes := lowPublicKey.take N
 
 /-- The pruned key's randomizer's secret. -/
 def lowPrf : Bytes := hex "dea44d72c73a816bb5083bc19d6691181afdc11f53b8c887f837f8bd3bc70b37"
@@ -134,7 +134,7 @@ def lowPrf : Bytes := hex "dea44d72c73a816bb5083bc19d6691181afdc11f53b8c887f837f
 
 #guard !run (verify lowPublicKey message (lowSignature.modify 3 (· ^^^ 0x80)))
 
--- Rejected: one bit flipped in the key's root, in its parameter.
+-- Rejected: one bit flipped in the key's parameter, in its root.
 #guard !run (verify (lowPublicKey.modify 0 (· ^^^ 1)) message lowSignature)
 
 #guard !run (verify (lowPublicKey.modify N (· ^^^ 1)) message lowSignature)
@@ -154,7 +154,7 @@ def lowPrf : Bytes := hex "dea44d72c73a816bb5083bc19d6691181afdc11f53b8c887f837f
 
 /-! ### A signature of the pruned key over the last three leaf indices, at `2^32 - 1` -/
 
-def highPublicKey : Bytes := hex "51f2156e879d5ccadff172e9e3eada9d0b6e1d4d14bfbfbd68dd8b9c2a6a7742a8e607be430b8514"
+def highPublicKey : Bytes := hex "14bfbfbd68dd8b9c2a6a7742a8e607be430b851451f2156e879d5ccadff172e9e3eada9d0b6e1d4d"
 
 def highSignature : Bytes := hex (
     "ffffffff3ec7471fca52fc6329ece4ebba711388cc29a8aa0a42964d6f9c4b0e3afa8947f167ba4e576e5adf52050bcf" ++
@@ -206,7 +206,7 @@ def highSignature : Bytes := hex (
     "0d251aac3c965e0a62902e30652d0d3e972204f9089ee24786afd891f13ea737aa86924e684ede59fcfb3e8aafe0b263" ++
     "e9fc674f4ec00a8f")
 
-def highP : Bytes := highPublicKey.drop N
+def highP : Bytes := highPublicKey.take N
 
 #guard highSignature.length = SIG ∧ ofLe (highSignature.take 4) = 2 ^ H - 1
 
@@ -219,7 +219,7 @@ def highP : Bytes := highPublicKey.drop N
 /-! ### A signature at `0x04030201`, whose four bytes differ: the byte order of the leaf index -/
 
 /-- The pruned key over the leaf indices `0x04030200..=0x04030202`. -/
-def midPublicKey : Bytes := hex "17e2dd1941b15e128c51208b7ddede3ce7ca42c6d4ff70e8036cc3abd0672fe66760c173364ac482"
+def midPublicKey : Bytes := hex "d4ff70e8036cc3abd0672fe66760c173364ac48217e2dd1941b15e128c51208b7ddede3ce7ca42c6"
 
 def midSignature : Bytes := hex (
     "0102030437095336d37ebad6dea9ddc4a45ce8a4968da263cb569cf67a9a498f09b80de9cd84f0b3ce5fa83f1aa9ee00" ++
@@ -274,7 +274,7 @@ def midSignature : Bytes := hex (
 #guard midSignature.length = SIG ∧ midSignature.take 4 = [0x01, 0x02, 0x03, 0x04] ∧
   ofLe (midSignature.take 4) = 0x04030201
 
-#guard run (keys 0x04030200 0x04030202) = midPublicKey.drop N ++ hex "896f13a035c67ed5980cc65e6c6f2458e0ae63b0a5bc4f0bdf9d52ab372843ed"
+#guard run (keys 0x04030200 0x04030202) = midPublicKey.take N ++ hex "896f13a035c67ed5980cc65e6c6f2458e0ae63b0a5bc4f0bdf9d52ab372843ed"
 
 #guard run (verify midPublicKey message midSignature)
 
@@ -402,21 +402,21 @@ def opened (root R : Bytes) : Perm Bytes := do
 #guard [sum159Signature, sum161Signature].all fun sig ↦
   sig.length = SIG ∧ sig.take 4 = highSignature.take 4 ∧
     sig.drop (4 + N + V * N) = highSignature.drop (4 + N + V * N) ∧
-    run (opened (highPublicKey.take N) ((sig.drop 4).take N)) = (sig.drop (4 + N)).take (V * N)
+    run (opened (highPublicKey.drop N) ((sig.drop 4).take N)) = (sig.drop (4 + N)).take (V * N)
 
 -- The verifier rejects them, and the root they reach is the key's.
 #guard !run (verify highPublicKey message sum159Signature)
 
-#guard run (rootOfAnySum highPublicKey message sum159Signature) = (T - 1, highPublicKey.take N)
+#guard run (rootOfAnySum highPublicKey message sum159Signature) = (T - 1, highPublicKey.drop N)
 
 #guard !run (verify highPublicKey message sum161Signature)
 
-#guard run (rootOfAnySum highPublicKey message sum161Signature) = (T + 1, highPublicKey.take N)
+#guard run (rootOfAnySum highPublicKey message sum161Signature) = (T + 1, highPublicKey.drop N)
 
 /-! ### A root one bit away: only the root comparison rejects -/
 
 /-- `highPublicKey` with the last bit of its root flipped. -/
-def rootBitPublicKey : Bytes := hex "51f2156e879d5ccadff172e9e3eada9d0b6e1d4c14bfbfbd68dd8b9c2a6a7742a8e607be430b8514"
+def rootBitPublicKey : Bytes := hex "14bfbfbd68dd8b9c2a6a7742a8e607be430b851451f2156e879d5ccadff172e9e3eada9d0b6e1d4c"
 
 /-- `highSignature` with the randomizer replaced by the first from zero whose digits under the root
 of `rootBitPublicKey` sum to `T`, 22404, and the chains opened at those digits. -/
@@ -470,18 +470,18 @@ def rootBitSignature : Bytes := hex (
     "0d251aac3c965e0a62902e30652d0d3e972204f9089ee24786afd891f13ea737aa86924e684ede59fcfb3e8aafe0b263" ++
     "e9fc674f4ec00a8f")
 
-#guard rootBitPublicKey = highPublicKey.modify (N - 1) (· ^^^ 1)
+#guard rootBitPublicKey = highPublicKey.modify (2 * N - 1) (· ^^^ 1)
 
 #guard rootBitSignature.length = SIG ∧ rootBitSignature.take 4 = highSignature.take 4 ∧
   (rootBitSignature.drop 4).take N = be N 22404 ∧
   rootBitSignature.drop (4 + N + V * N) = highSignature.drop (4 + N + V * N) ∧
-  run (opened (rootBitPublicKey.take N) ((rootBitSignature.drop 4).take N)) =
+  run (opened (rootBitPublicKey.drop N) ((rootBitSignature.drop 4).take N)) =
     (rootBitSignature.drop (4 + N)).take (V * N)
 
 -- The verifier rejects it under that key: the digits sum to `T`, and the root reached is one bit away.
 #guard !run (verify rootBitPublicKey message rootBitSignature)
 
-#guard run (rootOfAnySum rootBitPublicKey message rootBitSignature) = (T, highPublicKey.take N)
+#guard run (rootOfAnySum rootBitPublicKey message rootBitSignature) = (T, highPublicKey.drop N)
 
 -- The root is hashed into the digits: under that key, `highSignature`'s digits no longer sum to `T`.
 #guard (run (rootOfAnySum rootBitPublicKey message highSignature)).1 ≠ T
@@ -527,12 +527,12 @@ def lowNodes : List Bytes := run ((List.range (H - CACHED)).foldlM (fun nodes k 
 /-- The pruned key as a secret key of the specification: level `10 + k` holds its nodes at `0` and
 `1`, the top level the root. -/
 def lowSecretKey : SecretKey :=
-  ⟨seed, lowP, lowPrf, lowPublicKey.take N,
+  ⟨seed, lowP, lowPrf, lowPublicKey.drop N,
     (List.range (H - CACHED)).map (fun k ↦ [lowNodes.getD k [], surrogates.getD k []]) ++
       [[lowNodes.getD (H - CACHED) []]]⟩
 
 -- The nodes reach the root, and the surrogates are the signature's path from level 10 up.
-#guard lowNodes.length = H - CACHED + 1 ∧ lowNodes.getLastD [] = lowPublicKey.take N
+#guard lowNodes.length = H - CACHED + 1 ∧ lowNodes.getLastD [] = lowPublicKey.drop N
 
 #guard (chunks (lowSignature.drop (4 + N + V * N)) N).drop CACHED = surrogates
 
@@ -544,9 +544,9 @@ def R0 : Bytes := hex "0b9d9652873f67565bcbcc02be136d80ae59a3b9"
 -- The search of `sign`: 8 attempts, the randomizer `R0 + 7`.
 #guard toNat ((lowSignature.drop 4).take N) = toNat R0 + 7
 
-#guard run (randomizer lowP (lowPublicKey.take N) 612 message (toNat R0) 7 0) = none
+#guard run (randomizer lowP (lowPublicKey.drop N) 612 message (toNat R0) 7 0) = none
 
-#guard (run (randomizer lowP (lowPublicKey.take N) 612 message (toNat R0) ATTEMPTS 0)).map (·.1) =
+#guard (run (randomizer lowP (lowPublicKey.drop N) 612 message (toNat R0) ATTEMPTS 0)).map (·.1) =
   some ((lowSignature.drop 4).take N)
 
 -- `sign` reproduces `xmss.py`'s signature: the one evaluation that rebuilds `2^10` one-time keys.

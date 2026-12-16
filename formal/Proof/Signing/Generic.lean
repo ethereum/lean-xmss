@@ -91,7 +91,7 @@ def keygenWith (n h c : ℕ) (S : Bytes) : M (Bytes × SecretKey) := do
   let leaves ← (List.range n).mapM fun e ↦ wotsPk kh sh P S e
   let levels ← merkle (treeNode kh P) 0 h leaves
   let root := (levels.getD h []).getD 0 []
-  pure (root ++ P, ⟨S, P, prf, root, levels.drop c⟩)
+  pure (P ++ root, ⟨S, P, prf, root, levels.drop c⟩)
 
 def keygen (S : Bytes) : M (Bytes × SecretKey) := keygenWith kh sh (2 ^ H) H CACHED S
 
@@ -139,8 +139,8 @@ def signTries (sk : SecretKey) (e : ℕ) (m : Bytes) : M (Option Bytes × ℕ) :
 
 def verify (pk m sig : Bytes) : M Bool := do
   if pk.length ≠ 2 * N ∨ m.length ≠ MSG_LEN ∨ sig.length ≠ SIG then pure false else do
-    let root := pk.take N
-    let P := pk.drop N
+    let P := pk.take N
+    let root := pk.drop N
     let e := ofLe (sig.take 4)
     let some leaf ← wotsPkFromSig kh P root e m ((sig.drop 4).take N) ((sig.drop (4 + N)).take (V * N))
       | pure false

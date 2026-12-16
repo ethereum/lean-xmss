@@ -123,7 +123,7 @@ def levels (P S : Bytes) (h : ℕ) : List (List Bytes) :=
 theorem keygenWith_run (S : Bytes) (h c : ℕ) :
     (keygenWith f g (2 ^ h) h c S).run =
       let o := (g (keysInput S) .keys).run
-      (tree f g (o.take N) S h 0 ++ o.take N,
+      (o.take N ++ tree f g (o.take N) S h 0,
         ⟨S, o.take N, o.drop N, tree f g (o.take N) S h 0, (levels f g (o.take N) S h).drop c⟩) := by
   simp only [keygenWith, Id.run_bind, Id.run_pure, List.idRun_mapM]
   have hleaves : ∀ (P : Bytes), ((List.range (2 ^ h)).map fun e ↦ (wotsPk f g P S e).run) =
@@ -385,7 +385,7 @@ theorem wotsPkFromSig_parts (P S root : Bytes) (e : ℕ) {m R : Bytes} {x : List
 theorem verify_parts (P S : Bytes) (hP : P.length = N) {e : ℕ} (he : e < 2 ^ H) {m R : Bytes}
     (hm : m.length = MSG_LEN) (hR : R.length = N) {x : List ℕ}
     (hx : x = (digits f P (tree f g P S H 0) e m R).run) (hs : x.sum = T) :
-    (verify f (tree f g P S H 0 ++ P) m (le 4 e ++ R ++
+    (verify f (P ++ tree f g P S H 0) m (le 4 e ++ R ++
       ((List.range V).map fun i ↦ (chain f P e i (start g P S e i) 0 (x.getD i 0)).run).flatten ++
       ((List.range H).map fun z ↦ tree f g P S z (Nat.xor (e / 2 ^ z) 1)).flatten)).run = true := by
   have hleaf := wotsPkFromSig_parts f g hg hf P S (tree f g P S H 0) e hx hs
@@ -410,8 +410,8 @@ theorem verify_parts (P S : Bytes) (hP : P.length = N) {e : ℕ} (he : e < 2 ^ H
   have hsig : (le 4 e ++ R ++ vals.flatten ++ pth.flatten).length = SIG := by
     simp only [List.length_append, Calls.le_length, hR, hvlen, hplen]
     rfl
-  have hpk : (tree f g P S H 0 ++ P).length = 2 * N := by
-    rw [List.length_append, hroot, hP, Nat.two_mul]
+  have hpk : (P ++ tree f g P S H 0).length = 2 * N := by
+    rw [List.length_append, hP, hroot, Nat.two_mul]
   have h4 : (le 4 e ++ R ++ vals.flatten ++ pth.flatten).take 4 = le 4 e := by
     rw [List.append_assoc, List.append_assoc, List.take_left' (Calls.le_length 4 e)]
   have hR' : ((le 4 e ++ R ++ vals.flatten ++ pth.flatten).drop 4).take N = R := by
@@ -431,7 +431,7 @@ theorem verify_parts (P S : Bytes) (hP : P.length = N) {e : ℕ} (he : e < 2 ^ H
     rw [chunks_flatten (by decide) pth hpl, ← hpth, climb_run, Nat.div_eq_of_lt he]
   unfold verify
   rw [ite_eq_right (by rw [hpk, hm, hsig]; simp)]
-  simp only [Id.run_bind, List.take_left' hroot, List.drop_left' hroot, h4, hR', hv', hp', he',
+  simp only [Id.run_bind, List.take_left' hP, List.drop_left' hP, h4, hR', hv', hp', he',
     hleaf, hclimb, Id.run_pure, beq_self_eq_true]
 
 /-- **A signature that the signer returns verifies**, under the keys of the seed, whatever the

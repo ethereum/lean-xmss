@@ -31,8 +31,8 @@ def encDigest (d : Digest) : Bytes := le N d.toNat
 /-- 20 bytes as a hash value. -/
 def decDigest (l : Bytes) : Digest := ofBytes 20 l
 
-/-- A public key as `root ‖ P`. -/
-def encPublicKey (pk : PublicKey) : Bytes := encDigest pk.root ++ encDigest pk.parameter
+/-- A public key as `P ‖ root`. -/
+def encPublicKey (pk : PublicKey) : Bytes := encDigest pk.parameter ++ encDigest pk.root
 
 /-- A 32-byte seed as the proofs' seed. -/
 def decSeed (s : Vector UInt8 32) : MasterSeed := ofBytes 32 s.toList

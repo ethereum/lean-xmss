@@ -9,8 +9,8 @@
 ;;;
 ;;; Calldata layout:
 ;;;   0x00..0x04  selector    .selector("verify(bytes20,bytes20,bytes32,bytes8,bytes)")
-;;;   0x04..0x24  root        20 bytes left-aligned (low 12 bytes must be zero)
-;;;   0x24..0x44  P           20 bytes left-aligned (low 12 bytes must be zero)
+;;;   0x04..0x24  P           20 bytes left-aligned (low 12 bytes must be zero)
+;;;   0x24..0x44  root        20 bytes left-aligned (low 12 bytes must be zero)
 ;;;   0x44..0x64  m0          message bytes 0..31
 ;;;   0x64..0x84  m1          message bytes 32..39 left-aligned (low 24 bytes must be zero)
 ;;;   0x84..0xa4  sig offset  must be 0xa0 (signature bytes start at 0xc4)
@@ -88,13 +88,13 @@
     jumpi @revert            ; []
 
     ;; Load root, P, m1 and check canonical zero padding + offset 0xa0 in one branch.
-    push 0x04                ; [0x04]
+    push 0x24                ; [0x24]
     calldataload             ; [root]
     dup1                     ; [root, root]
     push 160                 ; [160, root, root]
     shl                      ; [pad, root]
 
-    push 0x24                ; [0x24, pad, root]
+    push 0x04                ; [0x04, pad, root]
     calldataload             ; [P, pad, root]
     dup1                     ; [P, P, pad, root]
     push 160                 ; [160, P, P, pad, root]
@@ -404,8 +404,8 @@ level:                       ; [lvl, e, node]
     pop                      ; [parent, node]
     pop                      ; [node]
 
-    ;; Compare the top 20 bytes of node with calldata root (at 0x04) branchlessly.
-    push 0x04                ; [0x04, node]
+    ;; Compare the top 20 bytes of node with calldata root (at 0x24) branchlessly.
+    push 0x24                ; [0x24, node]
     calldataload             ; [root, node]
     xor                      ; [diff]
     push 96                  ; [96, diff]

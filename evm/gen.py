@@ -14,11 +14,11 @@ depend on the range, and the specification's key, over every leaf index, hashes 
 
 asm/main.eas is the canonical standalone verifier in geas (`#pragma target "prague"`), assembled with pinned geas
 v0.3.3 into bytecode/leanxmss.hex; asm/ctor.eas wraps it in a 10-byte Prague constructor (bytecode/leanxmss_initcode.hex).
-It implements the standard Solidity ABI `verify(bytes20 root, bytes20 P, bytes32 m0, bytes8 m1, bytes sig)`
+It implements the standard Solidity ABI `verify(bytes20 P, bytes20 root, bytes32 m0, bytes8 m1, bytes sig)`
 returning `bool`, using geas's `.selector(...)` builtin so both system contracts (via STATICCALL) and Solidity callers
 (via src/ILeanXmss.sol, src/LeanXmss.sol and src/LeanXmssDeployer.sol) call the same deployed verifier bytecode.
 
-The public key root || P is two words, each value at the start of its word, whose 12 low bytes must be zero; the
+The public key P || root is two words, each value at the start of its word, whose 12 low bytes must be zero; the
 message is two words, m0 its bytes 0 to 31 and m1 its bytes 32 to 39 at the start of its word, whose 24 low bytes must
 be zero: a key and a message have one encoding. The leaf index e is the first 4 bytes of the signature, little-endian
 (every 4-byte value is a leaf index of the tree of height 32). The signature must be where the ABI encoder puts it,
@@ -27,7 +27,7 @@ false; bad calldata (non-zero callvalue, wrong selector, low bytes of the key or
 offset, truncated or overflowing declared signature bytes) reverts. Both standard ABI-padded calldata (2,468 B) and
 exact unpadded signature bytes (2,460 B) are accepted.
 
-    calldata: selector (4) | root (32) | P (32) | m0 (32) | m1 (32) | 0xa0 (32) | 2,264 (32) | signature (2,264 [+ 8 pad])
+    calldata: selector (4) | P (32) | root (32) | m0 (32) | m1 (32) | 0xa0 (32) | 2,264 (32) | signature (2,264 [+ 8 pad])
     signature: leaf index e (4, little-endian) | R (20) | 80 chain values (20 each) | 32 siblings (20 each, bottom first)
 
 The gas of the verifier is that of a warm STATICCALL to it from a contract (callee runtime gas + 100; a cold account
@@ -332,8 +332,8 @@ def main_eas_source():
 ;;;
 ;;; Calldata layout:
 ;;;   0x00..0x04  selector    .selector("{ABI_SIGNATURE}")
-;;;   0x04..0x24  root        {N} bytes left-aligned (low {32 - N} bytes must be zero)
-;;;   0x24..0x44  P           {N} bytes left-aligned (low {32 - N} bytes must be zero)
+;;;   0x04..0x24  P           {N} bytes left-aligned (low {32 - N} bytes must be zero)
+;;;   0x24..0x44  root        {N} bytes left-aligned (low {32 - N} bytes must be zero)
 ;;;   0x44..0x64  m0          message bytes 0..31
 ;;;   0x64..0x84  m1          message bytes 32..{xmss.MSG_LEN - 1} left-aligned (low {32 - TAIL} bytes must be zero)
 ;;;   0x84..0xa4  sig offset  must be 0xa0 (signature bytes start at 0xc4)
@@ -411,13 +411,13 @@ def main_eas_source():
     jumpi @revert            ; []
 
     ;; Load root, P, m1 and check canonical zero padding + offset 0xa0 in one branch.
-    push 0x04                ; [0x04]
+    push 0x24                ; [0x24]
     calldataload             ; [root]
     dup1                     ; [root, root]
     push {8 * N}             ; [160, root, root]
     shl                      ; [pad, root]
 
-    push 0x24                ; [0x24, pad, root]
+    push 0x04                ; [0x04, pad, root]
     calldataload             ; [P, pad, root]
     dup1                     ; [P, P, pad, root]
     push {8 * N}             ; [160, P, P, pad, root]
@@ -727,8 +727,8 @@ level:                       ; [lvl, e, node]
     pop                      ; [parent, node]
     pop                      ; [node]
 
-    ;; Compare the top {N} bytes of node with calldata root (at 0x04) branchlessly.
-    push 0x04                ; [0x04, node]
+    ;; Compare the top {N} bytes of node with calldata root (at 0x24) branchlessly.
+    push 0x24                ; [0x24, node]
     calldataload             ; [root, node]
     xor                      ; [diff]
     push {shift}             ; [96, diff]
@@ -836,15 +836,15 @@ pragma solidity ^0.8.20;
 
 /// @title ILeanXmss
 /// @notice Interface of the standalone leanXMSS verifier runtime (`evm/bytecode/leanxmss.hex`).
-/// @dev Public key `root || P` is two `bytes{N}` values (low {32 - N} padding bytes on the wire must be zero);
+/// @dev Public key `P || root` is two `bytes{N}` values (low {32 - N} padding bytes on the wire must be zero);
 ///      message `m0 || m1` is {xmss.MSG_LEN} bytes (`bytes32` + `bytes{TAIL}`, low {32 - TAIL} padding bytes of `m1`
 ///      must be zero); the {SIG}-byte signature, which begins with the 4-byte little-endian leaf index, must sit at
 ///      canonical ABI offset {SIG_AT - 36:#x} (calldata byte {SIG_AT:#x}). Invalid signatures (including wrong
 ///      lengths) return `false`; malformed calldata or non-zero `callvalue` reverts.
 interface ILeanXmss {{
     function verify(
-        bytes{N} root,
         bytes{N} P,
+        bytes{N} root,
         bytes32 m0,
         bytes{TAIL} m1,
         bytes calldata sig
@@ -898,14 +898,14 @@ library LeanXmss {{
     ///      this pure helper does not check `verifier.codehash`.
     function verify(
         ILeanXmss verifier,
-        bytes{N} root,
         bytes{N} P,
+        bytes{N} root,
         bytes32 m0,
         bytes{TAIL} m1,
         bytes calldata sig
     ) internal pure returns (bool) {{
         if (sig.length != SIGNATURE_BYTES) return false;
-        return verifier.verify(root, P, m0, m1, sig);
+        return verifier.verify(P, root, m0, m1, sig);
     }}
 
     /// @notice Verifies `verifier.codehash == RUNTIME_CODEHASH` and then checks a {SIG}-byte calldata signature.
@@ -913,13 +913,13 @@ library LeanXmss {{
     ///      if `verifier` does not hold the pinned runtime bytecode.
     function verifyChecked(
         address verifier,
-        bytes{N} root,
         bytes{N} P,
+        bytes{N} root,
         bytes32 m0,
         bytes{TAIL} m1,
         bytes calldata sig
     ) internal view returns (bool) {{
-        return verify(requireValidVerifier(verifier), root, P, m0, m1, sig);
+        return verify(requireValidVerifier(verifier), P, root, m0, m1, sig);
     }}
 
     /// @notice Verifies a {SIG}-byte signature in memory for the {xmss.MSG_LEN}-byte message `m0 || m1`.
@@ -927,14 +927,14 @@ library LeanXmss {{
     ///      this pure helper does not check `verifier.codehash`.
     function verifyMemory(
         ILeanXmss verifier,
-        bytes{N} root,
         bytes{N} P,
+        bytes{N} root,
         bytes32 m0,
         bytes{TAIL} m1,
         bytes memory sig
     ) internal pure returns (bool) {{
         if (sig.length != SIGNATURE_BYTES) return false;
-        return verifier.verify(root, P, m0, m1, sig);
+        return verifier.verify(P, root, m0, m1, sig);
     }}
 }}
 """
@@ -1064,7 +1064,7 @@ def test_source(vectors, rejected, root_cmp_rejected):
     exercising the full 160-bit width of the final root comparison)."""
     at_len = SIG_AT - 32                        # the length word of the signature in the calldata
 
-    def args(pk, m):                            # root, P, m0, m1
+    def args(pk, m):                            # P, root, m0, m1
         return (f'bytes{N}(hex"{pk[:N].hex()}"), bytes{N}(hex"{pk[N:].hex()}"), '
                 f'bytes32(hex"{m[:32].hex()}"), bytes{TAIL}(hex"{m[32:].hex()}")')
 
@@ -1152,13 +1152,13 @@ contract LeanXmssTest {{
 
     /// External trampoline to exercise the `bytes calldata` overload of `LeanXmss.verify`.
     function verifyViaCalldataLib(
-        bytes{N} root,
         bytes{N} P,
+        bytes{N} root,
         bytes32 m0,
         bytes{TAIL} m1,
         bytes calldata sig
     ) external view returns (bool) {{
-        return LeanXmss.verify(v, root, P, m0, m1, sig);
+        return LeanXmss.verify(v, P, root, m0, m1, sig);
     }}
 
     /// The call with one bit of its calldata flipped (byte `pos`, bit `bit`) is rejected: it reverts if `revert_`,
@@ -1170,16 +1170,16 @@ contract LeanXmssTest {{
         cd[pos] ^= bytes1(uint8(1 << bit));
     }}
 
-    function check(string memory label, bytes{N} root, bytes{N} P, bytes32 m0, bytes{TAIL} m1, bytes memory sig) internal {{
-        bytes memory cd = abi.encodeCall(v.verify, (root, P, m0, m1, sig));
+    function check(string memory label, bytes{N} P, bytes{N} root, bytes32 m0, bytes{TAIL} m1, bytes memory sig) internal {{
+        bytes memory cd = abi.encodeCall(v.verify, (P, root, m0, m1, sig));
         (bool ok,) = run(cd);                      // warms both accounts
         require(ok, "a valid signature is rejected");
         uint256 used;
         (ok, used) = run(cd);
         require(ok);
-        require(LeanXmss.verifyMemory(v, root, P, m0, m1, sig),
+        require(LeanXmss.verifyMemory(v, P, root, m0, m1, sig),
             "LeanXmss.verifyMemory rejected valid sig");
-        require(this.verifyViaCalldataLib(root, P, m0, m1, sig),
+        require(this.verifyViaCalldataLib(P, root, m0, m1, sig),
             "LeanXmss.verify (calldata) rejected valid sig");
         uint256 zeros;
         for (uint256 i = 0; i < cd.length; i++) if (cd[i] == 0) zeros++;
@@ -1187,21 +1187,21 @@ contract LeanXmssTest {{
         emit log_named_uint(string.concat(label, ": calldata bytes"), cd.length);
         emit log_named_uint(string.concat(label, ": calldata zero bytes"), zeros);
         emit log_named_uint(string.concat(label, ": execution gas (call, warm)"), used);
-        // the calldata: selector, root at 4, P at 36, m0 at 68, m1 at 100, offset at 132, length at {at_len},
+        // the calldata: selector, P at 4, root at 36, m0 at 68, m1 at 100, offset at 132, length at {at_len},
         // the signature at {SIG_AT} (its leaf index first)
-        // every bit of root, P, m0 and m1: of the {N} bytes of root and P, of m0 and of the {TAIL} bytes of m1, false;
-        // of the {32 - N} low bytes of root and P and the {32 - TAIL} low bytes of m1, a revert
+        // every bit of P, root, m0 and m1: of the {N} bytes of P and root, of m0 and of the {TAIL} bytes of m1, false;
+        // of the {32 - N} low bytes of P and root and the {32 - TAIL} low bytes of m1, a revert
         for (uint256 i = 0; i < 1024; i++)
             flipped(cd, 4 + i / 8, i % 8,
                 (i < 512 && (i / 8) % 32 >= {N}) ||
                 (i >= 768 && (i / 8) % 32 >= {TAIL}));
-        reverts(abi.encodePacked(v.verify.selector, bytes32(root) | bytes32(uint256(type(uint{8 * (32 - N)}).max)),
-                bytes32(P), m0, bytes32(m1), uint256({SIG_AT - 36:#x}), uint256(sig.length), sig),
+        reverts(abi.encodePacked(v.verify.selector, bytes32(P), bytes32(root) | bytes32(uint256(type(uint{8 * (32 - N)}).max)),
+                m0, bytes32(m1), uint256({SIG_AT - 36:#x}), uint256(sig.length), sig),
             "a root with its low bytes set does not revert");
-        reverts(abi.encodePacked(v.verify.selector, bytes32(root), bytes32(P) | bytes32(uint256(type(uint{8 * (32 - N)}).max)),
+        reverts(abi.encodePacked(v.verify.selector, bytes32(P) | bytes32(uint256(type(uint{8 * (32 - N)}).max)), bytes32(root),
                 m0, bytes32(m1), uint256({SIG_AT - 36:#x}), uint256(sig.length), sig),
             "a P with its low bytes set does not revert");
-        reverts(abi.encodePacked(v.verify.selector, bytes32(root), bytes32(P), m0,
+        reverts(abi.encodePacked(v.verify.selector, bytes32(P), bytes32(root), m0,
                 bytes32(m1) | bytes32(uint256(type(uint{8 * (32 - TAIL)}).max)), uint256({SIG_AT - 36:#x}), uint256(sig.length), sig),
             "an m1 with its low bytes set does not revert");
         // a bit of every byte of the signature, and every bit of its leaf index
@@ -1234,18 +1234,18 @@ contract LeanXmssTest {{
         (ok,) = run(cd);
         require(ok);
         // the signature at another offset, a word after its place: valid ABI, but not the verifier's
-        reverts(abi.encodePacked(v.verify.selector, bytes32(root), bytes32(P), m0, bytes32(m1),
+        reverts(abi.encodePacked(v.verify.selector, bytes32(P), bytes32(root), m0, bytes32(m1),
                 uint256({SIG_AT - 4:#x}), uint256(0), len, sig),
             "a signature at another offset does not revert");
         // and re-encoded: one byte more, one byte less
-        refused(abi.encodeCall(v.verify, (root, P, m0, m1, bytes.concat(sig, hex"00"))), "a longer signature is accepted");
-        require(!LeanXmss.verifyMemory(v, root, P, m0, m1, bytes.concat(sig, hex"00")),
+        refused(abi.encodeCall(v.verify, (P, root, m0, m1, bytes.concat(sig, hex"00"))), "a longer signature is accepted");
+        require(!LeanXmss.verifyMemory(v, P, root, m0, m1, bytes.concat(sig, hex"00")),
             "library accepted longer signature");
         assembly {{
             mstore(sig, sub(mload(sig), 1))
         }}
-        refused(abi.encodeCall(v.verify, (root, P, m0, m1, sig)), "a shorter signature is accepted");
-        require(!LeanXmss.verifyMemory(v, root, P, m0, m1, sig),
+        refused(abi.encodeCall(v.verify, (P, root, m0, m1, sig)), "a shorter signature is accepted");
+        require(!LeanXmss.verifyMemory(v, P, root, m0, m1, sig),
             "library accepted shorter signature");
     }}
 
@@ -1365,24 +1365,24 @@ contract LeanXmssTest {{
 
     function verifyCheckedExternal(
         address verifier,
-        bytes{N} root,
         bytes{N} P,
+        bytes{N} root,
         bytes32 m0,
         bytes{TAIL} m1,
         bytes calldata sig
     ) external view returns (bool) {{
-        return LeanXmss.verifyChecked(verifier, root, P, m0, m1, sig);
+        return LeanXmss.verifyChecked(verifier, P, root, m0, m1, sig);
     }}
 
     function verifyMemoryAgainst(
         ILeanXmss target,
-        bytes{N} root,
         bytes{N} P,
+        bytes{N} root,
         bytes32 m0,
         bytes{TAIL} m1,
         bytes memory sig
     ) external pure returns (bool) {{
-        return LeanXmss.verifyMemory(target, root, P, m0, m1, sig);
+        return LeanXmss.verifyMemory(target, P, root, m0, m1, sig);
     }}
 {cases}
     /// The sum of the digits as the verifier takes it (evm/gen.py: digit_sum).
@@ -1458,7 +1458,7 @@ def make_vectors():
     # Of the second key and its last message.
     pk, sk, e, m, sig = second_key
     S, P, prf = sk[:3]
-    root = pk[:N]
+    root = pk[N:]
     rejected = []
     R0 = int.from_bytes(xmss.keccak256(prf + P + xmss.FRAME + m + xmss.be32(e))[:N], "big")
     starts = xmss.wots_secrets(P, S, e)
@@ -1493,8 +1493,8 @@ def make_vectors():
     # The key with its root one bit away, with the valid signature: a bit in every byte of the root, and its last.
     for bit in sorted({8 * byte + byte % 8 for byte in range(N)} | {8 * N - 1}):
         other = (int.from_bytes(root, "big") ^ (1 << bit)).to_bytes(N, "big")
-        check(not xmss.verify(other + P, m, sig), f"root bit {bit} vector verified")
-        rejected.append(("python_root_bit%d" % bit, other + P, e, m, sig))
+        check(not xmss.verify(P + other, m, sig), f"root bit {bit} vector verified")
+        rejected.append(("python_root_bit%d" % bit, P + other, e, m, sig))
     # Targeted final-root-comparison width vectors: sum-T digests under an altered root differing by a single bit
     # (LSB/MSB of the final byte, LSB of byte 18, and MSB of byte 0), opened with the real key/path so the verifier
     # executes every chain and Merkle level and must reject solely at the 160-bit root comparison.
@@ -1505,14 +1505,14 @@ def make_vectors():
         while sum(x := xmss.digits(P, other, e, m, R := ((R0 + c) % 2**(8 * N)).to_bytes(N, "big"))) != T:
             c += 1
         forged = sig[:at_r] + R + b"".join(xmss.chain(P, e, i, starts[i], 0, x[i]) for i in range(V)) + sig[at_path:]
-        check(len(forged) == SIG and not xmss.verify(other + P, m, forged),
+        check(len(forged) == SIG and not xmss.verify(P + other, m, forged),
               f"root_cmp bit {bit} vector verified")
         ends = [xmss.chain(P, e, i, forged[at_values + N * i:at_values + N * (i + 1)], x[i], W - 1) for i in range(V)]
         path = [forged[at_path + N * z:at_path + N * (z + 1)] for z in range(H)]
         recomputed = xmss.climb(P, xmss.th(P, xmss.adrs(xmss.WOTS_PK, e), b"".join(ends)), e, path)
         check(recomputed == root and (int.from_bytes(recomputed, "big") ^ int.from_bytes(other, "big")) == (1 << bit),
               f"root_cmp bit {bit} did not differ from recomputed root by exact bit {bit}")
-        root_cmp_rejected.append((f"python_root_cmp_bit{bit}", other + P, e, m, forged))
+        root_cmp_rejected.append((f"python_root_cmp_bit{bit}", P + other, e, m, forged))
 
     return vectors, rejected, root_cmp_rejected
 
@@ -1611,7 +1611,7 @@ RUN
 
 
 def call(pk, m, sig):
-    """The call verify(root, P, m0, m1, sig), ABI-encoded."""
+    """The call verify(P, root, m0, m1, sig), ABI-encoded."""
     word = lambda x: x.ljust(32, bytes(1))
     return (SELECTOR + word(pk[:N]) + word(pk[N:])
             + m[:32] + word(m[32:]) + (SIG_AT - 36).to_bytes(32, "big")
@@ -1619,7 +1619,7 @@ def call(pk, m, sig):
 
 
 def sample_calls(job):
-    """The calls verify(root, P, m0, m1, sig) of the signatures at the leaf indices `indices` of the key of seed `seed`
+    """The calls verify(P, root, m0, m1, sig) of the signatures at the leaf indices `indices` of the key of seed `seed`
     over first..last, ABI-encoded, and the digits of each."""
     seed, first, last, indices = job
     pk, sk = xmss.keygen_range(seed, first, last)
@@ -1629,7 +1629,7 @@ def sample_calls(job):
         sig = xmss.sign(sk, e, m)
         check(xmss.verify(pk, m, sig), f"sample signature at leaf {e} failed verification")
         out += call(pk, m, sig)
-        digits.append(xmss.digits(pk[N:], pk[:N], e, m, sig[4:4 + N]))
+        digits.append(xmss.digits(pk[:N], pk[N:], e, m, sig[4:4 + N]))
     return out, digits
 
 

@@ -33,8 +33,8 @@ theorem runs_verify (pk m sig : Bytes) :
   · next hlen =>
     simp only [not_or, Decidable.not_not] at hlen
     obtain ⟨hpk, hm, hsig⟩ := hlen
-    have hP : (pk.drop N).length = N := by rw [List.length_drop, hpk]; decide
-    have hroot : (pk.take N).length ≤ N := List.length_take_le _ _
+    have hP : (pk.take N).length = N := by rw [List.length_take, hpk]; decide
+    have hroot : (pk.drop N).length ≤ N := by rw [List.length_drop, hpk]; decide
     have hR : ((sig.drop 4).take N).length = N := by
       rw [List.length_take, List.length_drop, hsig]
       decide

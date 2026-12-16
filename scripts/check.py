@@ -278,7 +278,7 @@ try:
               "evm/gas.json worst_digits does not witness execution_gas")
 
     expected_vec_gas = [
-        gen.predicted(base, cost, gen.xmss.digits(pk[S.N:], pk[:S.N], e, m, sig[4:4 + S.N]))
+        gen.predicted(base, cost, gen.xmss.digits(pk[:S.N], pk[S.N:], e, m, sig[4:4 + S.N]))
         for _, pk, e, m, sig in vectors
     ]
     expected_vec_zeros = [gen.call(pk, m, sig).count(0) for _, pk, e, m, sig in vectors]

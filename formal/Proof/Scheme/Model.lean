@@ -72,7 +72,7 @@ abbrev HashInput := List UInt8
 def truncateHash (output : HashOutput) : Digest :=
   output.extractLsb' 0 digestBits
 
-/-- `pk = (root, P)`. -/
+/-- The public key: its root and its parameter `P`, as bytes `P ‖ root` (`Spec.encPublicKey`). -/
 structure PublicKey where
   root : Digest
   parameter : PublicParameter

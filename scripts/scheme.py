@@ -43,7 +43,7 @@ def _check(cond, msg="scheme invariant failed"):
 _check(CHAINS * (CHAIN_LENGTH.bit_length() - 1) == 8 * N)
 
 SIZE = 4 + N + CHAINS * N + H * N   # bytes of a signature: leaf index, randomizer, chain values, path
-PUBLIC_KEY = 2 * N                  # root || P
+PUBLIC_KEY = 2 * N                  # P || root
 RATE = 136                          # bytes Keccak-256 and SHAKE256 absorb per Keccak-f permutation
 
 # ---------------------------------------------------------------- hash calls
@@ -143,7 +143,7 @@ _check((keygen(), SIGN_FIXED, VERIFY) == (266 * 2**32, 272_556, 126))
 
 # ---------------------------------------------------------------- the EVM
 
-# verify(bytes20 root, bytes20 P, bytes32 m0, bytes8 m1, bytes sig): selector, root, P, the message as two words,
+# verify(bytes20 P, bytes20 root, bytes32 m0, bytes8 m1, bytes sig): selector, P, root, the message as two words,
 # offset, length; then the signature, padded to 32 bytes
 CALLDATA_HEAD = 4 + 32 + 32 + 32 + 32 + 32 + 32
 CALLDATA = CALLDATA_HEAD + -(-SIZE // 32) * 32
