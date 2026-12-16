@@ -42,3 +42,50 @@ jobs:
           build-args: "--wfail"
           test: "false"
           lint: "false"
+
+      # Lean's kernel checks every declaration of the repository's modules again, from the `.olean`
+      # files of the build, with `scripts/ReplayModule.lean`. The dependencies (Lean core, Mathlib,
+      # VCVio) are taken as built. It takes about ten minutes, so it runs on `main` and on demand, not
+      # on pull requests, which the scan above covers.
+      - name: Replay every lean-xmss declaration through the kernel
+        if: github.event_name != 'pull_request'
+        working-directory: formal
+        run: |
+          driver="$GITHUB_WORKSPACE/scripts"
+          fixture="$RUNNER_TEMP/replay-fixture"
+          mkdir -p "$fixture"
+
+          # First, the replay must reject a theorem that the kernel never checked.
+          cat > "$fixture/ReplayFixture.lean" <<'LEAN'
+          module
+
+          public import Lean
+
+          set_option debug.skipKernelTC true in
+          run_cmd Lean.Elab.Command.liftCoreM <| Lean.addDecl <| .thmDecl {
+            name := `ReplayFixture.unchecked
+            levelParams := []
+            type := Lean.mkConst ``False
+            value := Lean.mkConst ``True.intro }
+          LEAN
+          lake env bash -c 'cd "$1" && lean -o ReplayFixture.olean ReplayFixture.lean' _ "$fixture"
+          if lake env bash -c \
+              'cd "$1" && LEAN_PATH="$2:$LEAN_PATH" REPLAY_MODULE=ReplayFixture lean --run ReplayModule.lean' \
+              _ "$driver" "$fixture" > "$fixture/replay.log" 2>&1; then
+            echo "::error::the replay accepted a theorem that the kernel never checked"
+            exit 1
+          fi
+          if ! grep -qF "while replaying declaration 'ReplayFixture.unchecked'" "$fixture/replay.log"; then
+            cat "$fixture/replay.log"
+            echo "::error::the replay failed on the fixture for another reason"
+            exit 1
+          fi
+          echo "The replay rejects the unchecked fixture theorem."
+
+          # One process per module. Each loads the imports of its module, about 5 GB, so two run at a
+          # time on the 16 GB runner.
+          git ls-files '*.lean' | sed 's/\.lean$//; s#/#.#g' > "$fixture/modules"
+          echo "Replaying $(wc -l < "$fixture/modules") modules."
+          LEAN_NUM_THREADS=1 lake env xargs -P 2 -n 1 bash -c \
+            'cd "$0" && REPLAY_MODULE="$1" lean --run ReplayModule.lean || { echo "::error::$1 does not replay"; exit 1; }' \
+            "$driver" < "$fixture/modules"
