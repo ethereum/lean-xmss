@@ -160,10 +160,10 @@ def keyParameter (keys : XofOutput) : PublicParameter := keys.extractLsb' 0 dige
 /-- `SK.prf`, its next 32 bytes. -/
 def keyPrf (keys : XofOutput) : PrfKey := keys.extractLsb' digestBits 256
 
-/-- The signed context `ctx`: the 18 ASCII bytes `leanXMSS:h32w4T160`. -/
+/-- The signed context `ctx`: the 18 bytes `leanXMSS:160-v1` followed by 3 zero bytes. -/
 def context : HashInput :=
-  [0x6c, 0x65, 0x61, 0x6e, 0x58, 0x4d, 0x53, 0x53, 0x3a, 0x68, 0x33, 0x32, 0x77, 0x34, 0x54, 0x31,
-    0x36, 0x30]
+  [0x6c, 0x65, 0x61, 0x6e, 0x58, 0x4d, 0x53, 0x53, 0x3a, 0x31, 0x36, 0x30, 0x2d, 0x76, 0x31, 0x00,
+    0x00, 0x00]
 
 /-- `BE_8(0) || BE_8(18) || ctx`, FIPS 205's pure framing before the message, 20 bytes. -/
 def frame : HashInput := [0, 18] ++ context

@@ -52,8 +52,8 @@
 #define leaf_type = 1 << 16
 #define tree_type = 2 << 16
 
-;;; 20-byte domain frame: 0x00 || 0x12 || "leanXMSS:h32w4T160" (shifted left by 96 bits).
-#define frame = 0x126c65616e584d53533a683332773454313630
+;;; 20-byte domain frame: 0x00 || 0x12 || "leanXMSS:160-v1" || 0^3 (shifted left by 96 bits).
+#define frame = 0x126c65616e584d53533a3136302d7631000000
 
 ;;; Codeword lane-summation masks over the top 20 bytes.
 #define mask_2bit = 0x3333333333333333333333333333333333333333

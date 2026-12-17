@@ -59,8 +59,12 @@ check(os.path.exists(os.path.join(FORMAL, "BUILT")) and read("formal", "BUILT") 
 
 # The specification's context, xmss.py's (which the vectors are signed with, and from which StatementsCheck's pins of
 # CONTEXT and FRAME are generated) and the cost model's frame must be the same.
-context = re.search(r'^def CONTEXT : Bytes := "([^"]*)"\.toUTF8\.toList$', read("formal", "Scheme", "Spec.lean"), re.M)
-check(context is not None and gen.xmss.CONTEXT == context.group(1).encode()
+context = re.search(
+    r'^def CONTEXT : Bytes := "([^"]*)"\.toUTF8\.toList(?: \+\+ List\.replicate (\d+) 0)?$',
+    read("formal", "Scheme", "Spec.lean"), re.M,
+)
+spec_context = (context.group(1).encode() + bytes(int(context.group(2) or 0))) if context else None
+check(spec_context is not None and gen.xmss.CONTEXT == spec_context
       and gen.xmss.FRAME == bytes([0, len(gen.xmss.CONTEXT)]) + gen.xmss.CONTEXT and len(gen.xmss.FRAME) == S.FRAME,
       "the context of formal/Scheme/Spec.lean, evm/xmss.py and scripts/scheme.py differ")
 
@@ -69,12 +73,16 @@ check(context is not None and gen.xmss.CONTEXT == context.group(1).encode()
 # formal/StatementsCheck.lean is scripts/StatementsCheck.lean.in with the model's figures in place of its @NAME@.
 parameters = dict(N=S.N, V=S.CHAINS, W=S.CHAIN_LENGTH, T=S.TARGET_SUM, H=S.H, CACHED=S.CACHED,
                   MSG_LEN=S.MESSAGE, SIG=S.SIZE, ATTEMPTS=S.ATTEMPTS)
+ctx_text = gen.xmss.CONTEXT.rstrip(b"\x00").decode()
+ctx_pad = len(gen.xmss.CONTEXT) - len(ctx_text)
+check(gen.xmss.CONTEXT == ctx_text.encode() + bytes(ctx_pad), "CONTEXT has non-trailing NUL bytes")
+ctx_expr = f'"{ctx_text}".toUTF8.toList' + (f" ++ List.replicate {ctx_pad} 0" if ctx_pad else "")
 figures = {
     "BITS": S.BITS, "KEYGEN": S.keygen(), "VERIFY": S.VERIFY,
     "SIGN_WITHIN": S.sign_within(160),
     "PARAMETERS": "".join(f"example : leanXMSS.Spec.{f} = {v} := rfl\n" for f, v in parameters.items())
     # the message context, and its frame byte by byte (evm/xmss.py's, which the vectors are signed with)
-    + f"example : leanXMSS.Spec.CONTEXT = \"{gen.xmss.CONTEXT.decode()}\".toUTF8.toList := rfl\n"
+    + f"example : leanXMSS.Spec.CONTEXT = {ctx_expr} := rfl\n"
     + "example : leanXMSS.Spec.FRAME =\n    [%s] := by\n  decide +kernel\n"
     % ", ".join("0x%02x" % b for b in gen.xmss.FRAME),
 }

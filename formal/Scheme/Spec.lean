@@ -48,9 +48,9 @@ def SIG : ℕ := 4 + N + V * N + H * N
 def ATTEMPTS : ℕ := 2 ^ 32
 
 def TAG : Bytes := "leanXMSS".toUTF8.toList
-/-- The context of a message, 18 bytes: the scheme's name, the tree's height, `W` and `T`. It does not
-name `N` or `V`: the hash inputs' lengths depend on `N`, and `V = 8 N / 2` for `W = 4`. -/
-def CONTEXT : Bytes := "leanXMSS:h32w4T160".toUTF8.toList
+/-- The context of a message, 18 bytes: `leanXMSS:160-v1` padded with 3 zero bytes to match
+leanSPHINCS's 18-byte context length. -/
+def CONTEXT : Bytes := "leanXMSS:160-v1".toUTF8.toList ++ List.replicate 3 0
 /-- FIPS 205's framing of a message under a context: `0x00 ‖ len(CONTEXT) ‖ CONTEXT`. -/
 def FRAME : Bytes := [0x00, 0x12] ++ CONTEXT
 

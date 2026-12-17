@@ -81,5 +81,5 @@ To call it via `STATICCALL` from an assembly caller, write the 196-byte ABI head
 [gas.json](gas.json) records the exact worst-case gas over every 80-digit codeword summing to `160` (`execution_gas`), fitted with zero residual on 1,024 signatures in Foundry (calibrated warm `STATICCALL` gas = callee runtime gas + 100 EIP-2929 warm access; add `+2,500` for a cold call):
 
 - Deployed bytecode: **757 B** runtime (**767 B** initcode)
-- Worst-case callee gas consumed (any input): **<= 19,974 gas** warm (`19,874` callee runtime + `100` warm access) / **<= 22,474 gas** cold (sample 1,024 signatures: `19,605..19,891`, mean `19,751`; codeword reject at sum 80: `597`; root mismatch: `19,716`)
+- Worst-case callee gas consumed (any input): **<= 19,974 gas** warm (`19,874` callee runtime + `100` warm access) / **<= 22,474 gas** cold (sample 1,024 signatures: `19,605..19,876`, mean `19,752`; codeword reject at sum 81: `597`; root mismatch: `19,670`)
 - Call-site gas required: the figures above exclude caller-side ABI setup, caller memory expansion, `extcodehash` checks, return handling, and [EIP-150](https://eips.ethereum.org/EIPS/eip-150) 63/64 forwarding headroom. With memory already expanded and unrestricted `gas()`, the minimum gas needed immediately before `STATICCALL` for the worst path is **20,289** warm (`22,789` cold).

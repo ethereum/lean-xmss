@@ -315,6 +315,9 @@ def main_eas_source():
     frame_int = int.from_bytes(xmss.FRAME, "big")           # leading 0x00 byte dropped; << 96 left-aligns 20B
     check(((frame_int << shift) & ((1 << 256) - 1)).to_bytes(32, "big")[:len(xmss.FRAME)] == xmss.FRAME,
           "frame shift mismatch")
+    ctx_label = xmss.CONTEXT.rstrip(b"\x00").decode()
+    ctx_pad = len(xmss.CONTEXT) - len(ctx_label)
+    ctx_desc = f'"{ctx_label}"' + (f" || 0^{ctx_pad}" if ctx_pad else "")
 
     sig_r = SIG_AT + 4                                      # 0xc8: after the 4-byte leaf index
     sig_values = sig_r + N                                  # 0xdc
@@ -375,7 +378,7 @@ def main_eas_source():
 #define leaf_type = {xmss.WOTS_PK} << 16
 #define tree_type = {xmss.TREE} << 16
 
-;;; 20-byte domain frame: 0x00 || 0x12 || "{xmss.CONTEXT.decode()}" (shifted left by {shift} bits).
+;;; 20-byte domain frame: 0x00 || 0x12 || {ctx_desc} (shifted left by {shift} bits).
 #define frame = {frame_int:#x}
 
 ;;; Codeword lane-summation masks over the top {N} bytes.
