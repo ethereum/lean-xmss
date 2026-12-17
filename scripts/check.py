@@ -6,13 +6,15 @@
     python3 scripts/check.py --built    records the Lean sources as built: run it after `lake build` succeeds
 
 Checks:
-- formal/BUILT matches the current Lean sources;
+- formal/BUILT matches the current Lean sources, toolchain, lakefile, and manifest;
 - the message context is the same in formal/Scheme/Spec.lean, evm/xmss.py, and scripts/scheme.py;
 - formal/StatementsCheck.lean matches scripts/scheme.py;
 - evm/xmss.py, evm/asm/main.eas, and evm/src/LeanXmss.sol parameters match scripts/scheme.py;
 - evm/xmss.py verifies the shared KAT vector in evm/test/LeanXmss.t.sol;
 - `make -C evm check` passes (geas formatting, zero stack-comment warnings, bytecode/*.hex match asm/*.eas);
-- evm/src/LeanXmss.sol (RUNTIME_CODEHASH) matches evm/bytecode/leanxmss.hex.
+- evm/src/LeanXmss.sol (RUNTIME_CODEHASH) matches evm/bytecode/leanxmss.hex;
+- vectors/ SHA256SUMS, JSONL suites, corpus.bin, and trace/mixed_index.json are in sync;
+- evm/scripts/semantic_mutants.py pinned runtime hash and mutation PCs match evm/bytecode/leanxmss.hex.
 """
 
 import glob
@@ -44,8 +46,20 @@ def read(*path):
 # ---------------------------------------------------------------- formal/BUILT: the Lean sources of the last build
 
 FORMAL = os.path.join(ROOT, "formal")
-sources = sorted(p for p in glob.glob(os.path.join(FORMAL, "**", "*.lean"), recursive=True) if "/.lake/" not in p)
-built = hashlib.sha256(b"".join(open(p, "rb").read() for p in sources)).hexdigest() + "\n"
+lean_sources = sorted(
+    p for p in glob.glob(os.path.join(FORMAL, "**", "*.lean"), recursive=True) if "/.lake/" not in p
+)
+config_sources = [
+    os.path.join(FORMAL, name)
+    for name in ("lean-toolchain", "lakefile.toml", "lake-manifest.json")
+    if os.path.exists(os.path.join(FORMAL, name))
+]
+h_built = hashlib.sha256()
+for p in sorted(config_sources + lean_sources):
+    rel = os.path.relpath(p, FORMAL).replace(os.sep, "/").encode("utf-8")
+    data = open(p, "rb").read()
+    h_built.update(rel + b"\x00" + str(len(data)).encode("ascii") + b"\x00" + data)
+built = h_built.hexdigest() + "\n"
 if "--built" in sys.argv:
     open(os.path.join(FORMAL, "BUILT"), "w").write(built)
     sys.exit(0)
@@ -148,7 +162,27 @@ m_hash = re.search(r"RUNTIME_CODEHASH\s*=\s*(0x[0-9a-fA-F]{64})\s*;", lib_src)
 check(m_hash is not None and m_hash.group(1).lower() == runtime_codehash,
       f"evm/src/LeanXmss.sol RUNTIME_CODEHASH does not match evm/bytecode/leanxmss.hex ({runtime_codehash})")
 
+# ---------------------------------------------------------------- canonical vectors & semantic mutation controls
+
+try:
+    import gen_vectors
+    gen_vectors.verify_committed()
+except Exception as exc:
+    check(False, f"vectors verification failed: {exc}")
+
+try:
+    sys.path.insert(0, os.path.join(EVM, "scripts"))
+    import semantic_mutants
+    raw_sha = hashlib.sha256(runtime).hexdigest()
+    check(
+        semantic_mutants.PINNED_RUNTIME_SHA256 == raw_sha and semantic_mutants.PINNED_RUNTIME_LEN == len(runtime),
+        f"evm/scripts/semantic_mutants.py pin mismatch (hex sha256={raw_sha}, len={len(runtime)})",
+    )
+    semantic_mutants.build_mutants(runtime)
+except Exception as exc:
+    check(False, f"semantic_mutants validation failed: {exc}")
+
 if errors:
     print("\n".join("DIFFERS: " + e for e in errors))
     sys.exit(1)
-print("ok: evm/ bytecode and wrapper match asm/, and formal/ is current")
+print("ok: evm/ bytecode, wrapper, vectors, mutants, and formal/ are current")
