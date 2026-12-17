@@ -122,8 +122,8 @@
 #define MASK_4BIT = 0x0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f
 #define MUL_SUM8 = 0x0101010101010101010101010101010101010101
 
-;;; Digest domain frame: 0x00 || 0x12 || "leanXMSS:h32w4T160" (20 bytes, left-aligned).
-#define FRAME_WORD = 0x00126c65616e584d53533a683332773454313630000000000000000000000000
+;;; Digest domain frame: 0x00 || 0x12 || "leanXMSS:160-v1" || 0^3 (20 bytes, left-aligned).
+#define FRAME_WORD = 0x00126c65616e584d53533a3136302d7631000000000000000000000000000000
 
 ;;; ----------------------------------------------------------------------------
 ;;; PROGRAM START: ABI DISPATCH AND VALIDATION ---------------------------------

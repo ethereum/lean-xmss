@@ -54,8 +54,12 @@ check(os.path.exists(os.path.join(FORMAL, "BUILT")) and read("formal", "BUILT") 
 
 # ---------------------------------------------------------------- the message context
 
-context = re.search(r'^def CONTEXT : Bytes := "([^"]*)"\.toUTF8\.toList$', read("formal", "Scheme", "Spec.lean"), re.M)
-check(context is not None and xmss.CONTEXT == context.group(1).encode()
+context = re.search(
+    r'^def CONTEXT : Bytes := "([^"]*)"\.toUTF8\.toList(?: \+\+ List\.replicate (\d+) 0)?$',
+    read("formal", "Scheme", "Spec.lean"), re.M,
+)
+spec_context = (context.group(1).encode() + bytes(int(context.group(2) or 0))) if context else None
+check(spec_context is not None and xmss.CONTEXT == spec_context
       and xmss.FRAME == bytes([0, len(xmss.CONTEXT)]) + xmss.CONTEXT and len(xmss.FRAME) == S.FRAME,
       "the context of formal/Scheme/Spec.lean, evm/xmss.py and scripts/scheme.py differ")
 
@@ -63,11 +67,15 @@ check(context is not None and xmss.CONTEXT == context.group(1).encode()
 
 parameters = dict(N=S.N, V=S.CHAINS, W=S.CHAIN_LENGTH, T=S.TARGET_SUM, H=S.H, CACHED=S.CACHED,
                   MSG_LEN=S.MESSAGE, SIG=S.SIZE, ATTEMPTS=S.ATTEMPTS)
+ctx_text = xmss.CONTEXT.rstrip(b"\x00").decode()
+ctx_pad = len(xmss.CONTEXT) - len(ctx_text)
+check(xmss.CONTEXT == ctx_text.encode() + bytes(ctx_pad), "CONTEXT has non-trailing NUL bytes")
+ctx_expr = f'"{ctx_text}".toUTF8.toList' + (f" ++ List.replicate {ctx_pad} 0" if ctx_pad else "")
 figures = {
     "BITS": S.BITS, "KEYGEN": S.keygen(), "VERIFY": S.VERIFY,
     "SIGN_WITHIN": S.sign_within(160),
     "PARAMETERS": "".join(f"example : leanXMSS.Spec.{f} = {v} := rfl\n" for f, v in parameters.items())
-    + f"example : leanXMSS.Spec.CONTEXT = \"{xmss.CONTEXT.decode()}\".toUTF8.toList := rfl\n"
+    + f"example : leanXMSS.Spec.CONTEXT = {ctx_expr} := rfl\n"
     + "example : leanXMSS.Spec.FRAME =\n    [%s] := by\n  decide +kernel\n"
     % ", ".join("0x%02x" % b for b in xmss.FRAME),
 }
