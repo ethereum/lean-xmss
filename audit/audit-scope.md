@@ -24,9 +24,9 @@ The scope covers:
 The audit aims to answer, with evidence, the following questions.
 
 1. Is the signature scheme (its syntax, functionality, properties and limitations) a good fit for
-   the intended use, transaction signing on Ethereum? The scheme is stateful: each key has 2^32
-   one-time keys (one per leaf index), and the application must never request two signatures at the
-   same leaf index of a key.
+   the intended use, signing on the Ethereum consensus layer? The scheme is stateful: each key has
+   2^32 one-time keys (one per leaf index), and the application must never request two signatures at
+   the same leaf index of a key.
 2. Is the security game in Lean a correct instantiation of stateful strong unforgeability under
    chosen-message attacks (SUF-CMA)?
 3. Is the random permutation model (RPM) used in the Lean proofs sound, and is it a common model
