@@ -94,7 +94,8 @@ WOTS_KEY_CALLS = 1 + CHAINS * (CHAIN_LENGTH - 1) + 1
 VERIFY_STEPS = CHAINS * (CHAIN_LENGTH - 1) - TARGET_SUM   # the chain steps left to the verifier: 80
 
 CODEWORD = Fraction(n_sum(CHAINS, CHAIN_LENGTH, TARGET_SUM), CHAIN_LENGTH**CHAINS)   # an attempt's digits sum to T
-TRIES = 1 / CODEWORD   # the expected attempts of a search that never stops, ~2^16.36
+# The expected attempts of a search that never stops, ~2^16.36, if its digests are uniform and independent.
+TRIES = 1 / CODEWORD
 # The expected attempts of the signer's search, which stops after ATTEMPTS: sum over k < ATTEMPTS of (1 - p)^k,
 # TRIES less TRIES (1 - p)^ATTEMPTS, a term below 2^-40000: TRIES to every printed digit.
 _check(ATTEMPTS * -math.log2(1 - float(CODEWORD)) > 40000)
@@ -116,24 +117,22 @@ SIGN_FIXED = RANDOMIZER + SECRETS + TARGET_SUM * STEP + 2**CACHED * WOTS_KEY + (
 
 
 def sign_worst():
-    """Permutations of a signature whose search runs to its limit: ATTEMPTS digests."""
+    """Upper bound on permutations in a signing request."""
     return SIGN_FIXED + ATTEMPTS * DIGEST
 
 
 def sign_expected():
-    """Expected permutations of a signature: TRIES digests (see TRIES)."""
+    """Signing cost estimate using the uncapped mean for independent uniform digests."""
     return SIGN_FIXED + TRIES * DIGEST
 
 
 def search_within(bits):
-    """The fewest attempts k with exp(-p k) <= 2^-bits, so (1 - p)^k <= 2^-bits: the search takes more than k attempts
-    with probability at most 2^-bits. formal/Statements/Costs.lean proves this k (it bounds (1 - p)^k by
-    exp(-p k)); the least k with (1 - p)^k <= 2^-160 is 55 smaller. Floating point: k is far from a boundary."""
+    """Compute the geometric tail threshold using exp(-p k) <= 2^-bits for uniform independent digests."""
     return math.ceil(bits * math.log(2) / float(CODEWORD))
 
 
 def sign_within(bits):
-    """Permutations a signature exceeds with probability at most 2^-bits."""
+    """Signing work threshold for the geometric tail, including the work outside the search."""
     return SIGN_FIXED + search_within(bits) * DIGEST
 
 
@@ -175,9 +174,12 @@ def main():
     print(f"public key {PUBLIC_KEY} bytes, signature {SIZE:,} bytes; verification {VERIFY} Keccak-f permutations "
           f"in {VERIFY_CALLS} hash calls")
     print(f"key generation {keygen():,} permutations (266 * 2^32) in {keygen_calls():,} hash calls")
-    print(f"signing: {float(sign_expected()):,.0f} expected ({SIGN_FIXED:,} besides the search), at most "
-          f"{sign_worst():,} (2^32 + {sign_worst() - 2**32:,}), more than {sign_within(160):,} with probability at most "
-          f"2^-160")
+    print(f"signing: at most {sign_worst():,} permutations (2^32 + {sign_worst() - 2**32:,})")
+    print(f"  independent uniform digests: about {float(sign_expected()):,.0f} expected ({SIGN_FIXED:,} besides "
+          f"the search), with probability at most 2^-160 of exceeding {sign_within(160):,}")
+    print(f"  signingCost (formal/Statements/Costs.lean): with at most q direct permutation calls on every path, "
+          "the probability that all requested indices are distinct and the final request either returns no "
+          f"signature or takes more than {sign_within(160):,} permutation calls is at most (q + 1) * 2^-160")
     print(f"EVM: runtime {runtime_bytes():,} bytes, calldata {CALLDATA:,} bytes, execution at most "
           f"{execution_gas():,} gas for any input (warm call; add 2,500 for a cold one)")
 
