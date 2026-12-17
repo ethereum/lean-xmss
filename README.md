@@ -11,7 +11,7 @@ A stateful hash-based signature scheme for Ethereum, with a Lean 4 proof of its 
 | ---------------- | -------------------------------------------------------------------------- |
 | Construction     | One Merkle tree `h=32` · WOTS+C `v=80, w=4, T=160` · FIPS 205 addresses    |
 | Security         | 159-bit SUF-CMA, counting direct queries and final verification            |
-| Signature limit  | 2^32 signatures, one per leaf index (stateful: never sign twice at one)    |
+| Signing limit    | 2^32 signing requests per key, one per leaf index                          |
 | Signature        | 2,260 B                                                                    |
 | Keys             | 40 B public key, 32 B secret seed                                          |
 | Message          | 40 B                                                                       |
@@ -20,6 +20,11 @@ A stateful hash-based signature scheme for Ethereum, with a Lean 4 proof of its 
 
 The bound uses the random permutation model. Direct queries are the adversary's own calls to the
 permutation and its inverse. Key generation and signing do not count toward this budget.
+
+The caller must reserve each leaf index durably before invoking the signer. This reservation must be exclusive
+across all copies of the key. Each invocation consumes the index even if the signer returns no signature or the
+call is interrupted. A retry, including for the same message, requires a fresh index. The security game treats
+every run with a repeated signing index as a loss.
 
 ## Start here
 
