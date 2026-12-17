@@ -8,6 +8,8 @@ interface Vm {
     function parseBytes(string calldata s) external pure returns (bytes memory);
     function etch(address target, bytes calldata newRuntimeBytecode) external;
     function deal(address account, uint256 newBalance) external;
+    function cool(address account) external;
+    function skip(bool skipTest) external;
     function envOr(string calldata name, string calldata defaultValue) external view returns (string memory);
     function envOr(string calldata name, uint256 defaultValue) external view returns (uint256);
     function toString(uint256 value) external pure returns (string memory);

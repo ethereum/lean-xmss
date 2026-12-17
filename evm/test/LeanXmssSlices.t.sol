@@ -43,66 +43,31 @@ contract LeanXmssSlicesTest is CallRecorder {
         require(runtime[PC_AFTER_CHAIN3] == 0x91 && runtime[PC_AFTER_CHAIN3 + 1] == 0x50, "expected SWAP2 POP at 0x2a0");
         require(runtime[PC_RET_FALSE] == 0x5b, "expected JUMPDEST at return_false 0x380");
 
-        _installSumSlice();
-        _installCheckSlice();
-        _installLaneSlice();
+        // Preserve verbatim instruction slices at exact PCs so internal JUMPI targets remain untouched.
+        _installSlice(SUM_SLICE_ADDR, hex"5f3560c556", PC_DIGEST_KECCAK, PC_TARGET_PUSH, hex"5f5260205ff3");
+        _installSlice(CHECK_SLICE_ADDR, hex"5f3560c556", PC_DIGEST_KECCAK, PC_AFTER_CODEWORD, hex"60015f5260205ff3");
+        // Lane slice: calldata 0x00=P, 0x20=e, 0x40=digest, 0x15c..0x1ac=v0..v3; returns 80B at MEM_ENDS (0x11a).
+        _installSlice(
+            LANE_SLICE_ADDR, hex"5f3560203560403561012256", PC_AFTER_CODEWORD - 1, PC_AFTER_CHAIN3, hex"605061011af3"
+        );
     }
 
-    /// @dev Preserves verbatim bytes `0x0c6..0x11b` at their exact PCs; returns numeric `sum`.
-    function _installSumSlice() internal {
+    function _installSlice(
+        address target,
+        bytes memory entry,
+        uint256 jumpdestPc,
+        uint256 epiloguePc,
+        bytes memory epilogue
+    ) internal {
         bytes memory code = bytes.concat(runtime);
-        // Entry at 0x00: PUSH0 CALLDATALOAD PUSH1 0xc5 JUMP (5 bytes)
-        bytes memory entry = hex"5f3560c556";
         for (uint256 i = 0; i < entry.length; i++) {
             code[i] = entry[i];
         }
-        code[PC_DIGEST_KECCAK] = 0x5b; // JUMPDEST at 0x0c5
-        // Epilogue at 0x11c (6 bytes): PUSH0 MSTORE PUSH1 32 PUSH0 RETURN
-        bytes memory epilogue = hex"5f5260205ff3";
+        code[jumpdestPc] = 0x5b; // JUMPDEST
         for (uint256 i = 0; i < epilogue.length; i++) {
-            code[PC_TARGET_PUSH + i] = epilogue[i];
+            code[epiloguePc + i] = epilogue[i];
         }
-        VmLib.vm.etch(SUM_SLICE_ADDR, code);
-    }
-
-    /// @dev Preserves verbatim bytes `0x0c6..0x122` AND `0x380..0x387` (`return_false`) at exact PCs.
-    function _installCheckSlice() internal {
-        bytes memory code = bytes.concat(runtime);
-        bytes memory entry = hex"5f3560c556";
-        for (uint256 i = 0; i < entry.length; i++) {
-            code[i] = entry[i];
-        }
-        code[PC_DIGEST_KECCAK] = 0x5b; // JUMPDEST at 0x0c5
-        // Fallthrough at 0x123 (8 bytes): PUSH1 1 PUSH0 MSTORE PUSH1 32 PUSH0 RETURN
-        bytes memory retTrue = hex"60015f5260205ff3";
-        for (uint256 i = 0; i < retTrue.length; i++) {
-            code[PC_AFTER_CODEWORD + i] = retTrue[i];
-        }
-        VmLib.vm.etch(CHECK_SLICE_ADDR, code);
-    }
-
-    /// @dev Preserves verbatim bytes `0x123..0x29f` (buffer init + pass0 + threes + %chain(0..3))
-    ///      at their exact PCs so every internal JUMPI target (from1, from2, end) is untouched.
-    ///      Calldata layout:
-    ///        0x00..0x20: P (left-aligned bytes20)
-    ///        0x20..0x40: e (uint32 right-aligned)
-    ///        0x40..0x60: digest (top byte is test byte d in 0..255)
-    ///        0x15c..0x1ac: four 20-byte chain start values v0 || v1 || v2 || v3 (CD_SIG + SIG_VALUES)
-    function _installLaneSlice() internal {
-        bytes memory code = bytes.concat(runtime);
-        // Entry at 0x00: load [digest, e, P], jump to JUMPDEST at 0x122 -> falls into 0x123.
-        // PUSH0 CALLDATALOAD (P) | PUSH1 0x20 CALLDATALOAD (e) | PUSH1 0x40 CALLDATALOAD (digest) | PUSH2 0x0122 JUMP
-        bytes memory entry = hex"5f3560203560403561012256";
-        for (uint256 i = 0; i < entry.length; i++) {
-            code[i] = entry[i];
-        }
-        code[PC_AFTER_CODEWORD - 1] = 0x5b; // JUMPDEST at 0x122 -> 0x123
-        // Epilogue at 0x2a0 (6 bytes): PUSH1 80 PUSH2 0x011a RETURN (returns 4 x 20B chain ends at MEM_ENDS)
-        bytes memory epilogue = hex"605061011af3";
-        for (uint256 i = 0; i < epilogue.length; i++) {
-            code[PC_AFTER_CHAIN3 + i] = epilogue[i];
-        }
-        VmLib.vm.etch(LANE_SLICE_ADDR, code);
+        VmLib.vm.etch(target, code);
     }
 
     function _plainSum(uint256 d) internal pure returns (uint256 total) {

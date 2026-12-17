@@ -26,21 +26,14 @@ contract LeanXmssFuzzTest is ReplayRunner {
         for (uint256 i = 0; i < recs.length; i++) {
             if (recs[i].expectedOutcome == OUTCOME_TRUE) {
                 validCalldatas.push(recs[i].calldataBytes);
-                bytes32 h = keccak256(bytes(recs[i].id));
-                if (h == keccak256("valid/leaf_00000000")) validLeaf0 = recs[i].calldataBytes;
-                else if (h == keccak256("valid/leaf_ffffffff")) validLeafMax = recs[i].calldataBytes;
-                else if (h == keccak256("valid/leaf_01020304")) validLeafMixed = recs[i].calldataBytes;
-            } else if (codewordRejCd.length == 0 && (recs[i].flags & FLAG_EARLY_EXIT) != 0) {
-                codewordRejCd = recs[i].calldataBytes;
-            } else if (rootRejCd.length == 0 && (recs[i].flags & FLAG_FULL_PATH) != 0) {
-                rootRejCd = recs[i].calldataBytes;
             }
         }
-        require(
-            validCalldatas.length == 109 && validLeaf0.length == 2596 && validLeafMax.length == 2596
-                && validLeafMixed.length == 2596 && codewordRejCd.length == 2596 && rootRejCd.length == 2596,
-            "failed to initialize fuzz fixtures"
-        );
+        validLeaf0 = findRecord(recs, "valid/leaf_00000000");
+        validLeafMax = findRecord(recs, "valid/leaf_ffffffff");
+        validLeafMixed = findRecord(recs, "valid/leaf_01020304");
+        codewordRejCd = findFirstByPath(recs, OUTCOME_FALSE, PATH_EARLY_EXIT);
+        rootRejCd = findFirstByPath(recs, OUTCOME_FALSE, PATH_FULL_PATH);
+        require(validCalldatas.length == 109, "unexpected valid corpus count");
     }
 
     function _expandBytes(bytes32 seed, uint256 len) internal pure returns (bytes memory out) {
