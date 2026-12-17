@@ -8,7 +8,8 @@ public import Model.SignatureScheme
 The work of the honest parties, in calls of `π`. The worst case of key generation and of one
 verification, with probability one over the random permutation (`CostsAtMost`). A signature within a
 number of calls, at a leaf index and for a message chosen by an adversary that sees the public key
-and earlier signatures, except with a small probability (`SignsWithin`).
+and earlier signatures, except with a small probability (`SignsWithin`); the game counts the
+adversary's calls, and the bound is on runs within the budget.
 -/
 
 @[expose] public section
@@ -36,12 +37,12 @@ structure CostsAtMost
     (scheme : SignatureScheme Seed PublicKey SecretKey Index Message Signature)
     (keygenCalls verifyCalls : ℕ) : Prop where
   keygen : ∀ seed : Seed,
-    Pr{let out ← runWithRandomPermutation
-        (withQueryCost permutationCallCost (scheme.generateKeys seed))}[keygenCalls < out.2] = 0
+    Pr{let ⟨_keys, calls⟩ ← runWithRandomPermutation
+        (withQueryCost permutationCallCost (scheme.generateKeys seed))}[keygenCalls < calls] = 0
   verify : ∀ (publicKey : PublicKey) (message : Message) (signature : Signature),
-    Pr{let out ← runWithRandomPermutation
+    Pr{let ⟨_accepted, calls⟩ ← runWithRandomPermutation
         (withQueryCost permutationCallCost (scheme.verify publicKey message signature))}[
-      verifyCalls < out.2] = 0
+      verifyCalls < calls] = 0
 
 /-- The adversary's own calls of `π` and `π⁻¹`, one each; coins and signing requests cost nothing here. -/
 def ownCalls : RandomPermutationOracles.Domain ⊕ (Index × Message) → ℕ
@@ -54,8 +55,9 @@ the requested index, and the request and the answer are added to the transcript.
 noncomputable def signingOracles
     (scheme : SignatureScheme Seed PublicKey SecretKey Index Message Signature)
     (secretKey : SecretKey) :
-    QueryImpl (RandomPermutationOracles + SigningOracle Index Message Signature)
-      (StateT (QueryLog (SigningOracle Index Message Signature)) (OracleComp RandomPermutationOracles))
+    QueryImpl (RandomPermutationOracles + (Index × Message →ₒ Option Signature))
+      (StateT (QueryLog (Index × Message →ₒ Option Signature))
+        (OracleComp RandomPermutationOracles))
   | .inl t => liftM (RandomPermutationOracles.query t)
   | .inr request => do
       let answer ← liftM (scheme.sign secretKey request.1 request.2)
@@ -64,34 +66,42 @@ noncomputable def signingOracles
 
 /-- Key generation from a uniform seed; the adversary, on the public key, with `π`, `π⁻¹` and the
 signing oracle, outputs a leaf index and a message; the signer signs that message at that index.
-Returns whether no leaf index was requested twice, the last request included, the answer, and the
-signer's calls of `π` for the last request. -/
+Returns whether no leaf index was requested twice, the last request included, the answer, the
+number of calls of `π` the signer makes for the last request, and the number of the adversary's own
+calls of `π` and `π⁻¹`. -/
 noncomputable def signingCostGame [DecidableEq Index]
     (scheme : SignatureScheme Seed PublicKey SecretKey Index Message Signature)
     (adversary : PublicKey →
-      OracleComp (RandomPermutationOracles + SigningOracle Index Message Signature) (Index × Message)) :
-    OracleComp RandomPermutationOracles (Bool × Option Signature × ℕ) := do
+      OracleComp (RandomPermutationOracles + (Index × Message →ₒ Option Signature))
+        (Index × Message)) :
+    OracleComp RandomPermutationOracles (Bool × Option Signature × ℕ × ℕ) := do
   let seed ← liftM scheme.sampleSeed
   let (publicKey, secretKey) ← scheme.generateKeys seed
-  let ((index, message), log) ←
-    (simulateQ (signingOracles scheme secretKey) (adversary publicKey)).run []
+  -- the adversary, its own calls of `π` and `π⁻¹` counted
+  let (((index, message), adversaryCalls), log) ←
+    (simulateQ (signingOracles scheme secretKey) (withQueryCost ownCalls (adversary publicKey))).run []
   let (answer, calls) ← withQueryCost permutationCallCost (scheme.sign secretKey index message)
-  return (decide (NoIndexReused (log ++ [⟨(index, message), answer⟩])), answer, calls)
+  let requests : QueryLog (Index × Message →ₒ Option Signature) :=
+    log ++ [⟨(index, message), answer⟩]
+  return (decide ((requests.map fun entry ↦ entry.1.1).Nodup), answer, calls, adversaryCalls)
 
-/-- Signing within `calls` calls of `π`, at a leaf index and for a message an adversary chooses:
-every adversary that, on any public key, makes at most `q` calls of `π` and `π⁻¹` on every path, asks
-for signatures at leaf indices of its choice and then outputs a leaf index and a message, no leaf
-index requested twice, the last one included, makes the signer of that message at that index return
-no signature or make more than `calls` calls of `π` with probability at most `failure q`, the key
-coming from a uniform seed (`signingCostGame`). -/
+/-- Signing within `calls` calls of `π`, at a leaf index and for a message an adversary chooses: for
+every adversary and every `q`, the probability that the adversary, on the public key, asks for
+signatures at leaf indices of its choice and then outputs a leaf index and a message, no leaf index
+requested twice, the last one included, and that the signer of that message at that index returns
+no signature or makes more than `calls` calls of `π`, with at most `q` calls of `π` and `π⁻¹` by the
+adversary, is at most `failure q`, the key coming from a uniform seed (`signingCostGame`). The
+adversary may exceed `q` in some runs, but those runs are not part of the event whose probability is
+bounded. -/
 def SignsWithin [DecidableEq Index]
     (scheme : SignatureScheme Seed PublicKey SecretKey Index Message Signature)
     (calls : ℕ) (failure : ℕ → ℝ≥0∞) : Prop :=
   ∀ q : ℕ, ∀ adversary : PublicKey →
-      OracleComp (RandomPermutationOracles + SigningOracle Index Message Signature) (Index × Message),
-    (∀ publicKey, QueryCostAtMost (adversary publicKey) ownCalls q) →
-      Pr{let out ← runWithRandomPermutation (signingCostGame scheme adversary)}[
-        out.1 = true ∧ (out.2.1 = none ∨ calls < out.2.2)] ≤ failure q
+      OracleComp (RandomPermutationOracles + (Index × Message →ₒ Option Signature))
+        (Index × Message),
+    Pr{let ⟨fresh, answer, signerCalls, adversaryCalls⟩ ←
+        runWithRandomPermutation (signingCostGame scheme adversary)}[
+      fresh = true ∧ (answer = none ∨ calls < signerCalls) ∧ adversaryCalls ≤ q] ≤ failure q
 
 end leanXMSS.Model
 

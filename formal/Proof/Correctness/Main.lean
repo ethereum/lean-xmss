@@ -1,6 +1,7 @@
 module
 
 public import Proof.Correctness.Numbers
+public import Proof.Transfer.BudgetsInEvent
 
 @[expose] public section
 
@@ -12,7 +13,8 @@ message. The signer of `Scheme/Spec.lean`, under the keys of that seed, returns 
 message at that leaf index that the verifier accepts, except with probability `(q + 2^41)² / 2^508`
 over the random permutation, `q` the adversary's calls. A signature that the signer returns always
 verifies, under every permutation (`Gen.verify_signTries`); the signer returns none when its search
-reaches its limit of `2^32` attempts, and the bound is on that event (`Correctness.correct_of_delta`).
+reaches its limit of `2^32` attempts, and the bound is on that event (`Correctness.correct_of_delta`),
+with the budget moved into the event (`Transfer.correct_of_onPaths`).
 -/
 
 open ENNReal
@@ -26,7 +28,7 @@ of `π` and `π⁻¹`, the signer returns a signature that verifies, except with
 `(q + 2^41)² / 2^508`. -/
 theorem correct :
     Correct scheme fun q ↦ ((q : ℝ≥0∞) + 2 ^ 41) ^ 2 * (2 : ℝ≥0∞)⁻¹ ^ 508 :=
-  fun q A hA ↦ (Correctness.correct_of_delta _ Correctness.rho_pow_le q A hA).trans
-    (Correctness.bound_le q)
+  Transfer.correct_of_onPaths _ fun q A hA ↦
+    (Correctness.correct_of_delta _ Correctness.rho_pow_le q A hA).trans (Correctness.bound_le q)
 
 end leanXMSS.Spec

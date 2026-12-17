@@ -2,6 +2,7 @@ module
 
 public import Proof.Signing.Transfer
 public import Proof.Signing.Numbers
+public import Proof.Transfer.BudgetsInEvent
 
 @[expose] public section
 
@@ -14,7 +15,7 @@ and `π⁻¹` and signatures at other leaf indices, except with probability `(q 
 search makes at most `9,354,979` attempts except with probability
 `(q + 1) · rho ^ 9,354,979 + Q² / 2^509` (`Gen.signsWithin_adaptive`), which the numbers bound
 below `2^160` calls of the adversary (`Gen.adaptive_bound_le`); from `2^160` calls on, the bound is
-at least one.
+at least one. The budget of `q` calls is moved into the event by `Transfer.signsWithin_of_onPaths`.
 -/
 
 open ENNReal
@@ -28,6 +29,7 @@ open Model
 probability `(q + 1) · 2^-160` for an adversary of `q` calls of `π` and `π⁻¹`. -/
 theorem signingCost :
     SignsWithin scheme 9_627_535 fun q ↦ ((q : ℝ≥0∞) + 1) * (2 : ℝ≥0∞)⁻¹ ^ 160 := by
+  refine Transfer.signsWithin_of_onPaths _ ?_
   intro q A hA
   by_cases hq : q < 2 ^ 160
   · have h := Gen.signsWithin_adaptive (X := Gen.triesBound) (by decide) q A hA

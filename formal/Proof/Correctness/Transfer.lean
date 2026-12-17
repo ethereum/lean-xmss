@@ -4,6 +4,7 @@ public import Proof.Correctness.Rom
 public import Proof.Correctness.Fixed
 public import Proof.Spec.Eager
 public import Model.Correctness
+public import Proof.Transfer.BudgetsOnPaths
 
 @[expose] public section
 
@@ -143,12 +144,12 @@ def fixedSign (σ : Equiv.Perm KeccakState) (f : Vector UInt8 32 × Fin (2 ^ H) 
 
 theorem correctnessGame_fixed (σ : Equiv.Perm KeccakState)
     (A : OracleComp RandomPermutationOracles (Vector UInt8 32 × Fin (2 ^ H) × Vector UInt8 MSG_LEN)) :
-    simulateQ (permutationImpl σ) (correctnessGame scheme A) =
+    simulateQ (permutationImpl σ) (Transfer.plainCorrectnessGame scheme A) =
       simulateQ (permutationImpl σ) A >>= fun f ↦ pure (match fixedSign σ f with
         | some sig =>
           (verify (keccakOf σ) (keygen (keccakOf σ) (shakeOf σ) f.1.toList).run.1 f.2.2.toList sig).run
         | none => false) := by
-  unfold correctnessGame
+  unfold Transfer.plainCorrectnessGame
   simp only [simulateQ_bind]
   refine bind_congr fun f ↦ ?_
   obtain ⟨seed, e, m⟩ := f
@@ -242,7 +243,7 @@ theorem failGame_le (δ : ℝ≥0∞) (hδ : rho ^ 2 ^ 31 ≤ δ) (q : ℕ)
 `π⁻¹`, the correctness game rejects with probability at most `(q + Vc) · δ + Q² / 2^509`, when
 `rho ^ 2^31 ≤ δ`. -/
 theorem correct_of_delta (δ : ℝ≥0∞) (hδ : rho ^ 2 ^ 31 ≤ δ) :
-    Correct scheme fun q ↦
+    Transfer.CorrectOnPaths scheme fun q ↦
       ((q + Vc : ℕ) : ℝ≥0∞) * δ + ((0 + (q + 0 * 0) + Vc : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509 := by
   intro q A hA
   refine le_trans ?_ (failGame_le δ hδ q A hA)

@@ -3,6 +3,8 @@ module
 public import Proof.Signing.Adaptive
 public import Proof.Spec.Costs
 public import Proof.Transfer.Truncate
+public import Proof.Transfer.SingleUser
+public import Proof.Transfer.BudgetsOnPaths
 
 @[expose] public section
 
@@ -166,12 +168,12 @@ theorem run_signingOracles {α : Type} (sk : SecretKey)
 theorem signingCostGame_eq {Seed PK SK Index M Sig : Type} [DecidableEq Index]
     (S : SignatureScheme Seed PK SK Index M Sig)
     (adversary : PK →
-      OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) (Index × M)) :
-    signingCostGame S adversary =
+      OracleComp (RandomPermutationOracles + SingleUser.SigningOracle Index M Sig) (Index × M)) :
+    Transfer.plainSigningCostGame S adversary =
       liftM S.sampleSeed >>= fun seed ↦ S.generateKeys seed >>= fun keys ↦
         (simulateQ (signingOracles S keys.2) (adversary keys.1)).run [] >>= fun z ↦
           withQueryCost permutationCallCost (S.sign keys.2 z.1.1 z.1.2) >>= fun r ↦
-            pure (decide (NoIndexReused (z.2 ++ [⟨z.1, r.1⟩])), r.1, r.2) :=
+            pure (decide (SingleUser.NoIndexReused (z.2 ++ [⟨z.1, r.1⟩])), r.1, r.2) :=
   rfl
 
 theorem scheme_sampleSeed : scheme.sampleSeed = ($ᵗ Vector UInt8 32 : ProbComp _) := by
@@ -186,8 +188,8 @@ theorem scheme_sign (sk : SecretKey) (e : Fin (2 ^ H)) (m : Vector UInt8 MSG_LEN
   simp only [scheme, signTries_fst]
 
 theorem noIndexReused_append_singleton (L : SignLog) (f : Line) (a b : Option Bytes) :
-    NoIndexReused (L ++ [⟨f, a⟩]) ↔ NoIndexReused (L ++ [⟨f, b⟩]) := by
-  simp [NoIndexReused]
+    SingleUser.NoIndexReused (L ++ [⟨f, a⟩]) ↔ SingleUser.NoIndexReused (L ++ [⟨f, b⟩]) := by
+  simp [SingleUser.NoIndexReused]
 
 /-- The last signature: of more than `signFixed + X` calls, or none, only if the verifier of
 `adaptiveScheme` accepts. -/
@@ -195,14 +197,14 @@ theorem prEvent_lastSign_le (X : ℕ) (σ : Equiv.Perm KeccakState) {pk : Bytes 
     (hsh : Shaped pk.2) (L : SignLog) (f : Line) :
     Pr{let out ← simulateQ (permutationImpl σ)
         (withQueryCost permutationCallCost (scheme.sign pk.2 f.1 f.2) >>= fun r ↦
-          pure (decide (NoIndexReused (L ++ [⟨f, r.1⟩])), r.1, r.2))}[
+          pure (decide (SingleUser.NoIndexReused (L ++ [⟨f, r.1⟩])), r.1, r.2))}[
         out.1 = true ∧ (out.2.1 = none ∨ signFixed + X < out.2.2)] ≤
       Pr{let b ← simulateQ (permutationImpl σ) ((adaptiveOver X).verify pk f >>= fun v ↦
         pure ((adaptiveScheme X).win L f && v))}[b = true] := by
   set W := withQueryCost permutationCallCost (Spec.signTries pk.2 f.1 f.2.toList)
   have hL : (withQueryCost permutationCallCost (scheme.sign pk.2 f.1 f.2) >>= fun r ↦
-      pure (decide (NoIndexReused (L ++ [⟨f, r.1⟩])), r.1, r.2)) =
-      (fun r ↦ (decide (NoIndexReused (L ++ [⟨f, r.1.1⟩])), r.1.1, r.2)) <$> W := by
+      pure (decide (SingleUser.NoIndexReused (L ++ [⟨f, r.1⟩])), r.1, r.2)) =
+      (fun r ↦ (decide (SingleUser.NoIndexReused (L ++ [⟨f, r.1.1⟩])), r.1.1, r.2)) <$> W := by
     rw [scheme_sign, withQueryCost_map, bind_map_left, ← bind_pure_comp]
   have hR : ((adaptiveOver X).verify pk f >>= fun v ↦ pure ((adaptiveScheme X).win L f && v)) =
       (fun r ↦ (adaptiveScheme X).win L f && slowFlag X r.1) <$> W := by
@@ -221,7 +223,7 @@ than `signFixed + X` calls at the adversary's unused leaf index at most as often
 ignoring the secret key, wins the game of `adaptiveOver X`. -/
 theorem prEvent_signingCostGame_le (X : ℕ)
     (A : Bytes → OracleComp (RandomPermutationOracles + (Line →ₒ Option Bytes)) Line) :
-    Pr{let out ← runWithRandomPermutation (signingCostGame scheme A)}[
+    Pr{let out ← runWithRandomPermutation (Transfer.plainSigningCostGame scheme A)}[
         out.1 = true ∧ (out.2.1 = none ∨ signFixed + X < out.2.2)] ≤
       Pr{let b ← runWithRandomPermutation (forgeryGame (adaptiveOver X) fun pk ↦ A pk.1)}[
         b = true] := by
@@ -264,7 +266,7 @@ theorem prEvent_forgeryGame_le_truncate (X : ℕ)
     obtain ⟨v, -, rfl⟩ := hb
     intro hw
     rw [Bool.and_eq_true] at hw
-    have hw1 : NoIndexReused (L ++ [⟨x, none⟩]) := of_decide_eq_true hw.1
+    have hw1 : SingleUser.NoIndexReused (L ++ [⟨x, none⟩]) := of_decide_eq_true hw.1
     have := hw1.length_le_card
     simp only [List.length_map, List.length_append, List.length_singleton, Fintype.card_fin] at this
     omega
@@ -278,7 +280,7 @@ theorem ownCalls_eq : (ownCalls : RandomPermutationOracles.Domain ⊕ Line → �
 except with probability `(q + 1) · rho ^ X` and the sponges' term for the game of at most `2^32`
 signatures. -/
 theorem signsWithin_adaptive {X : ℕ} (hX : X ≤ ATTEMPTS) :
-    SignsWithin scheme (signFixed + X) fun q ↦ ((q : ℝ≥0∞) + 1) * rho ^ X +
+    Transfer.SignsWithinOnPaths scheme (signFixed + X) fun q ↦ ((q : ℝ≥0∞) + 1) * rho ^ X +
       ((keygenCalls + (q + signCalls * 2 ^ H) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509 := by
   intro q A hA
   refine (prEvent_signingCostGame_le X A).trans ((prEvent_forgeryGame_le_truncate X _).trans ?_)

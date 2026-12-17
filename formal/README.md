@@ -15,9 +15,12 @@ Reviewing `Statements/` and `Model/` shows that there is a scheme with the prope
 
 ### Security and correctness
 
-- `security` (`Statements/Security.lean`): proof of strong unforgeability (SUF-CMA) in the random permutation
-  model, at 159 bits. The adversary chooses the leaf index of each signing request; a run that requests one leaf
-  index twice is a loss. See below for nuances on the bit-security notion.
+- `unforgeability` (`Statements/Security.lean`): proof of strong unforgeability (SUF-CMA) in the random permutation
+  model, at 159 bits, for one user. The adversary chooses the leaf index of each signing request; a forgery for a
+  user to which it requested one leaf index twice does not win. See [`SECURITYMODEL.md`](SECURITYMODEL.md) for
+  nuances on the bit-security notion.
+- `unforgeabilityMultiUser` (`Statements/Security.lean`): strong unforgeability for the multi-user setting, at 158 bits
+  for up to `2^40` users (see [`SECURITYMODEL.md`](SECURITYMODEL.md) for more details).
 - `correctness` (`Statements/Correctness.lean`): for a seed, a leaf index and a message, the signer returns a valid
   signature, except with negligible probability.
 
@@ -33,15 +36,12 @@ Reviewing `Statements/` and `Model/` shows that there is a scheme with the prope
   proof that the random permutation model of `Model/RandomPermutationModel.lean` is equivalent to a uniformly random
   bijection of `KeccakState` drawn at the start.
 
-## Defining bits of security
+## Security model
 
-Bit security of hash-based signatures depends on which calls count as the adversary's work. For this, see Kudinov,
-Wagner and Wambsgans, [*The Exact Bit Security of Hash-Based Signatures*](https://eprint.iacr.org/2026/2626). Our
-definition is their *Definition 5*.
-
-Our SUF-CMA proof uses their counting mode `{q_H, q_Ver}`: `q` counts the adversary's calls to the random permutation
-oracle (`π` and `π⁻¹`), and also the 126 calls to `π` that are needed to verify the forgery (see `QueryKind`). In their
-most conservative mode, `{q_H}`, our bound becomes `(q + 126) / 2^159`.
+The security game (with several users and leaf indices), the definition of bits of security, the multi-user theorem
+and what the theorems do not cover are explained in [`SECURITYMODEL.md`](SECURITYMODEL.md). It follows the model of
+leanSPHINCS, except that the signing oracle also takes a leaf index, and a forgery for a user to which the adversary
+requested one leaf index twice does not win.
 
 ## Check
 

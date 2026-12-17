@@ -50,9 +50,11 @@ verification at most 126. -/
 theorem costsAtMost : CostsAtMost scheme 1_142_461_300_736 126 := by
   refine ⟨fun seed ↦ ?_, fun pk m sig ↦ ?_⟩
   · refine prEvent_run_eq_zero _ _ fun out hout ↦ ?_
+    change ¬1_142_461_300_736 < out.2
     rw [(runs_keygen seed.toList (by simp) out hout).2, keygenCalls_eq]
     exact lt_irrefl _
   · refine prEvent_run_eq_zero _ _ fun out hout ↦ ?_
+    change ¬126 < out.2
     have := (runs_verify pk m.toList sig out hout).1
     rw [verifyCalls_eq] at this
     exact Nat.not_lt.mpr this

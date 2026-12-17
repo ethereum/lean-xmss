@@ -1,5 +1,6 @@
 import Proof.Transfer.AdvBudget
 import Proof.Transfer.VerifierMode
+import Proof.Transfer.OneUser
 import Proof.Transfer.StatementGame
 import Proof.Generic.OverPermutation
 import Proof.Spec.Costs
@@ -103,17 +104,26 @@ example [Fintype Index] {N slack bits : ℕ} {bound : ℕ → ℝ≥0∞}
   stronglyUnforgeableOnPaths_of_advantageAtMost scheme h hN hbound
 
 /-- Security on every path with a slack of at most the calls of an accepting verification:
-security in the mode that counts the adversary's own calls and the verification. -/
-example {slack bits V : ℕ} (h : StronglyUnforgeableOnPaths scheme slack bits)
+security for one user, under every bound on its signing requests, in the mode that counts the
+adversary's own calls and the verification. -/
+example {slack bits V maxSignings : ℕ} (h : StronglyUnforgeableOnPaths scheme slack bits)
     (hV : AcceptCost scheme V) (hslack : slack ≤ V) :
-    StronglyUnforgeable scheme {.direct, .verifier} bits :=
-  stronglyUnforgeable_directVerifier h hV hslack
+    StronglyUnforgeable scheme 1 maxSignings {.direct, .verifier} bits :=
+  stronglyUnforgeable_one scheme (stronglyUnforgeable_directVerifier h hV hslack)
 
 /-- Security in a mode gives security in every larger mode, the one that counts everything
 included. -/
-example {bits : ℕ} (h : StronglyUnforgeable scheme {.direct, .verifier} bits) :
-    StronglyUnforgeable scheme {.sign, .direct, .keygen, .signer, .verifier} bits :=
+example {maxUsers maxSignings bits : ℕ}
+    (h : StronglyUnforgeable scheme maxUsers maxSignings {.direct, .verifier} bits) :
+    StronglyUnforgeable scheme maxUsers maxSignings
+      {.sign, .signTarget, .direct, .keygen, .signer, .verifier} bits :=
   h.mono_mode (by decide)
+
+/-- Security for up to `maxUsers` users gives security for fewer users. -/
+example {maxUsers maxUsers' maxSignings bits : ℕ} {mode : Finset QueryKind}
+    (h : StronglyUnforgeable scheme maxUsers maxSignings mode bits) (hle : maxUsers' ≤ maxUsers) :
+    StronglyUnforgeable scheme maxUsers' maxSignings mode bits :=
+  h.mono_users hle
 
 /-- Security carries over to a scheme that computes the same values in another encoding. -/
 example {Seed' PK' SK' Index' M' Sig' : Type} [DecidableEq Index'] [DecidableEq M']
@@ -167,12 +177,12 @@ example : CostsAtMost leanXMSS.Spec.scheme 1_142_461_300_736 126 :=
   leanXMSS.Spec.costsAtMost
 
 /-- An accepting verification of `Scheme/Spec.lean` makes at least 126 calls of `π`, so security on
-every path with a slack of at most 126 is security in the mode `{direct, verifier}`. -/
-example {slack bits : ℕ} (h : StronglyUnforgeableOnPaths leanXMSS.Spec.scheme slack bits)
+every path with a slack of at most 126 is security for one user in the mode `{direct, verifier}`. -/
+example {slack bits maxSignings : ℕ} (h : StronglyUnforgeableOnPaths leanXMSS.Spec.scheme slack bits)
     (hslack : slack ≤ 126) :
-    StronglyUnforgeable leanXMSS.Spec.scheme {.direct, .verifier} bits :=
-  stronglyUnforgeable_directVerifier h
-    (fun σ pk m s ↦ leanXMSS.Spec.verify_accept_calls (permutationImpl σ) pk m s) hslack
+    StronglyUnforgeable leanXMSS.Spec.scheme 1 maxSignings {.direct, .verifier} bits :=
+  stronglyUnforgeable_one _ (stronglyUnforgeable_directVerifier h
+    (fun σ pk m s ↦ leanXMSS.Spec.verify_accept_calls (permutationImpl σ) pk m s) hslack)
 
 end LeanXMSS
 

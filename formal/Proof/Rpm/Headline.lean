@@ -27,7 +27,7 @@ open Model Transfer Generic
 theorem spec_acceptCost : AcceptCost Spec.scheme 126 :=
   fun σ pk message signature ↦ Spec.verify_accept_calls (permutationImpl σ) pk message signature
 
-/-- **Security of `Spec.scheme`**, from the proofs' bound on `sufCmaScheme` for at most `N ≥ 2^32`
+/-- **One-key security of `Spec.scheme`**, from the proofs' bound on `sufCmaScheme` for at most `N ≥ 2^32`
 signing requests, at most `(q + slack) · 2^-bits` below `2^bits` calls with `slack ≤ 126`, and an
 encoding of `xmssScheme` as `Spec.scheme`. -/
 theorem stronglyUnforgeable_spec {N slack bits : ℕ} {bound : ℕ → ℝ≥0∞}
@@ -35,14 +35,14 @@ theorem stronglyUnforgeable_spec {N slack bits : ℕ} {bound : ℕ → ℝ≥0�
     (hN : lifetime ≤ N)
     (hbound : ∀ q, q < 2 ^ bits → bound q ≤ ((q : ℝ≥0∞) + slack) * (2 : ℝ≥0∞)⁻¹ ^ bits)
     (e : Encoding xmssScheme Spec.scheme) (hslack : slack ≤ 126) :
-    StronglyUnforgeable Spec.scheme {.direct, .verifier} bits :=
+    SingleUser.StronglyUnforgeable Spec.scheme {.direct, .verifier} bits :=
   stronglyUnforgeable_directVerifier
     (e.stronglyUnforgeableOnPaths
       (stronglyUnforgeableOnPaths_of_advantageAtMost xmssScheme (advantageAtMost_xmssScheme h)
         (by rw [Fintype.card_fin]; exact hN) hbound))
     spec_acceptCost hslack
 
-/-- **Security of `Spec.scheme`** from a bound `(a·q + c) · 2^-(bits + k)` below `2^bits` calls,
+/-- **One-key security of `Spec.scheme`** from a bound `(a·q + c) · 2^-(bits + k)` below `2^bits` calls,
 with `a ≤ 2^k` and `c ≤ 126 · 2^k`: for the bound `(2q + c) · 2^-160`, 158 bits when `c ≤ 504`
 (`a = 2`, `k = 2`), 159 bits when `c ≤ 252` (`k = 1`). -/
 theorem stronglyUnforgeable_spec_of_scaled {N a c k bits : ℕ} {bound : ℕ → ℝ≥0∞}
@@ -52,7 +52,7 @@ theorem stronglyUnforgeable_spec_of_scaled {N a c k bits : ℕ} {bound : ℕ →
       bound q ≤ ((a * q + c : ℕ) : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ (bits + k))
     (ha : a ≤ 2 ^ k) (hc : c ≤ 126 * 2 ^ k)
     (e : Encoding xmssScheme Spec.scheme) :
-    StronglyUnforgeable Spec.scheme {.direct, .verifier} bits :=
+    SingleUser.StronglyUnforgeable Spec.scheme {.direct, .verifier} bits :=
   stronglyUnforgeable_spec h hN (fun q hq ↦ (hbound q hq).trans (scaled_bound_le ha hc q)) e le_rfl
 
 end leanXMSS.Rpm

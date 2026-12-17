@@ -1,6 +1,7 @@
 module
 
 public import Proof.Signing.Rom
+public import Proof.Transfer.SingleUser
 
 @[expose] public section
 
@@ -368,7 +369,7 @@ noncomputable def adaptiveScheme (X : ℕ) :
   sign sk r := if Shaped sk then Prod.fst <$> signTries khH shH sk r.1 r.2.toList else pure none
   verify pk f :=
     if Shaped pk.2 then slowFlag X <$> signTries khH shH pk.2 f.1 f.2.toList else pure false
-  win log f := decide (NoIndexReused (log ++ [⟨f, none⟩]))
+  win log f := decide (SingleUser.NoIndexReused (log ++ [⟨f, none⟩]))
 
 theorem adaptiveScheme_sign (X : ℕ) {sk : SecretKey} (h : Shaped sk) (r : Line) :
     (adaptiveScheme X).sign sk r = Prod.fst <$> signTries khH shH sk r.1 r.2.toList := by
@@ -438,7 +439,7 @@ theorem prEvent_romTail_le (X : ℕ) {pk : Bytes × SecretKey} (hsh : Shaped pk.
     refine le_of_eq (prEvent_eq_zero_of_forall_mem_support _ _ fun o _ ho ↦ ?_)
     rw [Bool.and_eq_true] at ho
     have hw := of_decide_eq_true ho.1
-    simp only [NoIndexReused, List.map_append, List.map_cons, List.map_nil, List.nodup_append]
+    simp only [SingleUser.NoIndexReused, List.map_append, List.map_cons, List.map_nil, List.nodup_append]
       at hw
     exact hw.2.2 _ hf _ (List.mem_singleton_self _) rfl
   · rw [ite_eq_left hf, slowChance]

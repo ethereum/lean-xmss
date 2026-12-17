@@ -25,16 +25,6 @@ structure SignatureScheme (Seed PublicKey SecretKey Index Message Signature : Ty
   sign : SecretKey → Index → Message → OracleComp RandomPermutationOracles (Option Signature)
   verify : PublicKey → Message → Signature → OracleComp RandomPermutationOracles Bool
 
-/-- The signing oracle: a request is an index and a message, answered by a signature or nothing. -/
-abbrev SigningOracle (Index Message Signature : Type) := (Index × Message) →ₒ Option Signature
-
-variable {Index Message Signature : Type}
-
-/-- No two requests of the transcript are at one index. -/
-abbrev NoIndexReused [DecidableEq Index] (log : QueryLog (SigningOracle Index Message Signature)) :
-    Prop :=
-  (log.map fun entry ↦ entry.1.1).Nodup
-
 end leanXMSS.Model
 
 end
