@@ -1,6 +1,6 @@
 name = "leanxmss"
 version = "0.1.0"
-defaultTargets = ["leanXMSS", "Tests", "verify-vectors"]
+defaultTargets = ["leanXMSS", "Tests"]
 
 [[require]]
 name = "VCVio"

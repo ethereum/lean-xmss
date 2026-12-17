@@ -15,13 +15,13 @@ Canonical verification test vectors and 114-`KECCAK256` byte-layout traces for t
 | Path | Contents |
 | --- | --- |
 | `verify/<suite>.jsonl` | Canonical JSONL suites (one JSON object per line, `schema_version = 1`), human-readable and language-agnostic |
-| `verify/corpus.bin` | Length-framed binary replay pack (`LXRV` v1) encoding all 333 cases from `verify/*.jsonl` for Foundry |
+| `verify/corpus.bin` | Length-framed binary replay pack (`LXRV` v2) encoding all 333 cases from `verify/*.jsonl` for Foundry |
 | `trace/mixed_index.json` | Step-by-step ordered 114-`KECCAK256` preimages and digests for mixed-index leaves `0x01020304` and `0x01020305` |
 | `SHA256SUMS` | SHA-256 digests of every file under `verify/` and `trace/` (`cd vectors && sha256sum -c SHA256SUMS`) |
 
 ## Input Domain & Observable Outcome Matrix
 
-`formal/Scheme/Spec.lean` accepts three arbitrary-length byte strings `(pk, m, sig)` and returns `Bool`. The standalone EVM verifier (`evm/bytecode/leanxmss.hex`, 908 B) exposes `verify(bytes calldata pk, bytes calldata message, bytes calldata sig) external pure returns (bool)` (`0xde8f50a1`), so **100% of spec inputs are directly EVM-representable**:
+`formal/Scheme/Spec.lean` accepts three arbitrary-length byte strings `(pk, m, sig)` and returns `Bool`. The standalone EVM verifier (`evm/bytecode/leanxmss.hex`, 908 B) exposes `verify(bytes calldata pk, bytes calldata message, bytes calldata sig) external pure returns (bool)` (`0xde8f50a1`), so **every corpus input is directly EVM-representable**:
 
 | Input class | Lean 4 `Spec.verify` & Python `xmss.verify` | Direct EVM call (`evm/bytecode/leanxmss.hex`) | `ILeanXmss` / `LeanXmss.requireValidVerifier` |
 | --- | --- | --- | --- |

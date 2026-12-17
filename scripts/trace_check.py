@@ -9,7 +9,6 @@ zero extra dependencies and zero modification of the production bytecode.
 
 import json
 import os
-import re
 import shutil
 import socket
 import subprocess
@@ -81,14 +80,7 @@ def main():
     anvil = os.environ.get("ANVIL") or shutil.which("anvil")
     check(bool(anvil), "anvil not found on PATH (install Foundry)")
 
-    runtime_hex = open(os.path.join(ROOT, "evm", "bytecode", "leanxmss.hex")).read().strip()
-    runtime = bytes.fromhex(runtime_hex)
-    lib_src = open(os.path.join(ROOT, "evm", "src", "LeanXmss.sol")).read()
-    m_hash = re.search(r"RUNTIME_CODEHASH\s*=\s*(0x[0-9a-fA-F]{64})\s*;", lib_src)
-    check(m_hash is not None, "RUNTIME_CODEHASH not found in evm/src/LeanXmss.sol")
-    got_codehash = "0x" + replay_encode._keccak256(runtime).hex()
-    check(got_codehash == m_hash.group(1).lower(),
-          f"evm/bytecode/leanxmss.hex codehash {got_codehash} != LeanXmss.sol {m_hash.group(1)}")
+    _, runtime_hex, _ = replay_encode.load_verified_runtime()
 
     trace_doc = json.load(open(os.path.join(ROOT, "vectors", "trace", "mixed_index.json")))
     traces = trace_doc["traces"]
@@ -112,7 +104,7 @@ def main():
             m = replay_encode.unhex(tr["message"])
             sig = replay_encode.unhex(tr["signature"])
             e = int.from_bytes(sig[:4], "big")
-            cd = replay_encode.encode_calldata(pk, m, sig, pad_sig=True)
+            cd = replay_encode.encode_calldata(pk, m, sig)
 
             # Confirm canonical eth_call returns 32-byte true (0x...01).
             ret = rpc(url, "eth_call", [{"to": target, "data": "0x" + cd.hex()}, "latest"])

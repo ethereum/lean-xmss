@@ -1,24 +1,11 @@
 #!/usr/bin/env python3
-"""Shared length-framed binary replay encoder (`LXRV` v1) for leanXMSS EVM tests.
+"""Shared length-framed binary replay encoder (`LXRV` v2) and runtime-hash helper.
 
-Encodes canonical JSONL verification cases (and optional raw wire-level ABI cases)
-into a compact binary file consumed by `evm/test/helpers/ReplayRunner.sol`.
-
-Binary format (`LXRV` v1, big-endian):
-  Header (12 bytes):
-    magic:    4 bytes  "LXRV"
-    version:  uint32   1
-    count:    uint32   number of records
-
+Binary format (`LXRV` v2, big-endian):
+  Header (12 bytes): "LXRV" (4) | version=2 (uint32) | count (uint32)
   Record (repeated `count` times):
-    id_len:       uint16
-    id:           id_len UTF-8 bytes
-    outcome:      uint8   1=RETURNS_TRUE, 2=RETURNS_FALSE, 3=REVERTS_EMPTY
-    flags:        uint8   bit0=VALID_TYPED, bit1=EARLY_EXIT, bit2=FULL_PATH, bit3=USE_CALL_VALUE
-    expected_gas: uint32  0 (bound-checked by WORST_CASE_WARM_GAS and path-depth flags)
-    callvalue:    uint64  wei to send when USE_CALL_VALUE is set
-    cd_len:       uint32
-    calldata:     cd_len bytes
+    id_len (uint16) | id (UTF-8) | outcome (uint8) | path_class (uint8) |
+    callvalue (uint64) | cd_len (uint32) | calldata
 """
 
 import json
@@ -33,16 +20,17 @@ sys.path[:0] = [HERE, os.path.join(ROOT, "evm")]
 import scheme  # noqa: E402
 import xmss  # noqa: E402
 
+_PURE_KECCAK256 = xmss.keccak256
 try:
     from Crypto.Hash import keccak as _crypto_keccak
 
-    def _keccak256(data):
+    def keccak256(data):
         return _crypto_keccak.new(digest_bits=256, data=data).digest()
 except ImportError:
-    _keccak256 = xmss.keccak256
+    keccak256 = _PURE_KECCAK256
 
 MAGIC = b"LXRV"
-VERSION = 1
+VERSION = 2
 
 SUITES_ORDER = [
     "lean_spec",
@@ -62,14 +50,13 @@ OUTCOME_TRUE = 1
 OUTCOME_FALSE = 2
 OUTCOME_REVERT_EMPTY = 3
 
-FLAG_VALID_TYPED = 0x01
-FLAG_EARLY_EXIT = 0x02
-FLAG_FULL_PATH = 0x04
-FLAG_USE_CALL_VALUE = 0x08
+PATH_ANY = 0
+PATH_EARLY_EXIT = 1
+PATH_FULL_PATH = 2
 
 N = scheme.N
 ABI_SIGNATURE = "verify(bytes,bytes,bytes)"
-SELECTOR = _keccak256(ABI_SIGNATURE.encode())[:4]
+SELECTOR = keccak256(ABI_SIGNATURE.encode())[:4]
 
 
 def _check(cond, msg="replay_encode invariant failed"):
@@ -78,6 +65,21 @@ def _check(cond, msg="replay_encode invariant failed"):
 
 
 _check(SELECTOR == bytes.fromhex("de8f50a1"), f"unexpected verify selector: {SELECTOR.hex()}")
+
+
+def load_verified_runtime():
+    """Loads `evm/bytecode/leanxmss.hex` and verifies its Keccak-256 against `evm/src/LeanXmss.sol`."""
+    runtime_hex = open(os.path.join(ROOT, "evm", "bytecode", "leanxmss.hex")).read().strip()
+    runtime = bytes.fromhex(runtime_hex)
+    lib_src = open(os.path.join(ROOT, "evm", "src", "LeanXmss.sol")).read()
+    m = re.search(r"RUNTIME_CODEHASH\s*=\s*(0x[0-9a-fA-F]{64})\s*;", lib_src)
+    _check(m is not None, "RUNTIME_CODEHASH not found in evm/src/LeanXmss.sol")
+    codehash = "0x" + keccak256(runtime).hex()
+    _check(
+        codehash == m.group(1).lower(),
+        f"evm/bytecode/leanxmss.hex codehash {codehash} != LeanXmss.sol {m.group(1)}",
+    )
+    return runtime, runtime_hex, codehash
 
 
 def _reject_duplicate_keys(pairs):
@@ -102,17 +104,14 @@ def _pad32(data):
     return data if rem == 0 else data + bytes(32 - rem)
 
 
-def encode_calldata(pk, m, sig, pad_sig=True):
+def encode_calldata(pk, m, sig):
     """Encodes canonical Solidity ABI calldata for `verify(bytes pk, bytes message, bytes sig)`."""
     pk_block = len(pk).to_bytes(32, "big") + _pad32(pk)
     msg_block = len(m).to_bytes(32, "big") + _pad32(m)
-    sig_body = _pad32(sig) if pad_sig else sig
-    sig_block = len(sig).to_bytes(32, "big") + sig_body
-
+    sig_block = len(sig).to_bytes(32, "big") + _pad32(sig)
     pk_off = 0x60
     msg_off = pk_off + len(pk_block)
     sig_off = msg_off + len(msg_block)
-
     head = (
         SELECTOR
         + pk_off.to_bytes(32, "big")
@@ -122,42 +121,35 @@ def encode_calldata(pk, m, sig, pad_sig=True):
     return head + pk_block + msg_block + sig_block
 
 
-def pack_record(case_id, outcome, flags, expected_gas, callvalue, calldata):
+def pack_record(case_id, outcome, path_class, callvalue, calldata):
     id_bytes = case_id.encode("utf-8")
     _check(0 < len(id_bytes) <= 0xFFFF, f"bad case_id length: {case_id!r}")
     _check(outcome in (OUTCOME_TRUE, OUTCOME_FALSE, OUTCOME_REVERT_EMPTY), f"bad outcome: {outcome}")
-    _check(0 <= flags <= 0xFF, f"bad flags: {flags}")
-    _check(0 <= expected_gas <= 0xFFFFFFFF, f"bad expected_gas: {expected_gas}")
+    _check(path_class in (PATH_ANY, PATH_EARLY_EXIT, PATH_FULL_PATH), f"bad path_class: {path_class}")
     _check(0 <= callvalue <= 0xFFFFFFFFFFFFFFFF, f"bad callvalue: {callvalue}")
     return (
         struct.pack(">H", len(id_bytes))
         + id_bytes
-        + struct.pack(">BBIQI", outcome, flags, expected_gas, callvalue, len(calldata))
+        + struct.pack(">BBQI", outcome, path_class, callvalue, len(calldata))
         + calldata
     )
 
 
 def pack_batch(records):
-    """Packs an iterable of `(case_id, outcome, flags, expected_gas, callvalue, calldata)` tuples."""
+    """Packs an iterable of `(case_id, outcome, path_class, callvalue, calldata)` tuples."""
     recs = list(records)
     _check(len(recs) > 0, "cannot pack an empty replay batch")
     seen = set()
     body = bytearray()
-    for cid, outcome, flags, expected_gas, callvalue, calldata in recs:
+    for cid, outcome, path_class, callvalue, calldata in recs:
         _check(cid not in seen, f"duplicate case id in replay batch: {cid}")
         seen.add(cid)
-        body.extend(pack_record(cid, outcome, flags, expected_gas, callvalue, calldata))
+        body.extend(pack_record(cid, outcome, path_class, callvalue, calldata))
     return MAGIC + struct.pack(">II", VERSION, len(recs)) + bytes(body)
 
 
 def case_to_evm_record(obj):
-    """Converts a canonical JSONL case dict into an EVM replay record.
-
-    Under `verify(bytes,bytes,bytes)`, every `(pk, message, sig)` byte-string triple is
-    representable directly as canonical Solidity ABI calldata:
-      - Any wrong length (`pk != 40B`, `m != 40B`, or `sig != 2264B`): RETURNS_FALSE (valid typed).
-      - Well-shaped inputs: RETURNS_TRUE or RETURNS_FALSE (valid typed), with path-depth flags.
-    """
+    """Converts a canonical JSONL case dict into an EVM replay record."""
     cid = obj["id"]
     pk = unhex(obj["public_key"])
     m = unhex(obj["message"])
@@ -168,23 +160,18 @@ def case_to_evm_record(obj):
     _check(type(expected) is bool, f"{cid}: expected must be bool")
     _check(isinstance(fails, list) and all(isinstance(x, str) for x in fails), f"{cid}: malformed fails")
 
+    cd = encode_calldata(pk, m, sig)
     if len(pk) != 2 * N or len(m) != scheme.MESSAGE or len(sig) != scheme.SIZE:
         _check(expected is False and fails == ["size"], f"{cid}: inconsistent size case: {expected}, {fails}")
-        cd = encode_calldata(pk, m, sig, pad_sig=True)
-        return (cid, OUTCOME_FALSE, FLAG_VALID_TYPED, 0, 0, cd)
+        return (cid, OUTCOME_FALSE, PATH_ANY, 0, cd)
 
     _check(expected == (len(fails) == 0), f"{cid}: expected != (fails == [])")
-    cd = encode_calldata(pk, m, sig, pad_sig=True)
-
     if expected:
-        return (cid, OUTCOME_TRUE, FLAG_VALID_TYPED, 0, 0, cd)
-
-    flags = FLAG_VALID_TYPED
+        return (cid, OUTCOME_TRUE, PATH_ANY, 0, cd)
     if "codeword" in fails:
-        flags |= FLAG_EARLY_EXIT
-    elif fails == ["root"]:
-        flags |= FLAG_FULL_PATH
-    return (cid, OUTCOME_FALSE, flags, 0, 0, cd)
+        return (cid, OUTCOME_FALSE, PATH_EARLY_EXIT, 0, cd)
+    path_class = PATH_FULL_PATH if fails == ["root"] else PATH_ANY
+    return (cid, OUTCOME_FALSE, path_class, 0, cd)
 
 
 def _canonical_jsonl_files(dir_path, strict_suites=False):
@@ -203,10 +190,7 @@ def load_jsonl_cases(paths, strict_suites=False):
     """Loads all JSONL case objects in canonical suite order, rejecting duplicate JSON keys."""
     files = []
     for p in paths:
-        if os.path.isdir(p):
-            files.extend(_canonical_jsonl_files(p, strict_suites=strict_suites))
-        else:
-            files.append(p)
+        files.extend(_canonical_jsonl_files(p, strict_suites=strict_suites) if os.path.isdir(p) else [p])
     cases = []
     for fp in files:
         with open(fp) as f:
@@ -222,8 +206,7 @@ def load_jsonl_cases(paths, strict_suites=False):
 
 
 def encode_jsonl_to_bin(in_paths, out_path):
-    cases = load_jsonl_cases(in_paths)
-    records = [case_to_evm_record(obj) for obj in cases]
+    records = [case_to_evm_record(obj) for obj in load_jsonl_cases(in_paths)]
     blob = pack_batch(records)
     os.makedirs(os.path.dirname(os.path.abspath(out_path)), exist_ok=True)
     with open(out_path, "wb") as f:
@@ -235,6 +218,5 @@ if __name__ == "__main__":
     if len(sys.argv) < 3:
         print("usage: replay_encode.py <out.bin> <in.jsonl|dir>...", file=sys.stderr)
         sys.exit(2)
-    out_file = sys.argv[1]
-    n_evm, n_bytes = encode_jsonl_to_bin(sys.argv[2:], out_file)
-    print(f"encoded {n_evm} EVM records -> {out_file} ({n_bytes:,} bytes)")
+    n_evm, n_bytes = encode_jsonl_to_bin(sys.argv[2:], sys.argv[1])
+    print(f"encoded {n_evm} EVM records -> {sys.argv[1]} ({n_bytes:,} bytes)")
