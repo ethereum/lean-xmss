@@ -1,4 +1,4 @@
-"""leanXMSS in Python, used by gen.py to make the EVM test vectors. It is not the specification: that is
+"""leanXMSS in Python, reference signer used to produce the EVM test vectors. It is not the specification: that is
 formal/Scheme/Spec.lean, which this file follows definition by definition. `keygen_range` makes a pruned
 key, over a range of leaf indices, the subtrees outside it replaced by surrogate nodes; it is outside the
 specification, whose key, over every leaf index, hashes 2^32 one-time keys. `python3 evm/xmss.py` signs
@@ -11,7 +11,7 @@ MSG_LEN = 40            # bytes of a message
 SIG = 4 + N + V * N + H * N     # leaf index, randomizer, chain values, path: 2,264 bytes
 ATTEMPTS = 2**32        # the signer's search stops after this many randomizers
 TAG = b"leanXMSS"
-CONTEXT = b"leanXMSS:h32w4T160"     # 18 bytes: the name, h, w and T (not n or v; see Spec.lean)
+CONTEXT = b"leanXMSS:160-v1" + bytes(3)     # 18 bytes: "leanXMSS:160-v1" || 0^3 (see Spec.lean)
 FRAME = b"\x00\x12" + CONTEXT   # FIPS 205's framing of a message under a context: 0x00 || len(CONTEXT) || CONTEXT
 
 # Address types. 0, 1, 2 and 5 are FIPS 205's.
