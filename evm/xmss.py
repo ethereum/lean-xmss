@@ -1,4 +1,4 @@
-"""leanXMSS in Python, used by gen.py to make the EVM test vectors. It is not the specification: that is
+"""leanXMSS in Python, reference signer used to produce the EVM test vectors. It is not the specification: that is
 formal/Scheme/Spec.lean, which this file follows definition by definition. `keygen_range` makes a pruned
 key, over a range of leaf indices, the subtrees outside it replaced by surrogate nodes; it is outside the
 specification, whose key, over every leaf index, hashes 2^32 one-time keys. `python3 evm/xmss.py` signs
