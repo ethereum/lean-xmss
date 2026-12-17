@@ -5,17 +5,14 @@ pragma solidity ^0.8.20;
 
 /// @title ILeanXmss
 /// @notice Interface of the standalone leanXMSS verifier runtime (`evm/bytecode/leanxmss.hex`).
-/// @dev Public key `P || root` is two `bytes20` values (low 12 padding bytes on the wire must be zero);
-///      message `m0 || m1` is 40 bytes (`bytes32` + `bytes8`, low 24 padding bytes of `m1`
-///      must be zero); the 2264-byte signature, which begins with the 4-byte big-endian leaf index, must sit at
-///      canonical ABI offset 0xa0 (calldata byte 0xc4). Invalid signatures (including wrong
-///      lengths) return `false`; malformed calldata or non-zero `callvalue` reverts.
+/// @dev `pk` is the 40-byte public key `P || root`; `message` is 40 bytes; `sig` is 2264 bytes
+///      (beginning with the 4-byte big-endian leaf index). Wrong lengths (under valid Solidity ABI),
+///      off-sum codewords, or root mismatches return `false`; malformed calldata, non-zero
+///      `callvalue`, non-canonical offsets, or non-zero ABI padding revert (see `evm/README.md`).
 interface ILeanXmss {
     function verify(
-        bytes20 P,
-        bytes20 root,
-        bytes32 m0,
-        bytes8 m1,
+        bytes calldata pk,
+        bytes calldata message,
         bytes calldata sig
     ) external pure returns (bool);
 }

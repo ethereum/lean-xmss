@@ -5,22 +5,23 @@
 ;;; 2264-byte signatures.
 ;;;
 ;;; ABI:
-;;;   verify(bytes20,bytes20,bytes32,bytes8,bytes)(bool)
+;;;   verify(bytes,bytes,bytes)(bool)
 ;;;
-;;; Calldata layout:
-;;;   0x00..0x04  selector    .selector("verify(bytes20,bytes20,bytes32,bytes8,bytes)")
-;;;   0x04..0x24  P           20 bytes left-aligned (low 12 bytes must be zero)
-;;;   0x24..0x44  root        20 bytes left-aligned (low 12 bytes must be zero)
-;;;   0x44..0x64  m0          message bytes 0..31
-;;;   0x64..0x84  m1          message bytes 32..39 left-aligned (low 24 bytes must be zero)
-;;;   0x84..0xa4  sig offset  must be 0xa0 (signature bytes start at 0xc4)
-;;;   0xa4..0xc4  sig length  must not overflow or exceed calldatasize; != 2264 returns false
-;;;   0xc4..      sig         e (4, big-endian) || R (20) || 80 chain values (1600) || 32 siblings (640)
+;;; Calldata layout (canonical, half-open [start..end) ranges):
+;;;   0x00..0x04    selector    .selector("verify(bytes,bytes,bytes)")
+;;;   0x04..0x24    pk offset   0x60 (points to 0x64)
+;;;   0x24..0x44    msg offset  0xc0 (points to 0xc4)
+;;;   0x44..0x64    sig offset  0x120 (points to 0x124)
+;;;   0x64..0x84    pk length   40 (other valid-ABI lengths return false)
+;;;   0x84..0xac    pk          P (20 B at 0x84) || root (20 B at 0x98), padded to 64 B
+;;;   0xc4..0xe4    msg length  40 (other valid-ABI lengths return false)
+;;;   0xe4..0x10c   message     m0 (32 B at 0xe4) || m1 (8 B at 0x104), padded to 64 B
+;;;   0x124..0x144  sig length  2264 (other valid-ABI lengths return false)
+;;;   0x144..0xa1c  sig         e (4, big-endian) || R (20) || 80 chain values (1600) || 32 siblings (640), padded to 0xa24
 ;;;
-;;; Invalid signatures (wrong length, off-sum codeword, or root mismatch) return
-;;; ABI `false` (32 zero bytes). Malformed calldata or non-zero callvalue reverts.
-;;; Both standard ABI-padded calls (2468 B) and exact unpadded signature calls
-;;; (2460 B) are accepted.
+;;; Wrong lengths (valid ABI), off-sum codewords, or root mismatches return ABI `false` (32 zero B).
+;;; Malformed calldata, callvalue != 0, or non-canonical offsets / dirty padding for 40/40/2264 B
+;;; revert; any calldatasize >= 2588 B with zero padding up to 2596 B is accepted (see evm/README.md).
 ;;;
 ;;; Memory layout (no zero-memory assumption; uses [0x00, 0x766)):
 ;;;   mem_x    = 0x00  digest (0x7c B), chain step leaving pos 2 (0x3e B), path nodes (0x52 B)
@@ -30,13 +31,24 @@
 
 #pragma target "prague"
 
-#define sel_verify = .selector("verify(bytes20,bytes20,bytes32,bytes8,bytes)")
+#define sel_verify = .selector("verify(bytes,bytes,bytes)")
 
-#define sig_at = 0xc4
-#define sig_r = 0xc8
+#define abi_head_len = 0x64
+#define abi_len_end = 0x24
+#define cd_pk_off = 0x60
+#define cd_msg_off = 0xc0
+#define cd_sig_off = 0x120
+#define cd_pk = 0x84
+#define cd_root = 0x98
+#define cd_msg = 0xe4
+#define pk_bytes = 40
+#define msg_bytes = 40
+
+#define sig_at = 0x144
+#define sig_r = 0x148
 #define sig_bytes = 2264
-#define sig_values = 0xdc
-#define sig_siblings = 0x71c
+#define sig_values = 0x15c
+#define sig_siblings = 0x79c
 
 #define mem_x = 0x00
 #define mem_y = 0x50
@@ -69,85 +81,57 @@
 ;;; ----------------------------------------------------------------------------
 
     ;; Reject non-zero callvalue.
-    callvalue                ; [value]
-    jumpi @revert            ; []
+    callvalue                               ; [value]
+    jumpi @revert                           ; []
 
-    ;; Require at least the 196-byte ABI head.
-    calldatasize             ; [cds]
-    push sig_at              ; [sig_at, cds]
-    gt                       ; [sig_at > cds]
-    jumpi @revert            ; []
+    ;; Require at least the 100-byte ABI head (selector + 3 dynamic offsets).
+    calldatasize                            ; [cds]
+    push abi_head_len                       ; [abi_head_len, cds]
+    gt                                      ; [abi_head_len > cds]
+    jumpi @revert                           ; []
 
     ;; Match 4-byte function selector.
-    push 0                   ; [0]
-    calldataload             ; [w0]
-    push 224                 ; [224, w0]
-    shr                      ; [sel]
-    push sel_verify          ; [sel_verify, sel]
-    xor                      ; [diff]
-    jumpi @revert            ; []
+    push 0                                  ; [0]
+    calldataload                            ; [w0]
+    push 224                                ; [224, w0]
+    shr                                     ; [sel]
+    push sel_verify                         ; [sel_verify, sel]
+    xor                                     ; [diff]
+    jumpi @revert                           ; []
 
-    ;; Load root, P, m1 and check canonical zero padding + offset 0xa0 in one branch.
-    push 0x24                ; [0x24]
-    calldataload             ; [root]
-    dup1                     ; [root, root]
-    push 160                 ; [160, root, root]
-    shl                      ; [pad, root]
+    ;; Fast path: canonical offsets, expected lengths, zero ABI padding, cds >= 2588; else @slow_validate.
+    push sig_at + sig_bytes                 ; [2588]
+    calldatasize                            ; [cds, 2588]
+    lt                                      ; [cds < 2588]
+    jumpi @slow_validate                    ; []
 
-    push 0x04                ; [0x04, pad, root]
-    calldataload             ; [P, pad, root]
-    dup1                     ; [P, P, pad, root]
-    push 160                 ; [160, P, P, pad, root]
-    shl                      ; [p_pad, P, pad, root]
-    swap1                    ; [P, p_pad, pad, root]
-    swap2                    ; [pad, p_pad, P, root]
-    or                       ; [pad, P, root]
-
-    push 0x64                ; [0x64, pad, P, root]
-    calldataload             ; [m1, pad, P, root]
-    dup1                     ; [m1, m1, pad, P, root]
-    push 64                  ; [64, m1, m1, pad, P, root]
-    shl                      ; [m1_pad, m1, pad, P, root]
-    swap1                    ; [m1, m1_pad, pad, P, root]
-    swap2                    ; [pad, m1_pad, m1, P, root]
-    or                       ; [pad, m1, P, root]
-
-    push 0x84                ; [0x84, pad, m1, P, root]
-    calldataload             ; [off, pad, m1, P, root]
-    push 0xa0                ; [0xa0, off, pad, m1, P, root]
-    xor                      ; [off_err, pad, m1, P, root]
-    or                       ; [err, m1, P, root]
-    jumpi @revert            ; [m1, P, root]
-
-    ;; Validate signature length: overflow or truncated calldata reverts; other lengths return false.
-    push 0xa4                ; [0xa4, m1, P, root]
-    calldataload             ; [sig_len, m1, P, root]
-    dup1                     ; [sig_len, sig_len, m1, P, root]
-    push 64                  ; [64, sig_len, sig_len, m1, P, root]
-    shr                      ; [sig_len>>64, sig_len, m1, P, root]
-    jumpi @revert            ; [sig_len, m1, P, root]
-
-    dup1                     ; [sig_len, sig_len, m1, P, root]
-    push sig_at              ; [sig_at, sig_len, sig_len, m1, P, root]
-    add                      ; [end, sig_len, m1, P, root]
-    calldatasize             ; [cds, end, sig_len, m1, P, root]
-    lt                       ; [cds < end, sig_len, m1, P, root]
-    jumpi @revert            ; [sig_len, m1, P, root]
-
-    push sig_bytes           ; [sig_bytes, sig_len, m1, P, root]
-    xor                      ; [len_diff, m1, P, root]
-    jumpi @ret_false         ; [m1, P, root]
-
-    ;; The leaf index: the first 4 signature bytes, big-endian.
-    push sig_at              ; [sig_at, m1, P, root]
-    calldataload             ; [w, m1, P, root]
-    push 224                 ; [224, w, m1, P, root]
-    shr                      ; [e, m1, P, root]
-    swap1                    ; [m1, e, P, root]
+    %cd_ne(0x04, cd_pk_off)                 ; [bad]
+    %cd_ne_or(0x24, cd_msg_off)             ; [bad]
+    %cd_ne_or(0x44, cd_sig_off)             ; [bad]
+    %cd_ne_or(0x64, pk_bytes)               ; [bad]
+    %cd_ne_or(0xc4, msg_bytes)              ; [bad]
+    %cd_ne_or(0x124, sig_bytes)             ; [bad]
+    %cd_nonzero_or(cd_pk + pk_bytes, 24)    ; [bad]
+    %cd_nonzero_or(cd_msg + msg_bytes, 24)  ; [bad]
+    %cd_nonzero_or(sig_at + sig_bytes, 8)   ; [bad]
+    jumpi @slow_validate                    ; []
 
 ;;; ----------------------------------------------------------------------------
 ;;; MESSAGE DIGEST AND CODEWORD CHECK ------------------------------------------
 ;;; ----------------------------------------------------------------------------
+
+    ;; Load clean P (high 20 bytes, low 12 bytes zero) and leaf index e (first 4 bytes of sig).
+    push cd_pk                              ; [cd_pk]
+    calldataload                            ; [P_raw]
+    push 96                                 ; [96, P_raw]
+    shr                                     ; [P_hi]
+    push 96                                 ; [96, P_hi]
+    shl                                     ; [P]
+
+    push sig_at                             ; [sig_at, P]
+    calldataload                            ; [w, P]
+    push 224                                ; [224, w, P]
+    shr                                     ; [e, P]
 
     ;; Digest input at 0x00..0x7c:
     ;;   0x00..0x14  R (20)
@@ -155,70 +139,72 @@
     ;;   0x28..0x3c  root (20)
     ;;   0x3c..0x50  FRAME (20)
     ;;   0x50..0x70  m0 (32)
-    ;;   0x70..0x78  m1[0:8] (8)
+    ;;   0x70..0x78  m1[0:8] (8; low 24 bytes verified zero by fast path)
     ;;   0x78..0x7c  BE_32(e) (4)
-    dup2                     ; [e, m1, e, P, root]
-    push 160                 ; [160, e, m1, e, P, root]
-    shl                      ; [e<<160, m1, e, P, root]
-    or                       ; [m1_e, e, P, root]
-    push 0x70                ; [0x70, m1_e, e, P, root]
-    mstore                   ; [e, P, root]
+    push sig_r                              ; [sig_r, e, P]
+    calldataload                            ; [R, e, P]
+    push 0                                  ; [0, R, e, P]
+    mstore                                  ; [e, P]
 
-    push sig_r               ; [sig_r, e, P, root]
-    calldataload             ; [R, e, P, root]
-    push 0                   ; [0, R, e, P, root]
-    mstore                   ; [e, P, root]
+    dup2                                    ; [P, e, P]
+    push 0x14                               ; [0x14, P, e, P]
+    mstore                                  ; [e, P]
 
-    dup2                     ; [P, e, P, root]
-    push 0x14                ; [0x14, P, e, P, root]
-    mstore                   ; [e, P, root]
+    push cd_root                            ; [cd_root, e, P]
+    calldataload                            ; [root, e, P]
+    push 0x28                               ; [0x28, root, e, P]
+    mstore                                  ; [e, P]
 
-    swap2                    ; [root, P, e]
-    push 0x28                ; [0x28, root, P, e]
-    mstore                   ; [P, e]
+    push frame                              ; [frame, e, P]
+    push 96                                 ; [96, frame, e, P]
+    shl                                     ; [frame<<96, e, P]
+    push 0x3c                               ; [0x3c, frame<<96, e, P]
+    mstore                                  ; [e, P]
 
-    push frame               ; [frame, P, e]
-    push 96                  ; [96, frame, P, e]
-    shl                      ; [frame<<96, P, e]
-    push 0x3c                ; [0x3c, frame<<96, P, e]
-    mstore                   ; [P, e]
+    push cd_msg                             ; [cd_msg, e, P]
+    calldataload                            ; [m0, e, P]
+    push 0x50                               ; [0x50, m0, e, P]
+    mstore                                  ; [e, P]
 
-    push 0x44                ; [0x44, P, e]
-    calldataload             ; [m0, P, e]
-    push 0x50                ; [0x50, m0, P, e]
-    mstore                   ; [P, e]
+    push cd_msg + 32                        ; [cd_msg+32, e, P]
+    calldataload                            ; [m1, e, P]
+    dup2                                    ; [e, m1, e, P]
+    push 160                                ; [160, e, m1, e, P]
+    shl                                     ; [e<<160, m1, e, P]
+    or                                      ; [m1_e, e, P]
+    push 0x70                               ; [0x70, m1_e, e, P]
+    mstore                                  ; [e, P]
 
-    swap1                    ; [e, P]
-    push 0x7c                ; [0x7c, e, P]
-    push 0                   ; [0, 0x7c, e, P]
-    keccak256                ; [digest, e, P]
+    push 0x7c                               ; [0x7c, e, P]
+    push 0                                  ; [0, 0x7c, e, P]
+    keccak256                               ; [digest, e, P]
 
     ;; Codeword check: sum of the 80 2-bit digits of the top 20 bytes equals 160.
-    dup1                     ; [digest, digest, e, P]
-    push 96                  ; [96, digest, digest, e, P]
-    shr                      ; [digits, digest, e, P]
-    push mask_2bit           ; [m2, digits, digest, e, P]
-    dup2                     ; [digits, m2, digits, digest, e, P]
-    push 2                   ; [2, digits, m2, digits, digest, e, P]
-    shr                      ; [digits>>2, m2, digits, digest, e, P]
-    dup2                     ; [m2, digits>>2, m2, digits, digest, e, P]
-    and                      ; [odd, m2, digits, digest, e, P]
-    swap2                    ; [digits, m2, odd, digest, e, P]
-    and                      ; [even, odd, digest, e, P]
-    add                      ; [pairs, digest, e, P]
-    dup1                     ; [pairs, pairs, digest, e, P]
-    push 4                   ; [4, pairs, pairs, digest, e, P]
-    shr                      ; [pairs>>4, pairs, digest, e, P]
-    add                      ; [sums, digest, e, P]
-    push mask_4bit           ; [m4, sums, digest, e, P]
-    and                      ; [bytes, digest, e, P]
-    push byte_ones           ; [ones, bytes, digest, e, P]
-    mul                      ; [product, digest, e, P]
-    push 12                  ; [12, product, digest, e, P]
-    byte                     ; [sum, digest, e, P]
-    push target_sum          ; [target_sum, sum, digest, e, P]
-    xor                      ; [sum_diff, digest, e, P]
-    jumpi @ret_false         ; [digest, e, P]
+    dup1                                    ; [digest, digest, e, P]
+    push 96                                 ; [96, digest, digest, e, P]
+    shr                                     ; [digits, digest, e, P]
+    push mask_2bit                          ; [m2, digits, digest, e, P]
+    dup2                                    ; [digits, m2, digits, digest, e, P]
+    push 2                                  ; [2, digits, m2, digits, digest, e, P]
+    shr                                     ; [digits>>2, m2, digits, digest, e, P]
+    dup2                                    ; [m2, digits>>2, m2, digits, digest, e, P]
+    and                                     ; [odd, m2, digits, digest, e, P]
+    swap2                                   ; [digits, m2, odd, digest, e, P]
+    and                                     ; [even, odd, digest, e, P]
+    add                                     ; [pairs, digest, e, P]
+    dup1                                    ; [pairs, pairs, digest, e, P]
+    push 4                                  ; [4, pairs, pairs, digest, e, P]
+    shr                                     ; [pairs>>4, pairs, digest, e, P]
+    add                                     ; [sums, digest, e, P]
+    push mask_4bit                          ; [m4, sums, digest, e, P]
+    and                                     ; [bytes, digest, e, P]
+    push byte_ones                          ; [ones, bytes, digest, e, P]
+    mul                                     ; [product, digest, e, P]
+    push 12                                 ; [12, product, digest, e, P]
+    byte                                    ; [sum, digest, e, P]
+    push target_sum                         ; [target_sum, sum, digest, e, P]
+    xor                                     ; [sum_diff, digest, e, P]
+    jumpi @ret_false                        ; [digest, e, P]
 
 ;;; ----------------------------------------------------------------------------
 ;;; WOTS+C CHAINS AND ONE-TIME PUBLIC KEY --------------------------------------
@@ -227,239 +213,322 @@
     ;; Initialize word 0 and word 1 of mem_x (pos 2), mem_y (pos 1), mem_z (pos 0),
     ;; and mem_leaf (typ = WOTS_PK). Writing mem_leaf + 0x20 also allocates past all
     ;; three chain buffers before the loop starts.
-    dup2                     ; [e, digest, e, P]
-    push 16                  ; [16, e, digest, e, P]
-    shr                      ; [e_hi, digest, e, P]
-    dup4                     ; [P, e_hi, digest, e, P]
-    or                       ; [pe_hi, digest, e, P]
+    dup2                                    ; [e, digest, e, P]
+    push 16                                 ; [16, e, digest, e, P]
+    shr                                     ; [e_hi, digest, e, P]
+    dup4                                    ; [P, e_hi, digest, e, P]
+    or                                      ; [pe_hi, digest, e, P]
 
-    dup3                     ; [e, pe_hi, digest, e, P]
-    push 240                 ; [240, e, pe_hi, digest, e, P]
-    shl                      ; [e_lo, pe_hi, digest, e, P]
+    dup3                                    ; [e, pe_hi, digest, e, P]
+    push 240                                ; [240, e, pe_hi, digest, e, P]
+    shl                                     ; [e_lo, pe_hi, digest, e, P]
 
-    dup2                     ; [pe_hi, e_lo, pe_hi, digest, e, P]
-    push mem_x               ; [mem_x, pe_hi, e_lo, pe_hi, digest, e, P]
-    mstore                   ; [e_lo, pe_hi, digest, e, P]
-    dup1                     ; [e_lo, e_lo, pe_hi, digest, e, P]
-    push 2                   ; [2, e_lo, e_lo, pe_hi, digest, e, P]
-    push 176                 ; [176, 2, e_lo, e_lo, pe_hi, digest, e, P]
-    shl                      ; [2<<176, e_lo, e_lo, pe_hi, digest, e, P]
-    or                       ; [w1_x, e_lo, pe_hi, digest, e, P]
-    push mem_x + 0x20        ; [mem_x+0x20, w1_x, e_lo, pe_hi, digest, e, P]
-    mstore                   ; [e_lo, pe_hi, digest, e, P]
+    dup2                                    ; [pe_hi, e_lo, pe_hi, digest, e, P]
+    push mem_x                              ; [mem_x, pe_hi, e_lo, pe_hi, digest, e, P]
+    mstore                                  ; [e_lo, pe_hi, digest, e, P]
+    dup1                                    ; [e_lo, e_lo, pe_hi, digest, e, P]
+    push 2                                  ; [2, e_lo, e_lo, pe_hi, digest, e, P]
+    push 176                                ; [176, 2, e_lo, e_lo, pe_hi, digest, e, P]
+    shl                                     ; [2<<176, e_lo, e_lo, pe_hi, digest, e, P]
+    or                                      ; [w1_x, e_lo, pe_hi, digest, e, P]
+    push mem_x + 0x20                       ; [mem_x+0x20, w1_x, e_lo, pe_hi, digest, e, P]
+    mstore                                  ; [e_lo, pe_hi, digest, e, P]
 
-    dup2                     ; [pe_hi, e_lo, pe_hi, digest, e, P]
-    push mem_y               ; [mem_y, pe_hi, e_lo, pe_hi, digest, e, P]
-    mstore                   ; [e_lo, pe_hi, digest, e, P]
-    dup1                     ; [e_lo, e_lo, pe_hi, digest, e, P]
-    push 1                   ; [1, e_lo, e_lo, pe_hi, digest, e, P]
-    push 176                 ; [176, 1, e_lo, e_lo, pe_hi, digest, e, P]
-    shl                      ; [1<<176, e_lo, e_lo, pe_hi, digest, e, P]
-    or                       ; [w1_y, e_lo, pe_hi, digest, e, P]
-    push mem_y + 0x20        ; [mem_y+0x20, w1_y, e_lo, pe_hi, digest, e, P]
-    mstore                   ; [e_lo, pe_hi, digest, e, P]
+    dup2                                    ; [pe_hi, e_lo, pe_hi, digest, e, P]
+    push mem_y                              ; [mem_y, pe_hi, e_lo, pe_hi, digest, e, P]
+    mstore                                  ; [e_lo, pe_hi, digest, e, P]
+    dup1                                    ; [e_lo, e_lo, pe_hi, digest, e, P]
+    push 1                                  ; [1, e_lo, e_lo, pe_hi, digest, e, P]
+    push 176                                ; [176, 1, e_lo, e_lo, pe_hi, digest, e, P]
+    shl                                     ; [1<<176, e_lo, e_lo, pe_hi, digest, e, P]
+    or                                      ; [w1_y, e_lo, pe_hi, digest, e, P]
+    push mem_y + 0x20                       ; [mem_y+0x20, w1_y, e_lo, pe_hi, digest, e, P]
+    mstore                                  ; [e_lo, pe_hi, digest, e, P]
 
-    dup2                     ; [pe_hi, e_lo, pe_hi, digest, e, P]
-    push mem_z               ; [mem_z, pe_hi, e_lo, pe_hi, digest, e, P]
-    mstore                   ; [e_lo, pe_hi, digest, e, P]
-    dup1                     ; [e_lo, e_lo, pe_hi, digest, e, P]
-    push mem_z + 0x20        ; [mem_z+0x20, e_lo, e_lo, pe_hi, digest, e, P]
-    mstore                   ; [e_lo, pe_hi, digest, e, P]
+    dup2                                    ; [pe_hi, e_lo, pe_hi, digest, e, P]
+    push mem_z                              ; [mem_z, pe_hi, e_lo, pe_hi, digest, e, P]
+    mstore                                  ; [e_lo, pe_hi, digest, e, P]
+    dup1                                    ; [e_lo, e_lo, pe_hi, digest, e, P]
+    push mem_z + 0x20                       ; [mem_z+0x20, e_lo, e_lo, pe_hi, digest, e, P]
+    mstore                                  ; [e_lo, pe_hi, digest, e, P]
 
-    push mem_leaf + 0x20     ; [mem_leaf+0x20, e_lo, pe_hi, digest, e, P]
-    mstore                   ; [pe_hi, digest, e, P]
-    push leaf_type           ; [leaf_type, pe_hi, digest, e, P]
-    or                       ; [leaf_w0, digest, e, P]
-    push mem_leaf            ; [mem_leaf, leaf_w0, digest, e, P]
-    mstore                   ; [digest, e, P]
+    push mem_leaf + 0x20                    ; [mem_leaf+0x20, e_lo, pe_hi, digest, e, P]
+    mstore                                  ; [pe_hi, digest, e, P]
+    push leaf_type                          ; [leaf_type, pe_hi, digest, e, P]
+    or                                      ; [leaf_w0, digest, e, P]
+    push mem_leaf                           ; [mem_leaf, leaf_w0, digest, e, P]
+    mstore                                  ; [digest, e, P]
 
     ;; Run the 80 chains in 20 passes of 4 chains (one digest byte per pass).
-    push 0                   ; [ptr, digest, e, P]
-    push 0                   ; [i, ptr, digest, e, P]
+    push 0                                  ; [ptr, digest, e, P]
+    push 0                                  ; [i, ptr, digest, e, P]
 
-pass:                        ; [i, ptr, digest, e, P]
-    dup3                     ; [digest, i, ptr, digest, e, P]
-    dup2                     ; [i, digest, i, ptr, digest, e, P]
-    push 2                   ; [2, i, digest, i, ptr, digest, e, P]
-    shr                      ; [i/4, digest, i, ptr, digest, e, P]
-    byte                     ; [d, i, ptr, digest, e, P]
+pass:                                       ; [i, ptr, digest, e, P]
+    dup3                                    ; [digest, i, ptr, digest, e, P]
+    dup2                                    ; [i, digest, i, ptr, digest, e, P]
+    push 2                                  ; [2, i, digest, i, ptr, digest, e, P]
+    shr                                     ; [i/4, digest, i, ptr, digest, e, P]
+    byte                                    ; [d, i, ptr, digest, e, P]
 
     ;; threes has a bit set at positions 6, 4, 2, 0 where the corresponding digit is 3.
-    dup1                     ; [d, d, i, ptr, digest, e, P]
-    push 1                   ; [1, d, d, i, ptr, digest, e, P]
-    shr                      ; [d>>1, d, i, ptr, digest, e, P]
-    dup2                     ; [d, d>>1, d, i, ptr, digest, e, P]
-    and                      ; [threes, d, i, ptr, digest, e, P]
-    swap2                    ; [i, d, threes, ptr, digest, e, P]
+    dup1                                    ; [d, d, i, ptr, digest, e, P]
+    push 1                                  ; [1, d, d, i, ptr, digest, e, P]
+    shr                                     ; [d>>1, d, i, ptr, digest, e, P]
+    dup2                                    ; [d, d>>1, d, i, ptr, digest, e, P]
+    and                                     ; [threes, d, i, ptr, digest, e, P]
+    swap2                                   ; [i, d, threes, ptr, digest, e, P]
 
-    %chain(0)                ; [i, d, threes, ptr, digest, e, P]
-    %chain(1)                ; [i, d, threes, ptr, digest, e, P]
-    %chain(2)                ; [i, d, threes, ptr, digest, e, P]
-    %chain(3)                ; [i, d, threes, ptr, digest, e, P]
+    %chain(0)                               ; [i, d, threes, ptr, digest, e, P]
+    %chain(1)                               ; [i, d, threes, ptr, digest, e, P]
+    %chain(2)                               ; [i, d, threes, ptr, digest, e, P]
+    %chain(3)                               ; [i, d, threes, ptr, digest, e, P]
 
-    swap2                    ; [threes, d, i, ptr, digest, e, P]
-    pop                      ; [d, i, ptr, digest, e, P]
-    pop                      ; [i, ptr, digest, e, P]
-    swap1                    ; [ptr, i, digest, e, P]
-    push 80                  ; [80, ptr, i, digest, e, P]
-    add                      ; [ptr, i, digest, e, P]
-    swap1                    ; [i, ptr, digest, e, P]
-    dup1                     ; [i, i, ptr, digest, e, P]
-    push chain_count         ; [chain_count, i, i, ptr, digest, e, P]
-    xor                      ; [done, i, ptr, digest, e, P]
-    jumpi @pass              ; [i, ptr, digest, e, P]
+    swap2                                   ; [threes, d, i, ptr, digest, e, P]
+    pop                                     ; [d, i, ptr, digest, e, P]
+    pop                                     ; [i, ptr, digest, e, P]
+    swap1                                   ; [ptr, i, digest, e, P]
+    push 80                                 ; [80, ptr, i, digest, e, P]
+    add                                     ; [ptr, i, digest, e, P]
+    swap1                                   ; [i, ptr, digest, e, P]
+    dup1                                    ; [i, i, ptr, digest, e, P]
+    push chain_count                        ; [chain_count, i, i, ptr, digest, e, P]
+    xor                                     ; [done, i, ptr, digest, e, P]
+    jumpi @pass                             ; [i, ptr, digest, e, P]
 
-    pop                      ; [ptr, digest, e, P]
-    pop                      ; [digest, e, P]
-    pop                      ; [e, P]
+    pop                                     ; [ptr, digest, e, P]
+    pop                                     ; [digest, e, P]
+    pop                                     ; [e, P]
 
     ;; One-time public key: Keccak-256(P || ADRSc(WOTS_PK, e) || 80 chain ends).
-    push leaf_size           ; [leaf_size, e, P]
-    push mem_leaf            ; [mem_leaf, leaf_size, e, P]
-    keccak256                ; [node, e, P]
+    push leaf_size                          ; [leaf_size, e, P]
+    push mem_leaf                           ; [mem_leaf, leaf_size, e, P]
+    keccak256                               ; [node, e, P]
 
 ;;; ----------------------------------------------------------------------------
 ;;; MERKLE PATH AND ROOT COMPARISON --------------------------------------------
 ;;; ----------------------------------------------------------------------------
 
     ;; Word 0 of every tree hash input is constant: P || 0^9 || typ=TREE(2) || 0^2.
-    swap2                    ; [P, e, node]
-    push tree_type           ; [tree_type, P, e, node]
-    or                       ; [tree_w0, e, node]
-    push mem_x               ; [mem_x, tree_w0, e, node]
-    mstore                   ; [e, node]
+    swap2                                   ; [P, e, node]
+    push tree_type                          ; [tree_type, P, e, node]
+    or                                      ; [tree_w0, e, node]
+    push mem_x                              ; [mem_x, tree_w0, e, node]
+    mstore                                  ; [e, node]
 
-    push 1                   ; [lvl, e, node]
+    push 1                                  ; [lvl, e, node]
 
-level:                       ; [lvl, e, node]
+level:                                      ; [lvl, e, node]
     ;; Word 1 at mem_x + 0x20: 0^2 || BE_32(lvl) || BE_32(e >> 1) || 0^22.
-    dup2                     ; [e, lvl, e, node]
-    push 1                   ; [1, e, lvl, e, node]
-    shr                      ; [parent, lvl, e, node]
-    dup1                     ; [parent, parent, lvl, e, node]
-    push 176                 ; [176, parent, parent, lvl, e, node]
-    shl                      ; [parent<<176, parent, lvl, e, node]
-    dup3                     ; [lvl, parent<<176, parent, lvl, e, node]
-    push 208                 ; [208, lvl, parent<<176, parent, lvl, e, node]
-    shl                      ; [lvl<<208, parent<<176, parent, lvl, e, node]
-    or                       ; [word1, parent, lvl, e, node]
-    push mem_x + 0x20        ; [mem_x+0x20, word1, parent, lvl, e, node]
-    mstore                   ; [parent, lvl, e, node]
+    dup2                                    ; [e, lvl, e, node]
+    push 1                                  ; [1, e, lvl, e, node]
+    shr                                     ; [parent, lvl, e, node]
+    dup1                                    ; [parent, parent, lvl, e, node]
+    push 176                                ; [176, parent, parent, lvl, e, node]
+    shl                                     ; [parent<<176, parent, lvl, e, node]
+    dup3                                    ; [lvl, parent<<176, parent, lvl, e, node]
+    push 208                                ; [208, lvl, parent<<176, parent, lvl, e, node]
+    shl                                     ; [lvl<<208, parent<<176, parent, lvl, e, node]
+    or                                      ; [word1, parent, lvl, e, node]
+    push mem_x + 0x20                       ; [mem_x+0x20, word1, parent, lvl, e, node]
+    mstore                                  ; [parent, lvl, e, node]
 
     ;; node is a right child when e is odd (s = 20, else 0); xor swaps node_left and node_right.
-    swap2                    ; [e, lvl, parent, node]
-    push 1                   ; [1, e, lvl, parent, node]
-    and                      ; [bit, lvl, parent, node]
-    push 20                  ; [20, bit, lvl, parent, node]
-    mul                      ; [s, lvl, parent, node]
-    swap3                    ; [node, lvl, parent, s]
-    dup4                     ; [s, node, lvl, parent, s]
-    push node_left           ; [node_left, s, node, lvl, parent, s]
-    xor                      ; [node_pos, node, lvl, parent, s]
-    mstore                   ; [lvl, parent, s]
+    swap2                                   ; [e, lvl, parent, node]
+    push 1                                  ; [1, e, lvl, parent, node]
+    and                                     ; [bit, lvl, parent, node]
+    push 20                                 ; [20, bit, lvl, parent, node]
+    mul                                     ; [s, lvl, parent, node]
+    swap3                                   ; [node, lvl, parent, s]
+    dup4                                    ; [s, node, lvl, parent, s]
+    push node_left                          ; [node_left, s, node, lvl, parent, s]
+    xor                                     ; [node_pos, node, lvl, parent, s]
+    mstore                                  ; [lvl, parent, s]
 
-    swap2                    ; [s, parent, lvl]
-    push node_right          ; [node_right, s, parent, lvl]
-    xor                      ; [sib_pos, parent, lvl]
-    dup3                     ; [lvl, sib_pos, parent, lvl]
-    push 20                  ; [20, lvl, sib_pos, parent, lvl]
-    mul                      ; [20*lvl, sib_pos, parent, lvl]
-    push sig_siblings - 20   ; [sibs-20, 20*lvl, sib_pos, parent, lvl]
-    add                      ; [ost, sib_pos, parent, lvl]
-    push 20                  ; [20, ost, sib_pos, parent, lvl]
-    swap2                    ; [sib_pos, ost, 20, parent, lvl]
-    calldatacopy             ; [parent, lvl]
+    swap2                                   ; [s, parent, lvl]
+    push node_right                         ; [node_right, s, parent, lvl]
+    xor                                     ; [sib_pos, parent, lvl]
+    dup3                                    ; [lvl, sib_pos, parent, lvl]
+    push 20                                 ; [20, lvl, sib_pos, parent, lvl]
+    mul                                     ; [20*lvl, sib_pos, parent, lvl]
+    push sig_siblings - 20                  ; [sibs-20, 20*lvl, sib_pos, parent, lvl]
+    add                                     ; [ost, sib_pos, parent, lvl]
+    push 20                                 ; [20, ost, sib_pos, parent, lvl]
+    swap2                                   ; [sib_pos, ost, 20, parent, lvl]
+    calldatacopy                            ; [parent, lvl]
 
-    push 0x52                ; [0x52, parent, lvl]
-    push mem_x               ; [mem_x, 0x52, parent, lvl]
-    keccak256                ; [node, parent, lvl]
+    push 0x52                               ; [0x52, parent, lvl]
+    push mem_x                              ; [mem_x, 0x52, parent, lvl]
+    keccak256                               ; [node, parent, lvl]
 
-    swap2                    ; [lvl, parent, node]
-    push 1                   ; [1, lvl, parent, node]
-    add                      ; [lvl, parent, node]
-    dup1                     ; [lvl, lvl, parent, node]
-    push 33                  ; [33, lvl, lvl, parent, node]
-    xor                      ; [done, lvl, parent, node]
-    jumpi @level             ; [lvl, parent, node]
+    swap2                                   ; [lvl, parent, node]
+    push 1                                  ; [1, lvl, parent, node]
+    add                                     ; [lvl, parent, node]
+    dup1                                    ; [lvl, lvl, parent, node]
+    push 33                                 ; [33, lvl, lvl, parent, node]
+    xor                                     ; [done, lvl, parent, node]
+    jumpi @level                            ; [lvl, parent, node]
 
-    pop                      ; [parent, node]
-    pop                      ; [node]
+    pop                                     ; [parent, node]
+    pop                                     ; [node]
 
-    ;; Compare the top 20 bytes of node with calldata root (at 0x24) branchlessly.
-    push 0x24                ; [0x24, node]
-    calldataload             ; [root, node]
-    xor                      ; [diff]
-    push 96                  ; [96, diff]
-    shr                      ; [diff>>96]
-    iszero                   ; [ok]
-    push 0                   ; [0, ok]
-    mstore                   ; []
-    push 32                  ; [32]
-    push 0                   ; [0, 32]
-    return                   ; []
+    ;; Compare the top 20 bytes of node with calldata root (at 0x98) branchlessly.
+    push cd_root                            ; [cd_root, node]
+    calldataload                            ; [root, node]
+    xor                                     ; [diff]
+    push 96                                 ; [96, diff]
+    shr                                     ; [diff>>96]
+    iszero                                  ; [ok]
+    push 0                                  ; [0, ok]
+    mstore                                  ; []
+    push 32                                 ; [32]
+    push 0                                  ; [0, 32]
+    return                                  ; []
 
-ret_false:                   ; [...]
-    push 0                   ; [0, ...]
-    push 0                   ; [0, 0, ...]
-    mstore                   ; [...]
-    push 32                  ; [32, ...]
-    push 0                   ; [0, 32, ...]
-    return                   ; [...]
+;;; ----------------------------------------------------------------------------
+;;; COLD PATHS -----------------------------------------------------------------
+;;; ----------------------------------------------------------------------------
 
-revert:                      ; [...]
-    push 0                   ; [0, ...]
-    push 0                   ; [0, 0, ...]
-    revert                   ; [...]
+slow_validate:                              ; []
+    ;; Cold path: validate all 3 dynamic `bytes` args (malformed reverts; wrong length returns false).
+    ;; Reaching `jump @revert` means all 3 args are valid AND have lengths (40, 40, 2264),
+    ;; so the fast path can only have failed on non-canonical offsets (including cds < 2588,
+    ;; since canonical sig_off = 0x120 needs 0x120 + 0x24 + 2264 = 2588 <= cds)
+    ;; or non-zero ABI padding (both of which must revert).
+    %check_bytes_arg(0x04)                  ; [pk_len]
+    push pk_bytes                           ; [40, pk_len]
+    xor                                     ; [pk_bad]
+
+    %check_bytes_arg(0x24)                  ; [msg_len, pk_bad]
+    push msg_bytes                          ; [40, msg_len, pk_bad]
+    xor                                     ; [msg_bad, pk_bad]
+    or                                      ; [bad1]
+
+    %check_bytes_arg(0x44)                  ; [sig_len, bad1]
+    push sig_bytes                          ; [2264, sig_len, bad1]
+    xor                                     ; [sig_bad, bad1]
+    or                                      ; [any_len_bad]
+    jumpi @ret_false                        ; []
+    jump @revert                            ; []
+
+ret_false:                                  ; [...]
+    push 0                                  ; [0, ...]
+    push 0                                  ; [0, 0, ...]
+    mstore                                  ; [...]
+    push 32                                 ; [32, ...]
+    push 0                                  ; [0, 32, ...]
+    return                                  ; [...]
+
+revert:                                     ; [...]
+    push 0                                  ; [0, ...]
+    push 0                                  ; [0, 0, ...]
+    revert                                  ; [...]
+
+;;; ----------------------------------------------------------------------------
+;;; ABI MACROS -----------------------------------------------------------------
+;;; ----------------------------------------------------------------------------
+
+;;; Compare calldata word at `slot` against `expected`: [...] -> [word ^ expected, ...]
+#define %cd_ne(slot, expected) {
+    push $slot                              ; [slot, ...]
+    calldataload                            ; [word, ...]
+    push $expected                          ; [expected, word, ...]
+    xor                                     ; [diff, ...]
+}
+
+;;; Accumulate mismatch of calldata word at `slot` into `bad`: [bad, ...] -> [bad', ...]
+#define %cd_ne_or(slot, expected) {
+    %cd_ne($slot, $expected)                ; [diff, bad, ...]
+    or                                      ; [bad', ...]
+}
+
+;;; Accumulate non-zero check on the `n_bytes` bytes at calldata `slot` into `bad`:
+;;; [bad, ...] -> [bad', ...] (shifts out the trailing 32 - n_bytes bytes).
+#define %cd_nonzero_or(slot, n_bytes) {
+    push $slot                              ; [slot, bad, ...]
+    calldataload                            ; [word, bad, ...]
+    push 8 * (32 - $n_bytes)                ; [shift, word, bad, ...]
+    shr                                     ; [pad, bad, ...]
+    or                                      ; [bad', ...]
+}
+
+;;; Validate dynamic `bytes` ABI argument at head offset slot `off_slot`.
+;;; Stack: [...] -> [len, ...]; reverts on out-of-bounds offset or truncated data.
+;;; Underflow safety: entry guarantees calldatasize >= abi_head_len (0x64) > abi_len_end (0x24),
+;;; so `cds - 0x24` cannot underflow; passing `off <= cds - 0x24` implies `off + 0x24 <= cds`,
+;;; so `cds - (off + 4 + 32)` cannot underflow either.
+#define %check_bytes_arg(off_slot) {
+    push $off_slot                          ; [slot, ...]
+    calldataload                            ; [off, ...]
+    push abi_len_end                        ; [abi_len_end, off, ...]
+    calldatasize                            ; [cds, abi_len_end, off, ...]
+    sub                                     ; [max_off, off, ...]
+    dup2                                    ; [off, max_off, off, ...]
+    gt                                      ; [off > max_off, off, ...]
+    jumpi @revert                           ; [off, ...]
+
+    push 4                                  ; [4, off, ...]
+    add                                     ; [len_ptr, ...]
+    dup1                                    ; [len_ptr, len_ptr, ...]
+    calldataload                            ; [len, len_ptr, ...]
+    swap1                                   ; [len_ptr, len, ...]
+    push 32                                 ; [32, len_ptr, len, ...]
+    add                                     ; [data_ptr, len, ...]
+    calldatasize                            ; [cds, data_ptr, len, ...]
+    sub                                     ; [avail, len, ...]
+    dup2                                    ; [len, avail, len, ...]
+    gt                                      ; [len > avail, len, ...]
+    jumpi @revert                           ; [len, ...]
+}
 
 ;;; ----------------------------------------------------------------------------
 ;;; CHAIN MACROS ---------------------------------------------------------------
 ;;; ----------------------------------------------------------------------------
 
 ;;; chain runs the chain at lane j (0..3, MSB-first) of digest byte d.
-#define %chain(j) {          ; [i, d, threes, ptr]
-    dup4                     ; [ptr, i, d, threes, ptr]
-    push sig_values + 20*$j  ; [sig_values+20j, ptr, i, d, threes, ptr]
-    add                      ; [cd_off, i, d, threes, ptr]
-    calldataload             ; [v, i, d, threes, ptr]
+#define %chain(j) {                         ; [i, d, threes, ptr]
+    dup4                                    ; [ptr, i, d, threes, ptr]
+    push sig_values + 20*$j                 ; [sig_values+20j, ptr, i, d, threes, ptr]
+    add                                     ; [cd_off, i, d, threes, ptr]
+    calldataload                            ; [v, i, d, threes, ptr]
 
-    dup4                     ; [threes, v, i, d, threes, ptr]
-    push 0x40 >> (2 * $j)    ; [low, threes, v, i, d, threes, ptr]
-    and                      ; [is3, v, i, d, threes, ptr]
-    jumpi @end               ; [v, i, d, threes, ptr]
+    dup4                                    ; [threes, v, i, d, threes, ptr]
+    push 0x40 >> (2 * $j)                   ; [low, threes, v, i, d, threes, ptr]
+    and                                     ; [is3, v, i, d, threes, ptr]
+    jumpi @end                              ; [v, i, d, threes, ptr]
 
-    dup3                     ; [d, v, i, d, threes, ptr]
-    push 0x80 >> (2 * $j)    ; [high, d, v, i, d, threes, ptr]
-    and                      ; [is2, v, i, d, threes, ptr]
-    jumpi @from2             ; [v, i, d, threes, ptr]
+    dup3                                    ; [d, v, i, d, threes, ptr]
+    push 0x80 >> (2 * $j)                   ; [high, d, v, i, d, threes, ptr]
+    and                                     ; [is2, v, i, d, threes, ptr]
+    jumpi @from2                            ; [v, i, d, threes, ptr]
 
-    dup3                     ; [d, v, i, d, threes, ptr]
-    push 0x40 >> (2 * $j)    ; [low, d, v, i, d, threes, ptr]
-    and                      ; [is1, v, i, d, threes, ptr]
-    jumpi @from1             ; [v, i, d, threes, ptr]
+    dup3                                    ; [d, v, i, d, threes, ptr]
+    push 0x40 >> (2 * $j)                   ; [low, d, v, i, d, threes, ptr]
+    and                                     ; [is1, v, i, d, threes, ptr]
+    jumpi @from1                            ; [v, i, d, threes, ptr]
 
-    %step(mem_z)             ; [v, i, d, threes, ptr]
-from1:                       ; [v, i, d, threes, ptr]
-    %step(mem_y)             ; [v, i, d, threes, ptr]
-from2:                       ; [v, i, d, threes, ptr]
-    %step(mem_x)             ; [v, i, d, threes, ptr]
-end:                         ; [v, i, d, threes, ptr]
+    %step(mem_z)                            ; [v, i, d, threes, ptr]
+from1:                                      ; [v, i, d, threes, ptr]
+    %step(mem_y)                            ; [v, i, d, threes, ptr]
+from2:                                      ; [v, i, d, threes, ptr]
+    %step(mem_x)                            ; [v, i, d, threes, ptr]
+end:                                        ; [v, i, d, threes, ptr]
 
-    dup5                     ; [ptr, v, i, d, threes, ptr]
-    push mem_ends + 20*$j    ; [mem_ends+20j, ptr, v, i, d, threes, ptr]
-    add                      ; [out_off, v, i, d, threes, ptr]
-    mstore                   ; [i, d, threes, ptr]
-    push 1                   ; [1, i, d, threes, ptr]
-    add                      ; [i, d, threes, ptr]
+    dup5                                    ; [ptr, v, i, d, threes, ptr]
+    push mem_ends + 20*$j                   ; [mem_ends+20j, ptr, v, i, d, threes, ptr]
+    add                                     ; [out_off, v, i, d, threes, ptr]
+    mstore                                  ; [i, d, threes, ptr]
+    push 1                                  ; [1, i, d, threes, ptr]
+    add                                     ; [i, d, threes, ptr]
 }
 
 ;;; step hashes value v of chain i once in buffer buf (pre-loaded with P, e, and pos).
-#define %step(buf) {         ; [v, i]
-    push $buf + 0x2a         ; [buf+0x2a, v, i]
-    mstore                   ; [i]
-    dup1                     ; [i, i]
-    push $buf + 0x25         ; [buf+0x25, i, i]
-    mstore8                  ; [i]
-    push 0x3e                ; [0x3e, i]
-    push $buf                ; [buf, 0x3e, i]
-    keccak256                ; [v, i]
+#define %step(buf) {                        ; [v, i]
+    push $buf + 0x2a                        ; [buf+0x2a, v, i]
+    mstore                                  ; [i]
+    dup1                                    ; [i, i]
+    push $buf + 0x25                        ; [buf+0x25, i, i]
+    mstore8                                 ; [i]
+    push 0x3e                               ; [0x3e, i]
+    push $buf                               ; [buf, 0x3e, i]
+    keccak256                               ; [v, i]
 }

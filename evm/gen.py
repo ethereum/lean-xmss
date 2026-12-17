@@ -13,21 +13,22 @@ signer's key over a range of leaf indices, the subtrees outside replaced by surr
 depend on the range, and the specification's key, over every leaf index, hashes 2^32 one-time keys.
 
 asm/main.eas is the canonical standalone verifier in geas (`#pragma target "prague"`), assembled with pinned geas
-v0.3.3 into bytecode/leanxmss.hex; asm/ctor.eas wraps it in a 10-byte Prague constructor (bytecode/leanxmss_initcode.hex).
-It implements the standard Solidity ABI `verify(bytes20 P, bytes20 root, bytes32 m0, bytes8 m1, bytes sig)`
+v0.3.3 into bytecode/leanxmss.hex; asm/ctor.eas wraps it in an 18-byte non-payable Prague constructor
+(bytecode/leanxmss_initcode.hex). It implements the standard Solidity ABI `verify(bytes pk, bytes message, bytes sig)`
 returning `bool`, using geas's `.selector(...)` builtin so both system contracts (via STATICCALL) and Solidity callers
 (via src/ILeanXmss.sol, src/LeanXmss.sol and src/LeanXmssDeployer.sol) call the same deployed verifier bytecode.
 
-The public key P || root is two words, each value at the start of its word, whose 12 low bytes must be zero; the
-message is two words, m0 its bytes 0 to 31 and m1 its bytes 32 to 39 at the start of its word, whose 24 low bytes must
-be zero: a key and a message have one encoding. The leaf index e is the first 4 bytes of the signature, big-endian
-(every 4-byte value is a leaf index of the tree of height 32). The signature must be where the ABI encoder puts it,
-the offset word 0xa0 (it starts at byte 0xc4 of the calldata). A bad signature, one of another length included, gives
-false; bad calldata (non-zero callvalue, wrong selector, low bytes of the key or of m1 that are not zero, another
-offset, truncated or overflowing declared signature bytes) reverts. Both standard ABI-padded calldata (2,468 B) and
-exact unpadded signature bytes (2,460 B) are accepted.
+The public key `pk` is 40 bytes (`P || root`), the message is 40 bytes, and the signature `sig` is 2,264 bytes whose
+first 4 bytes are the leaf index `e`, big-endian (every 4-byte value is a leaf index of the tree of height 32). On the
+fast path, the three dynamic arguments must sit at their canonical ABI offsets (`0x60`, `0xc0`, `0x120`) with all-zero
+ABI padding (`0xac..0xc4`, `0x10c..0x124`, `0xa1c..0xa24`). Wrong lengths (under valid Solidity ABI — including
+zero-offset empty arguments), off-sum codewords, or root mismatches return ABI `false` (32 zero bytes). Malformed
+calldata (non-zero callvalue, wrong selector, overflowing or truncated offsets/lengths), non-canonical offsets, or
+non-zero ABI padding for valid 40/40/2,264-byte lengths revert. Any calldatasize >= 2,588 bytes with all-zero padding
+in bytes 2,588..2,596 is accepted (both standard ABI-padded 2,596 B calls and exact unpadded 2,588 B calls).
 
-    calldata: selector (4) | P (32) | root (32) | m0 (32) | m1 (32) | 0xa0 (32) | 2,264 (32) | signature (2,264 [+ 8 pad])
+    calldata: selector (4) | 0x60 (32) | 0xc0 (32) | 0x120 (32) | 40 (32) | pk (40 + 24 pad) |
+              40 (32) | message (40 + 24 pad) | 2,264 (32) | signature (2,264 [+ 8 pad])
     signature: leaf index e (4, big-endian) | R (20) | 80 chain values (20 each) | 32 siblings (20 each, bottom first)
 
 The gas of the verifier is that of a warm STATICCALL to it from a contract (callee runtime gas + 100; a cold account
@@ -90,9 +91,21 @@ PER = 8 // DB                       # digits per byte
 check(W == 1 << DB and V * DB == 8 * N and 32 < xmss.MSG_LEN <= 64, "unsupported WOTS/message geometry")
 TAIL = xmss.MSG_LEN - 32            # 8: the bytes of the message in m1
 
-ABI_SIGNATURE = f"verify(bytes{N},bytes{N},bytes32,bytes{TAIL},bytes)"
+ABI_SIGNATURE = "verify(bytes,bytes,bytes)"
 ABI_FULL = f"{ABI_SIGNATURE}(bool)"
-SIG_AT = scheme.CALLDATA_HEAD       # 0xc4: the signature in the calldata, where the ABI encoder puts it
+PK_LEN = 2 * N                      # 40: P (20) || root (20)
+PK_PAD = -(-PK_LEN // 32) * 32 - PK_LEN                 # 24: ABI zero-padding bytes after pk
+MSG_PAD = -(-xmss.MSG_LEN // 32) * 32 - xmss.MSG_LEN    # 24: ABI zero-padding bytes after message
+SIG_PAD = -(-SIG // 32) * 32 - SIG                      # 8: ABI zero-padding bytes after signature
+ABI_HEAD_LEN = 4 + 3 * 32           # 0x64: selector (4) + 3 dynamic offsets (96)
+ABI_LEN_END = 4 + 32                # 0x24: selector (4) + 32-byte length word
+CD_PK_OFF = 3 * 32                  # 0x60: canonical pk offset
+CD_MSG_OFF = CD_PK_OFF + scheme.abi_bytes(PK_LEN)       # 0xc0: canonical message offset
+CD_SIG_OFF = CD_MSG_OFF + scheme.abi_bytes(xmss.MSG_LEN)  # 0x120: canonical signature offset
+CD_PK = 4 + CD_PK_OFF + 32          # 0x84: P (20) || root (20)
+CD_ROOT = CD_PK + N                 # 0x98: root (20)
+CD_MSG = 4 + CD_MSG_OFF + 32        # 0xe4: message (40)
+SIG_AT = scheme.CALLDATA_HEAD       # 0x144: the signature in the calldata, where the ABI encoder puts it
 SELECTOR = K(ABI_SIGNATURE.encode())[:4]
 
 
@@ -175,7 +188,7 @@ def format_and_assemble_geas(main_eas, ctor_eas):
             out[key] = bytes.fromhex(hex_str)
 
     runtime, initcode = out["main"], out["ctor"]
-    check(initcode.endswith(runtime) and len(initcode) - len(runtime) == 10,
+    check(initcode.endswith(runtime) and len(initcode) - len(runtime) == 18,
           f"unexpected initcode/runtime sizes: {len(initcode)} vs {len(runtime)}")
     verify_pure_opcodes(runtime)
     return formatted["main.eas"], formatted["ctor.eas"], runtime, initcode
@@ -183,7 +196,7 @@ def format_and_assemble_geas(main_eas, ctor_eas):
 
 # Stateless pure opcode allowlist for the assembled runtime bytecode.
 ALLOWED_OPCODES = (
-    {0x01, 0x02, 0x10, 0x11, 0x14, 0x15, 0x16, 0x17, 0x18, 0x1a, 0x1b, 0x1c, 0x20,
+    {0x01, 0x02, 0x03, 0x10, 0x11, 0x14, 0x15, 0x16, 0x17, 0x18, 0x1a, 0x1b, 0x1c, 0x20,
      0x34, 0x35, 0x36, 0x37, 0x50, 0x52, 0x53, 0x56, 0x57, 0x5b, 0x5f, 0xf3, 0xfd}
     | set(range(0x60, 0x80))    # PUSH1..PUSH32
     | set(range(0x80, 0x90))    # DUP1..DUP16
@@ -274,7 +287,12 @@ def digit_patterns():
 def main_eas_source():
     """The standalone geas verifier (`asm/main.eas`) for the current scheme parameters."""
     check((N, V, W, T, H, TAIL, SIG) == (20, 80, 4, 160, 32, 8, 2264), "unexpected scheme parameters")
-    check(SIG_AT == 0xc4 and len(xmss.FRAME) == 20 and xmss.FRAME[0] == 0, "unexpected calldata/frame layout")
+    check((ABI_HEAD_LEN, CD_PK_OFF, CD_MSG_OFF, CD_SIG_OFF, CD_PK, CD_ROOT, CD_MSG, SIG_AT)
+          == (0x64, 0x60, 0xc0, 0x120, 0x84, 0x98, 0xe4, 0x144)
+          and (PK_PAD, MSG_PAD, SIG_PAD) == (24, 24, 8)
+          and SIG_AT + SIG + SIG_PAD == scheme.CALLDATA
+          and len(xmss.FRAME) == 20 and xmss.FRAME[0] == 0,
+          "unexpected calldata/frame layout")
 
     (shift, m2, m4, one, sum_byte), _, _, py = digit_sum()
     check(all(py(x) == plain_sum(x) for x in digit_patterns()), "lane digit sum disagrees with plain sum")
@@ -319,9 +337,9 @@ def main_eas_source():
     ctx_pad = len(xmss.CONTEXT) - len(ctx_label)
     ctx_desc = f'"{ctx_label}"' + (f" || 0^{ctx_pad}" if ctx_pad else "")
 
-    sig_r = SIG_AT + 4                                      # 0xc8: after the 4-byte leaf index
-    sig_values = sig_r + N                                  # 0xdc
-    sig_siblings = sig_values + V * N                       # 0x71c
+    sig_r = SIG_AT + 4                                      # 0x148: after the 4-byte leaf index
+    sig_values = sig_r + N                                  # 0x15c
+    sig_siblings = sig_values + V * N                       # 0x79c
     check(sig_siblings + H * N == SIG_AT + SIG, "signature offsets mismatch")
 
     return f""";;; leanXMSS standalone EVM verifier (generated by evm/gen.py).
@@ -333,20 +351,21 @@ def main_eas_source():
 ;;; ABI:
 ;;;   {ABI_FULL}
 ;;;
-;;; Calldata layout:
-;;;   0x00..0x04  selector    .selector("{ABI_SIGNATURE}")
-;;;   0x04..0x24  P           {N} bytes left-aligned (low {32 - N} bytes must be zero)
-;;;   0x24..0x44  root        {N} bytes left-aligned (low {32 - N} bytes must be zero)
-;;;   0x44..0x64  m0          message bytes 0..31
-;;;   0x64..0x84  m1          message bytes 32..{xmss.MSG_LEN - 1} left-aligned (low {32 - TAIL} bytes must be zero)
-;;;   0x84..0xa4  sig offset  must be 0xa0 (signature bytes start at 0xc4)
-;;;   0xa4..0xc4  sig length  must not overflow or exceed calldatasize; != {SIG} returns false
-;;;   0xc4..      sig         e (4, big-endian) || R ({N}) || {V} chain values ({V * N}) || {H} siblings ({H * N})
+;;; Calldata layout (canonical, half-open [start..end) ranges):
+;;;   0x00..0x04    selector    .selector("{ABI_SIGNATURE}")
+;;;   0x04..0x24    pk offset   {CD_PK_OFF:#x} (points to {4 + CD_PK_OFF:#x})
+;;;   0x24..0x44    msg offset  {CD_MSG_OFF:#x} (points to {4 + CD_MSG_OFF:#x})
+;;;   0x44..0x64    sig offset  {CD_SIG_OFF:#x} (points to {4 + CD_SIG_OFF:#x})
+;;;   {4 + CD_PK_OFF:#x}..{CD_PK:#x}    pk length   {PK_LEN} (other valid-ABI lengths return false)
+;;;   {CD_PK:#x}..{CD_PK + PK_LEN:#x}    pk          P ({N} B at {CD_PK:#x}) || root ({N} B at {CD_ROOT:#x}), padded to 64 B
+;;;   {4 + CD_MSG_OFF:#x}..{CD_MSG:#x}    msg length  {xmss.MSG_LEN} (other valid-ABI lengths return false)
+;;;   {CD_MSG:#x}..{CD_MSG + xmss.MSG_LEN:#x}   message     m0 (32 B at {CD_MSG:#x}) || m1 ({TAIL} B at {CD_MSG + 32:#x}), padded to 64 B
+;;;   {4 + CD_SIG_OFF:#x}..{SIG_AT:#x}  sig length  {SIG} (other valid-ABI lengths return false)
+;;;   {SIG_AT:#x}..{SIG_AT + SIG:#x}  sig         e (4, big-endian) || R ({N}) || {V} chain values ({V * N}) || {H} siblings ({H * N}), padded to {scheme.CALLDATA:#x}
 ;;;
-;;; Invalid signatures (wrong length, off-sum codeword, or root mismatch) return
-;;; ABI `false` (32 zero bytes). Malformed calldata or non-zero callvalue reverts.
-;;; Both standard ABI-padded calls ({scheme.CALLDATA} B) and exact unpadded signature calls
-;;; ({SIG_AT + SIG} B) are accepted.
+;;; Wrong lengths (valid ABI), off-sum codewords, or root mismatches return ABI `false` (32 zero B).
+;;; Malformed calldata, callvalue != 0, or non-canonical offsets / dirty padding for {PK_LEN}/{xmss.MSG_LEN}/{SIG} B
+;;; revert; any calldatasize >= {SIG_AT + SIG} B with zero padding up to {scheme.CALLDATA} B is accepted (see evm/README.md).
 ;;;
 ;;; Memory layout (no zero-memory assumption; uses [0x00, 0x766)):
 ;;;   mem_x    = {mem_x:#04x}  digest ({3 * N + len(xmss.FRAME) + xmss.MSG_LEN + 4:#x} B), chain step leaving pos 2 ({step_len:#x} B), path nodes ({pair_len:#x} B)
@@ -357,6 +376,17 @@ def main_eas_source():
 #pragma target "{EVM_VERSION}"
 
 #define sel_verify = .selector("{ABI_SIGNATURE}")
+
+#define abi_head_len = {ABI_HEAD_LEN:#x}
+#define abi_len_end = {ABI_LEN_END:#x}
+#define cd_pk_off = {CD_PK_OFF:#x}
+#define cd_msg_off = {CD_MSG_OFF:#x}
+#define cd_sig_off = {CD_SIG_OFF:#x}
+#define cd_pk = {CD_PK:#x}
+#define cd_root = {CD_ROOT:#x}
+#define cd_msg = {CD_MSG:#x}
+#define pk_bytes = {PK_LEN}
+#define msg_bytes = {xmss.MSG_LEN}
 
 #define sig_at = {SIG_AT:#x}
 #define sig_r = {sig_r:#x}
@@ -398,10 +428,10 @@ def main_eas_source():
     callvalue                ; [value]
     jumpi @revert            ; []
 
-    ;; Require at least the {SIG_AT}-byte ABI head.
+    ;; Require at least the {ABI_HEAD_LEN}-byte ABI head (selector + 3 dynamic offsets).
     calldatasize             ; [cds]
-    push sig_at              ; [sig_at, cds]
-    gt                       ; [sig_at > cds]
+    push abi_head_len        ; [abi_head_len, cds]
+    gt                       ; [abi_head_len > cds]
     jumpi @revert            ; []
 
     ;; Match 4-byte function selector.
@@ -413,67 +443,39 @@ def main_eas_source():
     xor                      ; [diff]
     jumpi @revert            ; []
 
-    ;; Load root, P, m1 and check canonical zero padding + offset 0xa0 in one branch.
-    push 0x24                ; [0x24]
-    calldataload             ; [root]
-    dup1                     ; [root, root]
-    push {8 * N}             ; [160, root, root]
-    shl                      ; [pad, root]
+    ;; Fast path: canonical offsets, expected lengths, zero ABI padding, cds >= {SIG_AT + SIG}; else @slow_validate.
+    push sig_at + sig_bytes  ; [{SIG_AT + SIG}]
+    calldatasize             ; [cds, {SIG_AT + SIG}]
+    lt                       ; [cds < {SIG_AT + SIG}]
+    jumpi @slow_validate     ; []
 
-    push 0x04                ; [0x04, pad, root]
-    calldataload             ; [P, pad, root]
-    dup1                     ; [P, P, pad, root]
-    push {8 * N}             ; [160, P, P, pad, root]
-    shl                      ; [p_pad, P, pad, root]
-    swap1                    ; [P, p_pad, pad, root]
-    swap2                    ; [pad, p_pad, P, root]
-    or                       ; [pad, P, root]
-
-    push 0x64                ; [0x64, pad, P, root]
-    calldataload             ; [m1, pad, P, root]
-    dup1                     ; [m1, m1, pad, P, root]
-    push {8 * TAIL}          ; [64, m1, m1, pad, P, root]
-    shl                      ; [m1_pad, m1, pad, P, root]
-    swap1                    ; [m1, m1_pad, pad, P, root]
-    swap2                    ; [pad, m1_pad, m1, P, root]
-    or                       ; [pad, m1, P, root]
-
-    push 0x84                ; [0x84, pad, m1, P, root]
-    calldataload             ; [off, pad, m1, P, root]
-    push {SIG_AT - 36:#x}    ; [0xa0, off, pad, m1, P, root]
-    xor                      ; [off_err, pad, m1, P, root]
-    or                       ; [err, m1, P, root]
-    jumpi @revert            ; [m1, P, root]
-
-    ;; Validate signature length: overflow or truncated calldata reverts; other lengths return false.
-    push 0xa4                ; [0xa4, m1, P, root]
-    calldataload             ; [sig_len, m1, P, root]
-    dup1                     ; [sig_len, sig_len, m1, P, root]
-    push 64                  ; [64, sig_len, sig_len, m1, P, root]
-    shr                      ; [sig_len>>64, sig_len, m1, P, root]
-    jumpi @revert            ; [sig_len, m1, P, root]
-
-    dup1                     ; [sig_len, sig_len, m1, P, root]
-    push sig_at              ; [sig_at, sig_len, sig_len, m1, P, root]
-    add                      ; [end, sig_len, m1, P, root]
-    calldatasize             ; [cds, end, sig_len, m1, P, root]
-    lt                       ; [cds < end, sig_len, m1, P, root]
-    jumpi @revert            ; [sig_len, m1, P, root]
-
-    push sig_bytes           ; [sig_bytes, sig_len, m1, P, root]
-    xor                      ; [len_diff, m1, P, root]
-    jumpi @ret_false         ; [m1, P, root]
-
-    ;; The leaf index: the first 4 signature bytes, big-endian.
-    push sig_at              ; [sig_at, m1, P, root]
-    calldataload             ; [w, m1, P, root]
-    push 224                 ; [224, w, m1, P, root]
-    shr                      ; [e, m1, P, root]
-    swap1                    ; [m1, e, P, root]
+    %cd_ne(0x04, cd_pk_off)            ; [bad]
+    %cd_ne_or(0x24, cd_msg_off)        ; [bad]
+    %cd_ne_or(0x44, cd_sig_off)        ; [bad]
+    %cd_ne_or(0x64, pk_bytes)          ; [bad]
+    %cd_ne_or(0xc4, msg_bytes)         ; [bad]
+    %cd_ne_or(0x124, sig_bytes)        ; [bad]
+    %cd_nonzero_or(cd_pk + pk_bytes, {PK_PAD})   ; [bad]
+    %cd_nonzero_or(cd_msg + msg_bytes, {MSG_PAD}) ; [bad]
+    %cd_nonzero_or(sig_at + sig_bytes, {SIG_PAD}) ; [bad]
+    jumpi @slow_validate               ; []
 
 ;;; ----------------------------------------------------------------------------
 ;;; MESSAGE DIGEST AND CODEWORD CHECK ------------------------------------------
 ;;; ----------------------------------------------------------------------------
+
+    ;; Load clean P (high {N} bytes, low {32 - N} bytes zero) and leaf index e (first 4 bytes of sig).
+    push cd_pk               ; [cd_pk]
+    calldataload             ; [P_raw]
+    push {shift}             ; [96, P_raw]
+    shr                      ; [P_hi]
+    push {shift}             ; [96, P_hi]
+    shl                      ; [P]
+
+    push sig_at              ; [sig_at, P]
+    calldataload             ; [w, P]
+    push 224                 ; [224, w, P]
+    shr                      ; [e, P]
 
     ;; Digest input at 0x00..0x7c:
     ;;   0x00..0x14  R (20)
@@ -481,40 +483,42 @@ def main_eas_source():
     ;;   0x28..0x3c  root (20)
     ;;   0x3c..0x50  FRAME (20)
     ;;   0x50..0x70  m0 (32)
-    ;;   0x70..0x78  m1[0:8] (8)
+    ;;   0x70..0x78  m1[0:8] (8; low {MSG_PAD} bytes verified zero by fast path)
     ;;   0x78..0x7c  BE_32(e) (4)
-    dup2                     ; [e, m1, e, P, root]
-    push {256 - 8 * TAIL - 32} ; [160, e, m1, e, P, root]
-    shl                      ; [e<<160, m1, e, P, root]
-    or                       ; [m1_e, e, P, root]
-    push 0x70                ; [0x70, m1_e, e, P, root]
-    mstore                   ; [e, P, root]
+    push sig_r               ; [sig_r, e, P]
+    calldataload             ; [R, e, P]
+    push 0                   ; [0, R, e, P]
+    mstore                   ; [e, P]
 
-    push sig_r               ; [sig_r, e, P, root]
-    calldataload             ; [R, e, P, root]
-    push 0                   ; [0, R, e, P, root]
-    mstore                   ; [e, P, root]
+    dup2                     ; [P, e, P]
+    push {N:#x}              ; [0x14, P, e, P]
+    mstore                   ; [e, P]
 
-    dup2                     ; [P, e, P, root]
-    push {N:#x}              ; [0x14, P, e, P, root]
-    mstore                   ; [e, P, root]
+    push cd_root             ; [cd_root, e, P]
+    calldataload             ; [root, e, P]
+    push {2 * N:#x}          ; [0x28, root, e, P]
+    mstore                   ; [e, P]
 
-    swap2                    ; [root, P, e]
-    push {2 * N:#x}          ; [0x28, root, P, e]
-    mstore                   ; [P, e]
+    push frame               ; [frame, e, P]
+    push {shift}             ; [96, frame, e, P]
+    shl                      ; [frame<<96, e, P]
+    push {3 * N:#x}          ; [0x3c, frame<<96, e, P]
+    mstore                   ; [e, P]
 
-    push frame               ; [frame, P, e]
-    push {shift}             ; [96, frame, P, e]
-    shl                      ; [frame<<96, P, e]
-    push {3 * N:#x}          ; [0x3c, frame<<96, P, e]
-    mstore                   ; [P, e]
+    push cd_msg              ; [cd_msg, e, P]
+    calldataload             ; [m0, e, P]
+    push {3 * N + len(xmss.FRAME):#x} ; [0x50, m0, e, P]
+    mstore                   ; [e, P]
 
-    push 0x44                ; [0x44, P, e]
-    calldataload             ; [m0, P, e]
-    push {3 * N + len(xmss.FRAME):#x} ; [0x50, m0, P, e]
-    mstore                   ; [P, e]
+    push cd_msg + 32         ; [cd_msg+32, e, P]
+    calldataload             ; [m1, e, P]
+    dup2                     ; [e, m1, e, P]
+    push {256 - 8 * TAIL - 32} ; [160, e, m1, e, P]
+    shl                      ; [e<<160, m1, e, P]
+    or                       ; [m1_e, e, P]
+    push 0x70                ; [0x70, m1_e, e, P]
+    mstore                   ; [e, P]
 
-    swap1                    ; [e, P]
     push {3 * N + len(xmss.FRAME) + xmss.MSG_LEN + 4:#x} ; [0x7c, e, P]
     push 0                   ; [0, 0x7c, e, P]
     keccak256                ; [digest, e, P]
@@ -711,8 +715,8 @@ level:                       ; [lvl, e, node]
     pop                      ; [parent, node]
     pop                      ; [node]
 
-    ;; Compare the top {N} bytes of node with calldata root (at 0x24) branchlessly.
-    push 0x24                ; [0x24, node]
+    ;; Compare the top {N} bytes of node with calldata root (at {CD_ROOT:#x}) branchlessly.
+    push cd_root             ; [cd_root, node]
     calldataload             ; [root, node]
     xor                      ; [diff]
     push {shift}             ; [96, diff]
@@ -723,6 +727,32 @@ level:                       ; [lvl, e, node]
     push 32                  ; [32]
     push 0                   ; [0, 32]
     return                   ; []
+
+;;; ----------------------------------------------------------------------------
+;;; COLD PATHS -----------------------------------------------------------------
+;;; ----------------------------------------------------------------------------
+
+slow_validate:               ; []
+    ;; Cold path: validate all 3 dynamic `bytes` args (malformed reverts; wrong length returns false).
+    ;; Reaching `jump @revert` means all 3 args are valid AND have lengths ({PK_LEN}, {xmss.MSG_LEN}, {SIG}),
+    ;; so the fast path can only have failed on non-canonical offsets (including cds < {SIG_AT + SIG},
+    ;; since canonical sig_off = {CD_SIG_OFF:#x} needs {CD_SIG_OFF:#x} + {ABI_LEN_END:#x} + {SIG} = {SIG_AT + SIG} <= cds)
+    ;; or non-zero ABI padding (both of which must revert).
+    %check_bytes_arg(0x04)   ; [pk_len]
+    push pk_bytes            ; [{PK_LEN}, pk_len]
+    xor                      ; [pk_bad]
+
+    %check_bytes_arg(0x24)   ; [msg_len, pk_bad]
+    push msg_bytes           ; [{xmss.MSG_LEN}, msg_len, pk_bad]
+    xor                      ; [msg_bad, pk_bad]
+    or                       ; [bad1]
+
+    %check_bytes_arg(0x44)   ; [sig_len, bad1]
+    push sig_bytes           ; [{SIG}, sig_len, bad1]
+    xor                      ; [sig_bad, bad1]
+    or                       ; [any_len_bad]
+    jumpi @ret_false         ; []
+    jump @revert             ; []
 
 ret_false:                   ; [...]
     push 0                   ; [0, ...]
@@ -736,6 +766,63 @@ revert:                      ; [...]
     push 0                   ; [0, ...]
     push 0                   ; [0, 0, ...]
     revert                   ; [...]
+
+;;; ----------------------------------------------------------------------------
+;;; ABI MACROS -----------------------------------------------------------------
+;;; ----------------------------------------------------------------------------
+
+;;; Compare calldata word at `slot` against `expected`: [...] -> [word ^ expected, ...]
+#define %cd_ne(slot, expected) {{
+    push $slot               ; [slot, ...]
+    calldataload             ; [word, ...]
+    push $expected           ; [expected, word, ...]
+    xor                      ; [diff, ...]
+}}
+
+;;; Accumulate mismatch of calldata word at `slot` into `bad`: [bad, ...] -> [bad', ...]
+#define %cd_ne_or(slot, expected) {{
+    %cd_ne($slot, $expected) ; [diff, bad, ...]
+    or                       ; [bad', ...]
+}}
+
+;;; Accumulate non-zero check on the `n_bytes` bytes at calldata `slot` into `bad`:
+;;; [bad, ...] -> [bad', ...] (shifts out the trailing 32 - n_bytes bytes).
+#define %cd_nonzero_or(slot, n_bytes) {{
+    push $slot               ; [slot, bad, ...]
+    calldataload             ; [word, bad, ...]
+    push 8 * (32 - $n_bytes) ; [shift, word, bad, ...]
+    shr                      ; [pad, bad, ...]
+    or                       ; [bad', ...]
+}}
+
+;;; Validate dynamic `bytes` ABI argument at head offset slot `off_slot`.
+;;; Stack: [...] -> [len, ...]; reverts on out-of-bounds offset or truncated data.
+;;; Underflow safety: entry guarantees calldatasize >= abi_head_len ({ABI_HEAD_LEN:#x}) > abi_len_end ({ABI_LEN_END:#x}),
+;;; so `cds - {ABI_LEN_END:#x}` cannot underflow; passing `off <= cds - {ABI_LEN_END:#x}` implies `off + {ABI_LEN_END:#x} <= cds`,
+;;; so `cds - (off + 4 + 32)` cannot underflow either.
+#define %check_bytes_arg(off_slot) {{
+    push $off_slot           ; [slot, ...]
+    calldataload             ; [off, ...]
+    push abi_len_end         ; [abi_len_end, off, ...]
+    calldatasize             ; [cds, abi_len_end, off, ...]
+    sub                      ; [max_off, off, ...]
+    dup2                     ; [off, max_off, off, ...]
+    gt                       ; [off > max_off, off, ...]
+    jumpi @revert            ; [off, ...]
+
+    push 4                   ; [4, off, ...]
+    add                      ; [len_ptr, ...]
+    dup1                     ; [len_ptr, len_ptr, ...]
+    calldataload             ; [len, len_ptr, ...]
+    swap1                    ; [len_ptr, len, ...]
+    push 32                  ; [32, len_ptr, len, ...]
+    add                      ; [data_ptr, len, ...]
+    calldatasize             ; [cds, data_ptr, len, ...]
+    sub                      ; [avail, len, ...]
+    dup2                     ; [len, avail, len, ...]
+    gt                       ; [len > avail, len, ...]
+    jumpi @revert            ; [len, ...]
+}}
 
 ;;; ----------------------------------------------------------------------------
 ;;; CHAIN MACROS ---------------------------------------------------------------
@@ -793,11 +880,16 @@ end:                         ; [v, i, d, threes, ptr]
 
 
 def ctor_eas_source():
-    """Minimal 10-byte Prague constructor (`asm/ctor.eas`) deploying `asm/main.eas`."""
-    return f""";;; Minimal Prague constructor for the leanXMSS verifier (generated by evm/gen.py).
+    """Minimal 18-byte non-payable Prague constructor (`asm/ctor.eas`) deploying `asm/main.eas`."""
+    return f""";;; Minimal non-payable Prague constructor for the leanXMSS verifier (generated by evm/gen.py).
 
 #pragma target "{EVM_VERSION}"
 
+    ;; Reject non-zero callvalue.
+    callvalue                ; [val]
+    jumpi @revert            ; []
+
+    ;; Copy and return runtime code.
     push len(code)           ; [len]
     dup1                     ; [len, len]
     push @code               ; [offset, len, len]
@@ -805,6 +897,11 @@ def ctor_eas_source():
     codecopy                 ; [len]
     push 0                   ; [ptr, len]
     return                   ; []
+
+revert:                      ; []
+    push 0                   ; [0]
+    push 0                   ; [0, 0]
+    revert                   ; []
 
 #bytes code: .assemble("main.eas")
 """
@@ -820,17 +917,14 @@ pragma solidity ^0.8.20;
 
 /// @title ILeanXmss
 /// @notice Interface of the standalone leanXMSS verifier runtime (`evm/bytecode/leanxmss.hex`).
-/// @dev Public key `P || root` is two `bytes{N}` values (low {32 - N} padding bytes on the wire must be zero);
-///      message `m0 || m1` is {xmss.MSG_LEN} bytes (`bytes32` + `bytes{TAIL}`, low {32 - TAIL} padding bytes of `m1`
-///      must be zero); the {SIG}-byte signature, which begins with the 4-byte big-endian leaf index, must sit at
-///      canonical ABI offset {SIG_AT - 36:#x} (calldata byte {SIG_AT:#x}). Invalid signatures (including wrong
-///      lengths) return `false`; malformed calldata or non-zero `callvalue` reverts.
+/// @dev `pk` is the {PK_LEN}-byte public key `P || root`; `message` is {xmss.MSG_LEN} bytes; `sig` is {SIG} bytes
+///      (beginning with the 4-byte big-endian leaf index). Wrong lengths (under valid Solidity ABI),
+///      off-sum codewords, or root mismatches return `false`; malformed calldata, non-zero
+///      `callvalue`, non-canonical offsets, or non-zero ABI padding revert (see `evm/README.md`).
 interface ILeanXmss {{
     function verify(
-        bytes{N} P,
-        bytes{N} root,
-        bytes32 m0,
-        bytes{TAIL} m1,
+        bytes calldata pk,
+        bytes calldata message,
         bytes calldata sig
     ) external pure returns (bool);
 }}
@@ -847,12 +941,19 @@ pragma solidity ^0.8.20;
 import {{ILeanXmss}} from "./ILeanXmss.sol";
 
 /// @title LeanXmss
-/// @notice Typed internal library for verifying leanXMSS signatures against the canonical verifier runtime.
-/// @dev Calls the standalone verifier runtime (`evm/bytecode/leanxmss.hex`, {len(runtime)} bytes, assembled from
-///      `evm/asm/main.eas` with geas {GEAS_VERSION}). Callers should validate the verifier address once at
-///      deployment via `requireValidVerifier` (or deploy via `LeanXmssDeployer`) so `extcodehash` is pinned
-///      to `RUNTIME_CODEHASH`. Deployed bytecode uses PUSH0 (EIP-3855, Shanghai+).
+/// @notice Constants and codehash validation helpers for the canonical leanXMSS verifier runtime.
+/// @dev Validate a deployed verifier address once at deployment via `requireValidVerifier` (or deploy
+///      via `LeanXmssDeployer`) so `extcodehash` is pinned to `RUNTIME_CODEHASH`, then call
+///      `verifier.verify(pk, message, sig)` directly on the returned `ILeanXmss` handle. Deployed
+///      bytecode (`evm/bytecode/leanxmss.hex`, {len(runtime)} bytes, assembled from `evm/asm/main.eas`
+///      with geas {GEAS_VERSION}) uses PUSH0 (EIP-3855, Shanghai+).
 library LeanXmss {{
+    /// @notice Exact byte length of a leanXMSS public key: P ({N}) || root ({N}).
+    uint256 internal constant PUBLIC_KEY_BYTES = {PK_LEN};
+
+    /// @notice Exact byte length of a leanXMSS message.
+    uint256 internal constant MESSAGE_BYTES = {xmss.MSG_LEN};
+
     /// @notice Exact byte length of a leanXMSS signature: leaf index (4, big-endian) || R ({N}) ||
     ///         {V} chain values ({V * N}) || {H} siblings ({H * N}).
     uint256 internal constant SIGNATURE_BYTES = {SIG};
@@ -876,50 +977,6 @@ library LeanXmss {{
         }}
         return ILeanXmss(verifier);
     }}
-
-    /// @notice Verifies a {SIG}-byte signature in calldata for the {xmss.MSG_LEN}-byte message `m0 || m1`.
-    /// @dev `verifier` MUST be trusted (checked once via `requireValidVerifier` or deployed via `LeanXmssDeployer`);
-    ///      this pure helper does not check `verifier.codehash`.
-    function verify(
-        ILeanXmss verifier,
-        bytes{N} P,
-        bytes{N} root,
-        bytes32 m0,
-        bytes{TAIL} m1,
-        bytes calldata sig
-    ) internal pure returns (bool) {{
-        if (sig.length != SIGNATURE_BYTES) return false;
-        return verifier.verify(P, root, m0, m1, sig);
-    }}
-
-    /// @notice Verifies `verifier.codehash == RUNTIME_CODEHASH` and then checks a {SIG}-byte calldata signature.
-    /// @dev Convenience entry point when `verifier` is not a validated immutable; reverts with `InvalidVerifierCodehash`
-    ///      if `verifier` does not hold the pinned runtime bytecode.
-    function verifyChecked(
-        address verifier,
-        bytes{N} P,
-        bytes{N} root,
-        bytes32 m0,
-        bytes{TAIL} m1,
-        bytes calldata sig
-    ) internal view returns (bool) {{
-        return verify(requireValidVerifier(verifier), P, root, m0, m1, sig);
-    }}
-
-    /// @notice Verifies a {SIG}-byte signature in memory for the {xmss.MSG_LEN}-byte message `m0 || m1`.
-    /// @dev `verifier` MUST be trusted (checked once via `requireValidVerifier` or deployed via `LeanXmssDeployer`);
-    ///      this pure helper does not check `verifier.codehash`.
-    function verifyMemory(
-        ILeanXmss verifier,
-        bytes{N} P,
-        bytes{N} root,
-        bytes32 m0,
-        bytes{TAIL} m1,
-        bytes memory sig
-    ) internal pure returns (bool) {{
-        if (sig.length != SIGNATURE_BYTES) return false;
-        return verifier.verify(P, root, m0, m1, sig);
-    }}
 }}
 """
 
@@ -935,8 +992,8 @@ import {{LeanXmss}} from "./LeanXmss.sol";
 
 /// @title LeanXmssDeployer
 /// @notice Minimal deployer for the canonical standalone leanXMSS verifier (`evm/bytecode/leanxmss.hex`).
-/// @dev Uses raw 10-byte Prague initcode + {len(runtime)}-byte runtime ({len(initcode)} bytes total, requires PUSH0 /
-///      EIP-3855), avoiding any dummy Solidity `deployedBytecode` artifact.
+/// @dev Uses raw 18-byte non-payable Prague initcode + {len(runtime)}-byte runtime ({len(initcode)} bytes total,
+///      requires PUSH0 / EIP-3855), avoiding any dummy Solidity `deployedBytecode` artifact.
 library LeanXmssDeployer {{
     /// @notice Keccak-256 hash of `initCode()` (for CREATE2 address derivation).
     bytes32 internal constant INIT_CODE_HASH = {init_hash};
@@ -1046,11 +1103,10 @@ def test_source(vectors, rejected, root_cmp_rejected):
     """The test of the verifier. `vectors` (accepted), `rejected` (off-sum and root-bit rejects), and
     `root_cmp_rejected` (sum-T signatures whose recomputed root differs from the supplied root by a single bit,
     exercising the full 160-bit width of the final root comparison)."""
-    at_len = SIG_AT - 32                        # the length word of the signature in the calldata
+    at_len = SIG_AT - 32                        # 0x124: the length word of the signature in canonical calldata
 
-    def args(pk, m):                            # P, root, m0, m1
-        return (f'bytes{N}(hex"{pk[:N].hex()}"), bytes{N}(hex"{pk[N:].hex()}"), '
-                f'bytes32(hex"{m[:32].hex()}"), bytes{TAIL}(hex"{m[32:].hex()}")')
+    def args(pk, m):                            # pk, message
+        return f'bytes(hex"{pk.hex()}"), bytes(hex"{m.hex()}")'
 
     cases = ""
     for label, pk, e, m, sig in vectors:
@@ -1065,9 +1121,8 @@ def test_source(vectors, rejected, root_cmp_rejected):
     function test_{label}() public view {{
         refused(abi.encodeCall(v.verify, ({args(pk, m)},
             hex"{sig.hex()}")), "{label}: accepted");
-        require(!LeanXmss.verifyMemory(v, bytes{N}(hex"{pk[:N].hex()}"), bytes{N}(hex"{pk[N:].hex()}"),
-            bytes32(hex"{m[:32].hex()}"), bytes{TAIL}(hex"{m[32:].hex()}"),
-            hex"{sig.hex()}"), "{label}: library accepted");
+        require(!v.verify({args(pk, m)},
+            hex"{sig.hex()}"), "{label}: interface accepted");
     }}
 """
     for label, pk, e, m, sig in root_cmp_rejected:
@@ -1079,15 +1134,13 @@ def test_source(vectors, rejected, root_cmp_rejected):
         (bool ok, uint256 used) = run(cd);
         require(!ok, "{label}: run accepted");
         // Must execute all chains and the Merkle path (reaching the final 160-bit root comparison),
-        // not exit early at the ~600-gas codeword check.
+        // not exit early at the ~650-gas codeword check.
         require(used > 15_000, "{label}: exited before final root comparison");
-        require(!LeanXmss.verifyMemory(v, bytes{N}(hex"{pk[:N].hex()}"), bytes{N}(hex"{pk[N:].hex()}"),
-            bytes32(hex"{m[:32].hex()}"), bytes{TAIL}(hex"{m[32:].hex()}"),
-            hex"{sig.hex()}"), "{label}: library accepted");
+        require(!v.verify({args(pk, m)},
+            hex"{sig.hex()}"), "{label}: interface accepted");
     }}
 """
     _, pk0, _, m0, sig0 = vectors[0]
-    w = lambda x: "0x" + x.ljust(32, bytes(1)).hex()
     _, fold, total, _ = digit_sum()
     fold = ("\n" + " " * 12).join(fold)
     return f"""// SPDX-License-Identifier: MIT OR Apache-2.0
@@ -1107,6 +1160,9 @@ contract LeanXmssTest {{
     function setUp() public {{
         v = LeanXmssDeployer.deploy();
         emptyStop = deployStop();
+        require(LeanXmss.PUBLIC_KEY_BYTES == {PK_LEN}, "PUBLIC_KEY_BYTES mismatch");
+        require(LeanXmss.MESSAGE_BYTES == {xmss.MSG_LEN}, "MESSAGE_BYTES mismatch");
+        require(LeanXmss.SIGNATURE_BYTES == {SIG}, "SIGNATURE_BYTES mismatch");
         require(LeanXmss.isValidVerifier(address(v)), "deployed verifier codehash mismatch");
         require(address(LeanXmss.requireValidVerifier(address(v))) == address(v), "requireValidVerifier failed");
     }}
@@ -1134,66 +1190,37 @@ contract LeanXmssTest {{
         require(!success, what);
     }}
 
-    /// External trampoline to exercise the `bytes calldata` overload of `LeanXmss.verify`.
-    function verifyViaCalldataLib(
-        bytes{N} P,
-        bytes{N} root,
-        bytes32 m0,
-        bytes{TAIL} m1,
-        bytes calldata sig
-    ) external view returns (bool) {{
-        return LeanXmss.verify(v, P, root, m0, m1, sig);
-    }}
-
-    /// The call with one bit of its calldata flipped (byte `pos`, bit `bit`) is rejected: it reverts if `revert_`,
-    /// else it returns false.
-    function flipped(bytes memory cd, uint256 pos, uint256 bit, bool revert_) internal view {{
+    /// The call with one bit of its calldata flipped (byte `pos`, bit `bit`) returns false.
+    function flipped(bytes memory cd, uint256 pos, uint256 bit) internal view {{
         cd[pos] ^= bytes1(uint8(1 << bit));
-        if (revert_) reverts(cd, "a call with an out-of-range head byte set does not revert");
-        else refused(cd, "a tampered call is accepted");
+        refused(cd, "a tampered call is accepted");
         cd[pos] ^= bytes1(uint8(1 << bit));
     }}
 
-    function check(string memory label, bytes{N} P, bytes{N} root, bytes32 m0, bytes{TAIL} m1, bytes memory sig) internal {{
-        bytes memory cd = abi.encodeCall(v.verify, (P, root, m0, m1, sig));
+    function check(string memory label, bytes memory pk, bytes memory message, bytes memory sig) internal {{
+        bytes memory cd = abi.encodeCall(v.verify, (pk, message, sig));
         (bool ok,) = run(cd);                      // warms both accounts
         require(ok, "a valid signature is rejected");
         uint256 used;
         (ok, used) = run(cd);
         require(ok);
-        require(LeanXmss.verifyMemory(v, P, root, m0, m1, sig),
-            "LeanXmss.verifyMemory rejected valid sig");
-        require(this.verifyViaCalldataLib(P, root, m0, m1, sig),
-            "LeanXmss.verify (calldata) rejected valid sig");
+        require(v.verify(pk, message, sig), "ILeanXmss.verify rejected valid sig");
         uint256 zeros;
         for (uint256 i = 0; i < cd.length; i++) if (cd[i] == 0) zeros++;
         emit log_named_uint(string.concat(label, ": signature bytes"), sig.length);
         emit log_named_uint(string.concat(label, ": calldata bytes"), cd.length);
         emit log_named_uint(string.concat(label, ": calldata zero bytes"), zeros);
         emit log_named_uint(string.concat(label, ": execution gas (call, warm)"), used);
-        // the calldata: selector, P at 4, root at 36, m0 at 68, m1 at 100, offset at 132, length at {at_len},
-        // the signature at {SIG_AT} (its leaf index first)
-        // every bit of P, root, m0 and m1: of the {N} bytes of P and root, of m0 and of the {TAIL} bytes of m1, false;
-        // of the {32 - N} low bytes of P and root and the {32 - TAIL} low bytes of m1, a revert
-        for (uint256 i = 0; i < 1024; i++)
-            flipped(cd, 4 + i / 8, i % 8,
-                (i < 512 && (i / 8) % 32 >= {N}) ||
-                (i >= 768 && (i / 8) % 32 >= {TAIL}));
-        reverts(abi.encodePacked(v.verify.selector, bytes32(P), bytes32(root) | bytes32(uint256(type(uint{8 * (32 - N)}).max)),
-                m0, bytes32(m1), uint256({SIG_AT - 36:#x}), uint256(sig.length), sig),
-            "a root with its low bytes set does not revert");
-        reverts(abi.encodePacked(v.verify.selector, bytes32(P) | bytes32(uint256(type(uint{8 * (32 - N)}).max)), bytes32(root),
-                m0, bytes32(m1), uint256({SIG_AT - 36:#x}), uint256(sig.length), sig),
-            "a P with its low bytes set does not revert");
-        reverts(abi.encodePacked(v.verify.selector, bytes32(P), bytes32(root), m0,
-                bytes32(m1) | bytes32(uint256(type(uint{8 * (32 - TAIL)}).max)), uint256({SIG_AT - 36:#x}), uint256(sig.length), sig),
-            "an m1 with its low bytes set does not revert");
-        // a bit of every byte of the signature, and every bit of its leaf index
-        for (uint256 i = 0; i < sig.length; i++) flipped(cd, {SIG_AT} + i, i % 8, false);
-        for (uint256 i = 0; i < 32; i++) flipped(cd, {SIG_AT} + i / 8, i % 8, false);
+        // Canonical calldata: selector (4 B), 3 offsets (96 B), pk len (32 B) + pk ({PK_LEN} B at {CD_PK:#x} + {PK_PAD} B pad),
+        // message len (32 B) + message ({xmss.MSG_LEN} B at {CD_MSG:#x} + {MSG_PAD} B pad), sig len (32 B at {at_len:#x}) + sig (at {SIG_AT:#x}).
+        // Every bit of pk ({PK_LEN} B), message ({xmss.MSG_LEN} B), leaf index (4 B), and a bit of every sig byte returns false.
+        for (uint256 i = 0; i < {8 * PK_LEN}; i++) flipped(cd, {CD_PK:#x} + i / 8, i % 8);
+        for (uint256 i = 0; i < {8 * xmss.MSG_LEN}; i++) flipped(cd, {CD_MSG:#x} + i / 8, i % 8);
+        for (uint256 i = 0; i < sig.length; i++) flipped(cd, {SIG_AT} + i, i % 8);
+        for (uint256 i = 0; i < 32; i++) flipped(cd, {SIG_AT} + i / 8, i % 8);
         (ok,) = run(cd);
         require(ok);
-        // other lengths, the bytes of the call left as they are: the length word alone, one less and one more
+        // Declared sig length one less / one more (within padded calldata) returns false; exceeding calldatasize reverts.
         uint256 len = sig.length;
         assembly {{
             mstore(add(cd, {at_len + 32}), sub(len, 1))
@@ -1204,9 +1231,13 @@ contract LeanXmssTest {{
         }}
         refused(cd, "a signature declared one byte longer is accepted");
         assembly {{
+            mstore(add(cd, {at_len + 32}), add(len, {SIG_PAD + 1}))
+        }}
+        reverts(cd, "a signature declared past calldatasize did not revert");
+        assembly {{
             mstore(add(cd, {at_len + 32}), len)
         }}
-        // the call cut short: the ABI decoder reverts
+        // The call cut short: the ABI decoder reverts.
         uint256 size = cd.length;
         assembly {{
             mstore(cd, sub(size, 32))
@@ -1217,37 +1248,123 @@ contract LeanXmssTest {{
         }}
         (ok,) = run(cd);
         require(ok);
-        // the signature at another offset, a word after its place: valid ABI, but not the verifier's
-        reverts(abi.encodePacked(v.verify.selector, bytes32(P), bytes32(root), m0, bytes32(m1),
-                uint256({SIG_AT - 4:#x}), uint256(0), len, sig),
-            "a signature at another offset does not revert");
-        // and re-encoded: one byte more, one byte less
-        refused(abi.encodeCall(v.verify, (P, root, m0, m1, bytes.concat(sig, hex"00"))), "a longer signature is accepted");
-        require(!LeanXmss.verifyMemory(v, P, root, m0, m1, bytes.concat(sig, hex"00")),
-            "library accepted longer signature");
+        // Re-encoded wrong lengths return false.
+        refused(abi.encodeCall(v.verify, (pk, message, bytes.concat(sig, hex"00"))), "a longer signature is accepted");
         assembly {{
             mstore(sig, sub(mload(sig), 1))
         }}
-        refused(abi.encodeCall(v.verify, (P, root, m0, m1, sig)), "a shorter signature is accepted");
-        require(!LeanXmss.verifyMemory(v, P, root, m0, m1, sig),
-            "library accepted shorter signature");
+        refused(abi.encodeCall(v.verify, (pk, message, sig)), "a shorter signature is accepted");
     }}
 
-    /// Tests selector, callvalue, short/overflow/unpadded/trailing calldata, CREATE2 deployer, and codehash pinning.
+    /// Tests selector, callvalue, padding, offsets, short/overflow/unpadded/trailing calldata, CREATE2 deployer, and codehash pinning.
     function test_abi_deployer_and_library() public {{
-        bytes memory cd = abi.encodeCall(v.verify, ({args(pk0, m0)}, hex"{sig0.hex()}"));
+        bytes memory pk0 = bytes(hex"{pk0.hex()}");
+        bytes memory msg0 = bytes(hex"{m0.hex()}");
+        bytes memory sig0 = bytes(hex"{sig0.hex()}");
+        bytes memory cd = abi.encodeCall(v.verify, (pk0, msg0, sig0));
 
-        // Short calldata reverts (empty, selector-only, 1 byte short of ABI head)
+        // Short calldata reverts (empty, 3-byte, selector-only, 1 byte short of 0x64-byte ABI head)
         reverts(hex"", "empty calldata did not revert");
+        reverts(hex"123456", "3-byte calldata did not revert");
         reverts(abi.encodePacked(v.verify.selector), "4-byte calldata did not revert");
-        reverts(new bytes({SIG_AT - 1}), "short ABI head did not revert");
+        reverts(new bytes({ABI_HEAD_LEN - 1}), "short ABI head did not revert");
 
-        // Empty signature (sigLen == 0 at exact {SIG_AT}-byte calldata) returns false
-        refused(abi.encodePacked(v.verify.selector, bytes32({w(pk0[:N])}), bytes32({w(pk0[N:])}),
-            bytes32({w(m0[:32])}), bytes32({w(m0[32:])}), uint256({SIG_AT - 36:#x}), uint256(0)),
-            "empty signature was accepted");
+        // Wrong selector reverts (flip each selector byte, and wrong selector with valid head length)
+        for (uint256 i = 0; i < 4; i++) {{
+            cd[i] ^= 0x01;
+            reverts(cd, "wrong selector did not revert");
+            cd[i] ^= 0x01;
+        }}
+        reverts(bytes.concat(bytes4(0xdeadbeef), new bytes({ABI_HEAD_LEN - 4})), "wrong selector with valid head did not revert");
 
-        // Overflowing sigLen values revert (2^64, 2^256 - {SIG_AT:#x}, 2^256 - 1)
+        // Non-zero callvalue reverts (both canonical call and empty-args call)
+        (bool paidOk,) = address(v).call{{value: 1}}(cd);
+        require(!paidOk, "non-zero callvalue did not revert");
+        (paidOk,) = address(v).call{{value: 1}}(abi.encodeCall(v.verify, (hex"", hex"", hex"")));
+        require(!paidOk, "non-zero callvalue on empty args did not revert");
+
+        // Constructor is non-payable: direct deployment with ETH must revert
+        bytes memory init = LeanXmssDeployer.initCode();
+        address payableAttempt;
+        assembly {{
+            payableAttempt := create(1, add(init, 32), mload(init))
+        }}
+        require(payableAttempt == address(0), "non-zero value deployment did not revert");
+
+        // Every non-zero ABI padding byte in pk ({CD_PK + PK_LEN:#x}..{CD_PK + PK_LEN + PK_PAD - 1:#x}),
+        // message ({CD_MSG + xmss.MSG_LEN:#x}..{CD_MSG + xmss.MSG_LEN + MSG_PAD - 1:#x}),
+        // or sig ({SIG_AT + SIG:#x}..{SIG_AT + SIG + SIG_PAD - 1:#x}) must revert.
+        for (uint256 i = 0; i < {PK_PAD}; i++) {{
+            cd[{CD_PK + PK_LEN:#x} + i] = 0x01;
+            reverts(cd, "dirty pk ABI padding byte did not revert");
+            cd[{CD_PK + PK_LEN:#x} + i] = 0x00;
+        }}
+        for (uint256 i = 0; i < {MSG_PAD}; i++) {{
+            cd[{CD_MSG + xmss.MSG_LEN:#x} + i] = 0x01;
+            reverts(cd, "dirty message ABI padding byte did not revert");
+            cd[{CD_MSG + xmss.MSG_LEN:#x} + i] = 0x00;
+        }}
+        for (uint256 i = 0; i < {SIG_PAD}; i++) {{
+            cd[{SIG_AT + SIG:#x} + i] = 0x01;
+            reverts(cd, "dirty sig ABI padding byte did not revert");
+            cd[{SIG_AT + SIG:#x} + i] = 0x00;
+        }}
+
+        // Any calldatasize >= {SIG_AT + SIG} with all-zero padding up to {scheme.CALLDATA} (unpadded {SIG_AT + SIG},
+        // intermediate {SIG_AT + SIG + 1}..{scheme.CALLDATA - 1}, and trailing bytes past {scheme.CALLDATA}) is accepted;
+        // non-zero partial padding in {SIG_AT + SIG + 1}..{scheme.CALLDATA - 1} reverts.
+        bytes memory unpadded = new bytes({SIG_AT + SIG});
+        assembly {{
+            mcopy(add(unpadded, 32), add(cd, 32), {SIG_AT + SIG})
+        }}
+        (bool ok,) = run(unpadded);
+        require(ok, "exact unpadded valid call was rejected");
+        (ok,) = run(bytes.concat(unpadded, hex"00"));
+        require(ok, "1-byte zero-padded call was rejected");
+        reverts(bytes.concat(unpadded, hex"01"), "1-byte dirty-padded call did not revert");
+        (ok,) = run(bytes.concat(unpadded, new bytes({SIG_PAD - 1})));
+        require(ok, "partial zero-padded call was rejected");
+        reverts(bytes.concat(unpadded, new bytes({SIG_PAD - 2}), hex"01"), "partial dirty-padded call did not revert");
+        (ok,) = run(bytes.concat(cd, hex"deadbeef"));
+        require(ok, "extra trailing bytes past padding were rejected");
+
+        // One byte shorter than exact unpadded signature reverts
+        assembly {{ mstore(unpadded, sub(mload(unpadded), 1)) }}
+        reverts(unpadded, "truncated declared signature did not revert");
+
+        // Non-canonical offsets with valid ({PK_LEN}, {xmss.MSG_LEN}, {SIG}) lengths revert:
+        // (a) shifted sig offset (0x140 instead of 0x120)
+        bytes memory pkMsgTails = bytes.concat(
+            abi.encode(uint256({PK_LEN})), pk0, new bytes({PK_PAD}),
+            abi.encode(uint256({xmss.MSG_LEN})), msg0, new bytes({MSG_PAD})
+        );
+        reverts(bytes.concat(
+            abi.encodeWithSelector(v.verify.selector, uint256({CD_PK_OFF:#x}), uint256({CD_MSG_OFF:#x}), uint256({CD_SIG_OFF + 32:#x})),
+            pkMsgTails,
+            abi.encode(uint256(0), uint256({SIG})),
+            sig0, new bytes({SIG_PAD})
+        ), "non-canonical sig offset with valid lengths did not revert");
+        // (b) swapped pk/message offsets (0xc0, 0x60, 0x120)
+        reverts(bytes.concat(
+            abi.encodeWithSelector(v.verify.selector, uint256({CD_MSG_OFF:#x}), uint256({CD_PK_OFF:#x}), uint256({CD_SIG_OFF:#x})),
+            abi.encode(uint256({xmss.MSG_LEN})), msg0, new bytes({MSG_PAD}),
+            abi.encode(uint256({PK_LEN})), pk0, new bytes({PK_PAD}),
+            abi.encode(uint256({SIG})), sig0, new bytes({SIG_PAD})
+        ), "swapped pk/msg offsets with valid lengths did not revert");
+        // (c) deduplicated pk/message offsets (0x60, 0x60, 0xc0)
+        reverts(bytes.concat(
+            abi.encodeWithSelector(v.verify.selector, uint256({CD_PK_OFF:#x}), uint256({CD_PK_OFF:#x}), uint256({CD_MSG_OFF:#x})),
+            abi.encode(uint256({PK_LEN})), pk0, new bytes({PK_PAD}),
+            abi.encode(uint256({SIG})), sig0, new bytes({SIG_PAD})
+        ), "aliased pk/msg offsets with valid lengths did not revert");
+
+        // Overflowing offsets and lengths revert
+        reverts(abi.encodeWithSelector(v.verify.selector, type(uint256).max, uint256({CD_PK_OFF:#x}), uint256({CD_PK_OFF:#x}), uint256(0)),
+            "overflowing pk offset did not revert");
+        reverts(abi.encodeWithSelector(v.verify.selector, uint256({CD_PK_OFF:#x}), type(uint256).max, uint256({CD_PK_OFF:#x}), uint256(0)),
+            "overflowing msg offset did not revert");
+        reverts(abi.encodeWithSelector(v.verify.selector, uint256({CD_PK_OFF:#x}), uint256({CD_PK_OFF:#x}), type(uint256).max, uint256(0)),
+            "overflowing sig offset did not revert");
         uint256[3] memory badLens = [uint256(1) << 64, type(uint256).max - {SIG_AT - 1}, type(uint256).max];
         for (uint256 i = 0; i < badLens.length; i++) {{
             uint256 badLen = badLens[i];
@@ -1255,40 +1372,33 @@ contract LeanXmssTest {{
             reverts(cd, "overflowing sigLen did not revert");
         }}
         assembly {{ mstore(add(cd, {at_len + 32}), {SIG}) }}
+        reverts(bytes.concat(
+            abi.encodeWithSelector(v.verify.selector, uint256({CD_PK_OFF:#x}), uint256({CD_MSG_OFF:#x}), uint256({CD_SIG_OFF:#x})),
+            pkMsgTails,
+            abi.encode(uint256({SIG})),
+            new bytes(100)
+        ), "truncated sig with canonical offsets did not revert");
 
-        // Wrong selector reverts (flip each selector byte)
-        for (uint256 i = 0; i < 4; i++) {{
-            cd[i] ^= 0x01;
-            reverts(cd, "wrong selector did not revert");
-            cd[i] ^= 0x01;
+        // Wrong pk, message, or sig lengths under valid ABI (including zero-offset empty head) return false
+        refused(abi.encodeCall(v.verify, (hex"", hex"", hex"")), "all-empty args did not return false");
+        refused(abi.encodeWithSelector(v.verify.selector, uint256(0), uint256(0), uint256(0)),
+            "zero-offset empty args did not return false");
+        refused(abi.encodeCall(v.verify, (hex"", msg0, sig0)), "empty pk accepted");
+        refused(abi.encodeCall(v.verify, (pk0, hex"", sig0)), "empty message accepted");
+        refused(abi.encodeCall(v.verify, (pk0, msg0, hex"")), "empty sig accepted");
+        refused(abi.encodeCall(v.verify, (bytes.concat(pk0, hex"00"), msg0, sig0)), "longer pk accepted");
+        refused(abi.encodeCall(v.verify, (pk0, bytes.concat(msg0, hex"00"), sig0)), "longer message accepted");
+        bytes memory shortPk = new bytes({PK_LEN - 1});
+        bytes memory shortMsg = new bytes({xmss.MSG_LEN - 1});
+        assembly {{
+            mcopy(add(shortPk, 32), add(pk0, 32), {PK_LEN - 1})
+            mcopy(add(shortMsg, 32), add(msg0, 32), {xmss.MSG_LEN - 1})
         }}
-
-        // Non-zero callvalue reverts
-        (bool paidOk,) = address(v).call{{value: 1}}(cd);
-        require(!paidOk, "non-zero callvalue did not revert");
-
-        // Exact unpadded signature bytes ({SIG_AT:#x} + {SIG} = {SIG_AT + SIG} B) are accepted
-        bytes memory unpadded = abi.encodePacked(
-            v.verify.selector,
-            bytes32({w(pk0[:N])}),
-            bytes32({w(pk0[N:])}),
-            bytes32({w(m0[:32])}),
-            bytes32({w(m0[32:])}),
-            uint256({SIG_AT - 36:#x}),
-            uint256({SIG}),
-            hex"{sig0.hex()}"
-        );
-        require(unpadded.length == {SIG_AT + SIG}, "unexpected unpadded length");
-        (bool ok,) = run(unpadded);
-        require(ok, "unpadded tail was rejected");
-
-        // One byte shorter than declared sigLen reverts
-        assembly {{ mstore(unpadded, sub(mload(unpadded), 1)) }}
-        reverts(unpadded, "truncated declared signature did not revert");
-
-        // Extra trailing bytes after the signature are tolerated (accepted)
-        (ok,) = run(bytes.concat(cd, hex"deadbeef"));
-        require(ok, "extra trailing bytes were rejected");
+        refused(abi.encodeCall(v.verify, (shortPk, msg0, sig0)), "shorter pk accepted");
+        refused(abi.encodeCall(v.verify, (pk0, shortMsg, sig0)), "shorter message accepted");
+        require(!v.verify(hex"", msg0, sig0), "interface accepted empty pk");
+        require(!v.verify(pk0, hex"", sig0), "interface accepted empty message");
+        require(!v.verify(pk0, msg0, hex""), "interface accepted empty sig");
 
         // Deterministic CREATE2 deployment matches predicted address and RUNTIME_CODEHASH; duplicate salt reverts
         bytes32 salt = keccak256("leanXMSS-v1");
@@ -1296,47 +1406,29 @@ contract LeanXmssTest {{
         ILeanXmss det = LeanXmssDeployer.deployDeterministic(salt);
         require(address(det) == predicted, "CREATE2 address mismatch");
         require(LeanXmss.isValidVerifier(address(det)), "CREATE2 codehash mismatch");
-        require(det.verify({args(pk0, m0)}, hex"{sig0.hex()}"), "CREATE2 verifier failed");
+        require(det.verify(pk0, msg0, sig0), "CREATE2 verifier failed");
         (bool dupOk, bytes memory dupErr) = address(this).call{{gas: 250_000}}(abi.encodeCall(this.deployDetExternal, (salt)));
         require(!dupOk && dupErr.length == 4 && bytes4(dupErr) == LeanXmssDeployer.DeploymentFailed.selector,
             "duplicate CREATE2 salt did not revert with DeploymentFailed");
-
-        // Exact-length invalid signature rejected through calldata library & verifyChecked
-        bytes memory badSig = hex"{sig0.hex()}";
-        badSig[badSig.length - 1] ^= 0x01;
-        require(!this.verifyViaCalldataLib(bytes{N}(hex"{pk0[:N].hex()}"), bytes{N}(hex"{pk0[N:].hex()}"),
-            bytes32(hex"{m0[:32].hex()}"), bytes{TAIL}(hex"{m0[32:].hex()}"), badSig),
-            "calldata library accepted exact-length invalid sig");
-        require(this.verifyCheckedExternal(address(v), bytes{N}(hex"{pk0[:N].hex()}"), bytes{N}(hex"{pk0[N:].hex()}"),
-            bytes32(hex"{m0[:32].hex()}"), bytes{TAIL}(hex"{m0[32:].hex()}"), hex"{sig0.hex()}"),
-            "verifyChecked rejected valid sig");
-        require(!this.verifyCheckedExternal(address(v), bytes{N}(hex"{pk0[:N].hex()}"), bytes{N}(hex"{pk0[N:].hex()}"),
-            bytes32(hex"{m0[:32].hex()}"), bytes{TAIL}(hex"{m0[32:].hex()}"), badSig),
-            "verifyChecked accepted invalid sig");
 
         // Non-boolean return word (2) from a bad contract reverts on ABI bool decoding
         bytes memory badBoolInit = hex"60088060095f395ff360025f5260205ff3";
         address badBoolAddr;
         assembly {{ badBoolAddr := create(0, add(badBoolInit, 32), mload(badBoolInit)) }}
         require(badBoolAddr != address(0), "badBool deploy failed");
-        (bool badBoolCallOk,) = address(this).staticcall{{gas: 200_000}}(abi.encodeCall(this.verifyMemoryAgainst, (
-            ILeanXmss(badBoolAddr), bytes{N}(hex"{pk0[:N].hex()}"), bytes{N}(hex"{pk0[N:].hex()}"),
-            bytes32(hex"{m0[:32].hex()}"), bytes{TAIL}(hex"{m0[32:].hex()}"), hex"{sig0.hex()}"
+        (bool badBoolCallOk,) = address(this).staticcall{{gas: 200_000}}(abi.encodeCall(this.verifyAgainst, (
+            ILeanXmss(badBoolAddr), pk0, msg0, sig0
         )));
         require(!badBoolCallOk, "non-boolean returndata (2) did not revert");
 
         // Codehash check rejects arbitrary contracts / EOAs with exact InvalidVerifierCodehash selector
         require(!LeanXmss.isValidVerifier(address(this)), "accepted test contract as verifier");
         require(!LeanXmss.isValidVerifier(emptyStop), "accepted STOP contract as verifier");
+        require(!LeanXmss.isValidVerifier(address(0)), "accepted zero address as verifier");
         require(!LeanXmss.isValidVerifier(address(0xdead)), "accepted EOA as verifier");
         (bool checkOk, bytes memory checkErr) = address(this).staticcall(abi.encodeCall(this.checkRequireValid, (address(this))));
         require(!checkOk && checkErr.length >= 4 && bytes4(checkErr) == LeanXmss.InvalidVerifierCodehash.selector,
             "requireValidVerifier did not revert with InvalidVerifierCodehash");
-        (bool checkedCallOk, bytes memory checkedErr) = address(this).staticcall(abi.encodeCall(
-            this.verifyCheckedExternal, (address(this), bytes{N}(hex"{pk0[:N].hex()}"), bytes{N}(hex"{pk0[N:].hex()}"),
-            bytes32(hex"{m0[:32].hex()}"), bytes{TAIL}(hex"{m0[32:].hex()}"), hex"{sig0.hex()}")));
-        require(!checkedCallOk && checkedErr.length >= 4 && bytes4(checkedErr) == LeanXmss.InvalidVerifierCodehash.selector,
-            "verifyChecked did not revert with InvalidVerifierCodehash");
     }}
 
     function checkRequireValid(address candidate) external view returns (ILeanXmss) {{
@@ -1347,26 +1439,13 @@ contract LeanXmssTest {{
         return LeanXmssDeployer.deployDeterministic(salt);
     }}
 
-    function verifyCheckedExternal(
-        address verifier,
-        bytes{N} P,
-        bytes{N} root,
-        bytes32 m0,
-        bytes{TAIL} m1,
-        bytes calldata sig
-    ) external view returns (bool) {{
-        return LeanXmss.verifyChecked(verifier, P, root, m0, m1, sig);
-    }}
-
-    function verifyMemoryAgainst(
+    function verifyAgainst(
         ILeanXmss target,
-        bytes{N} P,
-        bytes{N} root,
-        bytes32 m0,
-        bytes{TAIL} m1,
-        bytes memory sig
+        bytes calldata pk,
+        bytes calldata message,
+        bytes calldata sig
     ) external pure returns (bool) {{
-        return LeanXmss.verifyMemory(target, P, root, m0, m1, sig);
+        return target.verify(pk, message, sig);
     }}
 {cases}
     /// The sum of the digits as the verifier takes it (evm/gen.py: digit_sum).
@@ -1594,16 +1673,28 @@ RUN
 """
 
 
+def abi_bytes(data):
+    """ABI-encoded tail of a dynamic `bytes` value: 32-byte length word + data padded to 32 bytes."""
+    return len(data).to_bytes(32, "big") + data.ljust(-(-len(data) // 32) * 32, bytes(1))
+
+
 def call(pk, m, sig):
-    """The call verify(P, root, m0, m1, sig), ABI-encoded."""
-    word = lambda x: x.ljust(32, bytes(1))
-    return (SELECTOR + word(pk[:N]) + word(pk[N:])
-            + m[:32] + word(m[32:]) + (SIG_AT - 36).to_bytes(32, "big")
-            + len(sig).to_bytes(32, "big") + sig.ljust(-(-len(sig) // 32) * 32, bytes(1)))
+    """The call verify(pk, message, sig), ABI-encoded."""
+    pk_tail = abi_bytes(pk)
+    msg_tail = abi_bytes(m)
+    sig_tail = abi_bytes(sig)
+    pk_off = 3 * 32
+    msg_off = pk_off + len(pk_tail)
+    sig_off = msg_off + len(msg_tail)
+    return (SELECTOR
+            + pk_off.to_bytes(32, "big")
+            + msg_off.to_bytes(32, "big")
+            + sig_off.to_bytes(32, "big")
+            + pk_tail + msg_tail + sig_tail)
 
 
 def sample_calls(job):
-    """The calls verify(P, root, m0, m1, sig) of the signatures at the leaf indices `indices` of the key of seed `seed`
+    """The calls verify(pk, message, sig) of the signatures at the leaf indices `indices` of the key of seed `seed`
     over first..last, ABI-encoded, and the digits of each."""
     seed, first, last, indices = job
     pk, sk = xmss.keygen_range(seed, first, last)

@@ -15,9 +15,9 @@ A stateful hash-based signature scheme for Ethereum, with a Lean 4 proof of its 
 | Signature        | 2,264 B (4-byte leaf index first)                                          |
 | Keys             | 40 B public key, 32 B secret seed                                          |
 | Message          | 40 B                                                                       |
-| EVM runtime      | 757 B (767 B initcode, geas `prague`, standard Solidity ABI)               |
-| EVM execution    | ≤ 19,974 gas consumed, any input (warm call; +2,500 cold; ≥ 20,289 / 22,789 with EIP-150 headroom; 114 Keccak-256 calls) |
-| EVM calldata     | 2,468 B (2,460 B unpadded)                                                 |
+| EVM runtime      | 898 B (916 B initcode, geas `prague`, standard Solidity ABI)               |
+| EVM execution    | ≤ 19,996 gas consumed, any input (warm call; +2,500 cold; ≥ 20,311 / 22,811 with EIP-150 headroom; 114 Keccak-256 calls) |
+| EVM calldata     | 2,596 B (2,588 B unpadded)                                                 |
 
 ## Start here
 
