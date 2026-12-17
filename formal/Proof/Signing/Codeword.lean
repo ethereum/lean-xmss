@@ -1,6 +1,7 @@
 module
 
 public import Proof.Signing.Rom
+import Proof.Scheme.Code
 
 @[expose] public section
 
@@ -31,65 +32,17 @@ def codeWords : ℕ := 17326145386381819991965458544813820423464375
 /-- The words of `V` digits below `W` of sum `s`. -/
 def codeCount (s : ℕ) : ℕ := (univ.filter fun g : Fin 80 → Fin 4 ↦ ∑ i, (g i).val = s).card
 
-theorem digit_of_sum (B : ℕ) (hB : 0 < B) (c : ℕ → ℕ) (hc : ∀ s, c s < B) :
-    ∀ (n k : ℕ), k < n → (∑ s ∈ range n, c s * B ^ s) / B ^ k % B = c k := by
-  intro n
-  induction n generalizing c with
-  | zero => intro k hk; exact absurd hk (Nat.not_lt_zero k)
-  | succ n ih =>
-      intro k hk
-      have hsplit : ∑ s ∈ range (n + 1), c s * B ^ s = c 0 + B * ∑ s ∈ range n, c (s + 1) * B ^ s := by
-        rw [sum_range_succ', mul_sum]
-        simp only [pow_zero, mul_one, pow_succ]
-        rw [Nat.add_comm]
-        congr 1
-        refine sum_congr rfl fun s _ ↦ ?_
-        ring
-      cases k with
-      | zero =>
-          rw [hsplit, pow_zero, Nat.div_one, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt (hc 0)]
-      | succ k =>
-          rw [hsplit, pow_succ', ← Nat.div_div_eq_div_mul, Nat.add_mul_div_left _ _ hB,
-            Nat.div_eq_of_lt (hc 0), Nat.zero_add]
-          exact ih (fun s ↦ c (s + 1)) (fun s ↦ hc (s + 1)) k (Nat.lt_of_succ_lt_succ hk)
-
-theorem weight_pow (B : ℕ) :
-    (∑ d : Fin 4, B ^ d.val) ^ 80 = ∑ g : Fin 80 → Fin 4, B ^ (∑ i, (g i).val) := by
-  have h1 : (∑ d : Fin 4, B ^ d.val) ^ 80 = ∏ _i : Fin 80, ∑ d : Fin 4, B ^ d.val := by
-    rw [prod_const, card_univ, Fintype.card_fin]
-  rw [h1, prod_univ_sum, Fintype.piFinset_univ]
-  refine sum_congr rfl fun g _ ↦ ?_
-  rw [prod_pow_eq_pow_sum]
-
-theorem sum_lt_241 (g : Fin 80 → Fin 4) : ∑ i, (g i).val < 241 := by
-  have : ∑ i, (g i).val ≤ ∑ _i : Fin 80, 3 := sum_le_sum fun i _ ↦ Nat.le_of_lt_succ (g i).isLt
-  simp only [sum_const, card_univ, Fintype.card_fin, smul_eq_mul] at this
-  omega
-
-set_option maxRecDepth 100000 in
-theorem sum_word_pow (B : ℕ) :
-    ∑ g : Fin 80 → Fin 4, B ^ (∑ i, (g i).val) = ∑ s ∈ range 241, codeCount s * B ^ s := by
-  rw [← sum_fiberwise_of_maps_to (g := fun g : Fin 80 → Fin 4 ↦ ∑ i, (g i).val) (t := range 241)
-    (fun g _ ↦ mem_range.mpr (sum_lt_241 g))]
-  refine sum_congr rfl fun s _ ↦ ?_
-  rw [sum_congr rfl fun g hg ↦ by rw [(mem_filter.mp hg).2], sum_const, codeCount, smul_eq_mul]
-
-/-- A base above every coefficient. -/
-def base : ℕ := 2 ^ 161
-
-theorem codeCount_lt_base (s : ℕ) : codeCount s < base := by
-  have h : codeCount s ≤ Fintype.card (Fin 80 → Fin 4) := card_filter_le _ _
-  rw [Fintype.card_fun, Fintype.card_fin, Fintype.card_fin] at h
-  exact Nat.lt_of_le_of_lt h (by decide)
-
-theorem weight_eq : (∑ d : Fin 4, base ^ d.val) = (base ^ 4 - 1) / (base - 1) := by decide
+/-- For each sum `s`, the signer's count of digit words with sum `s` equals the count in the
+security proof. -/
+private theorem codeCount_eq_generic (s : ℕ) : codeCount s = Generic.Codeword.codeCount s := by
+  unfold codeCount Generic.Codeword.codeCount
+  unfold HashSig.digitSum Generic.Encoding Generic.ChainIndex HashSig.WinternitzDigit
+  rw [show Generic.chainCount = 80 by rfl, show HashSig.chainLength = 4 by rfl]
 
 /-- `[z^160](1 + z + z^2 + z^3)^80`. -/
 theorem codeCount_target : codeCount T = codeWords := by
-  have h := digit_of_sum base (by decide) codeCount codeCount_lt_base 241 T (by decide)
-  rw [← sum_word_pow, ← weight_pow, weight_eq] at h
-  rw [← h]
-  decide
+  rw [codeCount_eq_generic, show T = Generic.targetSum by rfl, Generic.Codeword.codeCount_target]
+  rfl
 
 /-! ### Codeword answers -/
 
