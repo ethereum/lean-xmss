@@ -43,13 +43,16 @@ with typed Solidity wrappers in [evm/src/](evm/src/) and Foundry suites in [evm/
 
 ```sh
 (cd evm && make test)                                 # check Geas assembly/bytecode and run Foundry suites
-(cd formal && lake exe cache get && lake build)       # Lean 4 proofs, axioms, tests, and verify-vectors
+(cd formal && lake exe cache get && lake build)       # Lean 4 proofs, axioms, and statement checks
+(cd formal && lake build verify-vectors)              # compile Lean 4 vector oracle over Scheme.Spec
 formal/.lake/build/bin/verify-vectors vectors/verify/ # verify 333 canonical vectors against Lean 4 Spec
 python3 scripts/check.py                              # bytecode, wrapper, vectors, mutants, and formal/BUILT
 python3 scripts/trace_check.py                        # 114-Keccak runtime trace equivalence
 python3 evm/scripts/semantic_mutants.py               # 69 targeted semantic bytecode mutation controls
-python3 scripts/diff_fuzz.py --count 32               # seeded 3-way Lean 4 / Python / EVM diff fuzzing
+python3 scripts/diff_fuzz.py --seed 0x12345678 --count 32 # seeded 3-way Lean 4 / Python / EVM diff fuzzing
 ```
+
+After changing anything under `formal/` (or rebasing across formal changes), rebuild with `(cd formal && lake build)` and refresh `formal/BUILT` from the repo root via `python3 scripts/check.py --built`.
 
 ## License
 

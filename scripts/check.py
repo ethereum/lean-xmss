@@ -151,16 +151,18 @@ if m_kat is not None:
 make_check = subprocess.run(["make", "-C", EVM, "check"], capture_output=True, text=True)
 check(make_check.returncode == 0, f"`make -C evm check` failed:\n{make_check.stdout}{make_check.stderr}")
 
-runtime = bytes.fromhex(read("evm", "bytecode", "leanxmss.hex"))
-runtime_codehash = "0x" + xmss.keccak256(runtime).hex()
+import replay_encode
+
 lib_src = read("evm", "src", "LeanXmss.sol")
 for name, want in [("PUBLIC_KEY_BYTES", S.PUBLIC_KEY), ("MESSAGE_BYTES", S.MESSAGE), ("SIGNATURE_BYTES", S.SIZE)]:
     m = re.search(rf"\b{name}\s*=\s*(\d+)\s*;", lib_src)
     check(m is not None and int(m.group(1)) == want,
           f"evm/src/LeanXmss.sol {name} does not match {want}")
-m_hash = re.search(r"RUNTIME_CODEHASH\s*=\s*(0x[0-9a-fA-F]{64})\s*;", lib_src)
-check(m_hash is not None and m_hash.group(1).lower() == runtime_codehash,
-      f"evm/src/LeanXmss.sol RUNTIME_CODEHASH does not match evm/bytecode/leanxmss.hex ({runtime_codehash})")
+runtime = None
+try:
+    runtime, _, _ = replay_encode.load_verified_runtime()
+except Exception as exc:
+    check(False, str(exc))
 
 # ---------------------------------------------------------------- canonical vectors & semantic mutation controls
 
@@ -170,17 +172,18 @@ try:
 except Exception as exc:
     check(False, f"vectors verification failed: {exc}")
 
-try:
-    sys.path.insert(0, os.path.join(EVM, "scripts"))
-    import semantic_mutants
-    raw_sha = hashlib.sha256(runtime).hexdigest()
-    check(
-        semantic_mutants.PINNED_RUNTIME_SHA256 == raw_sha and semantic_mutants.PINNED_RUNTIME_LEN == len(runtime),
-        f"evm/scripts/semantic_mutants.py pin mismatch (hex sha256={raw_sha}, len={len(runtime)})",
-    )
-    semantic_mutants.build_mutants(runtime)
-except Exception as exc:
-    check(False, f"semantic_mutants validation failed: {exc}")
+if runtime is not None:
+    try:
+        sys.path.insert(0, os.path.join(EVM, "scripts"))
+        import semantic_mutants
+        raw_sha = hashlib.sha256(runtime).hexdigest()
+        check(
+            semantic_mutants.PINNED_RUNTIME_SHA256 == raw_sha and semantic_mutants.PINNED_RUNTIME_LEN == len(runtime),
+            f"evm/scripts/semantic_mutants.py pin mismatch (hex sha256={raw_sha}, len={len(runtime)})",
+        )
+        semantic_mutants.build_mutants(runtime)
+    except Exception as exc:
+        check(False, f"semantic_mutants validation failed: {exc}")
 
 if errors:
     print("\n".join("DIFFERS: " + e for e in errors))

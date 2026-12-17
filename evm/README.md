@@ -24,11 +24,11 @@ Pass `GEAS=geas` if pinned `geas v0.3.3` is already on your `PATH`.
 | [src/ILeanXmss.sol](src/ILeanXmss.sol) | Pure external Solidity interface (`STATICCALL`) matching `bytecode/leanxmss.hex` |
 | [src/LeanXmss.sol](src/LeanXmss.sol) | Constants and codehash validation helpers pinning `RUNTIME_CODEHASH` (`isValidVerifier`, `requireValidVerifier`) |
 | [test/LeanXmss.t.sol](test/LeanXmss.t.sol) | Core Foundry suite testing KAT vectors, bit flips, ABI edge cases, constructor/`CREATE2`, library helpers, and digit summation |
-| [test/LeanXmssVectors.t.sol](test/LeanXmssVectors.t.sol) | Replays all 333 Lean-verified `vectors/verify/corpus.bin` records through `CallRecorder` and `ILeanXmss` with per-suite count and 320-chain-arm assertions |
+| [test/LeanXmssVectors.t.sol](test/LeanXmssVectors.t.sol) | Replays all 333 Lean-verified `vectors/verify/corpus.bin` records through `CallRecorder` and `ILeanXmss` with 320-chain-arm assertions |
 | [test/LeanXmssSlices.t.sol](test/LeanXmssSlices.t.sol) | Directly executes verbatim assembled `leanxmss.hex` slices for SWAR digit-sum and 4-lane chain dispatch across all 256 digest bytes |
-| [test/LeanXmssWire.t.sol](test/LeanXmssWire.t.sol) | Exhaustive wire/ABI boundaries, dirty padding, `@slow_validate` bounds, non-zero `callvalue`, EIP-150 63/64 gas boundary, and low-gas OOG safety |
-| [test/LeanXmssDeployer.t.sol](test/LeanXmssDeployer.t.sol) | Initcode/runtime parity, `CREATE`/`CREATE2` deployment, non-payable constructor check, `LeanXmss` helpers, malformed doubles, and caller memory hygiene |
-| [test/LeanXmssFuzz.t.sol](test/LeanXmssFuzz.t.sol) | Stateful Foundry fuzzers (`default`: 256 runs, `deep`: 10,000 runs) plus exhaustive 18,752-bit-flip and 6,328-chunk-swap sweeps |
+| [test/LeanXmssWire.t.sol](test/LeanXmssWire.t.sol) | Exhaustive wire/ABI boundaries, dirty padding, `@slow_validate` bounds, non-zero `callvalue`, EIP-150 63/64 gas bracket, and low-gas OOG safety |
+| [test/LeanXmssDeployer.t.sol](test/LeanXmssDeployer.t.sol) | Non-payable constructor check with payable control, duplicate `CREATE2` salt, exact `InvalidVerifierCodehash` payload, malformed doubles, and caller memory hygiene |
+| [test/LeanXmssFuzz.t.sol](test/LeanXmssFuzz.t.sol) | Stateless Foundry fuzzers (`default`: 256 runs, `deep`: 10,000 runs) plus exhaustive 18,752-bit-flip and 6,328-chunk-swap sweeps |
 | [scripts/semantic_mutants.py](scripts/semantic_mutants.py) | 69 instruction-aligned semantic bytecode mutation controls gated on 100% obligation-matched semantic kill rate |
 
 ## ABI and `STATICCALL` usage
