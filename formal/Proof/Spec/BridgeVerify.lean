@@ -32,7 +32,7 @@ theorem chunks_flatMap_encDigest {n : ℕ} (f : Fin n → Digest) :
   toChunks_flatMap N (by decide) encDigest encDigest_length _
 
 theorem encSignature_length (sig : Generic.Signature) : (encSignature sig).length = SIG := by
-  simp only [encSignature, List.length_append, le_length, encRandomizer_length,
+  simp only [encSignature, List.length_append, encRandomizer_length,
     flatMap_encDigest_length]
   rfl
 
