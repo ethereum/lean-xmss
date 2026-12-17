@@ -1,7 +1,7 @@
 # Proposes new major versions of the GitHub Actions of the workflows. Minor and patch releases
 # arrive through the major-version tags. The Lean toolchain and the VCVio pin (`formal/lean-toolchain`,
-# `formal/lakefile.toml`) and the tools that the workflows pin (Foundry, geas, Python, Go) are updated
-# by hand.
+# `formal/lakefile.toml`) and the tool versions pinned in the workflows and `evm/Makefile` (Foundry,
+# Python, Go, geas) are updated by hand.
 version: 2
 updates:
   - package-ecosystem: github-actions
