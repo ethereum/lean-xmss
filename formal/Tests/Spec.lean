@@ -39,8 +39,8 @@ def seed : Bytes := (ramp 32).map (· + 0x80)
 
 def message : Bytes := (ramp 40).map (· + 0x21)
 
-/-- The SHAKE256 call of a key over the leaf indices `first..=last`: its `P ‖ SK.prf`. The
-specification's key is the one over every leaf index, `0..=2^32 - 1`. -/
+/-- The SHAKE256 call of a key over the leaf indices `first..=last`: its `P ‖ SK.prf`. Over
+`0..=2^b - 1` it is the call of the specification's `keygen seed b`. -/
 def keys (first last : ℕ) : Perm Bytes :=
   shake256 (TAG ++ List.replicate 4 0 ++ be 4 first ++ be 4 last ++ adrs KEYS ++ seed) (N + 32)
 
@@ -116,7 +116,7 @@ def lowPrf : Bytes := hex "dea44d72c73a816bb5083bc19d6691181afdc11f53b8c887f837f
 
 #guard SIG = 2264 ∧ lowSignature.length = SIG ∧ lowPublicKey.length = 2 * N
 
--- The pruned key's `P ‖ SK.prf` binds its range: the specification's SHAKE256 call with `1023` for `2^32 - 1`.
+-- The pruned key's `P ‖ SK.prf` binds its range: the SHAKE256 call of `keygen seed 10`.
 #guard run (keys 0 1023) = lowP ++ lowPrf
 
 #guard toNat (lowSignature.take 4) = 235
@@ -517,7 +517,7 @@ def wotsPk1 : Bytes := hex "8a949a8cf259114c0c1bb12270fe9c70a0b751b0"
 def level10 : Bytes := hex "9069281bf4a3ba838c951ea1360cb8f9e77f1f41"
 
 /-- The pruned key's surrogates at index `1` of the levels 10 to 31: SHAKE256 of the seed under the
-address type `SURROGATE`, which the specification does not use. -/
+address type `SURROGATE`. -/
 def surrogates : List Bytes := run ((List.range (H - CACHED)).mapM fun k ↦ do
   pure ((← secrets lowP seed 1 (adrs SURROGATE 0 (CACHED + k) 1)).getD 0 []))
 

@@ -42,7 +42,7 @@ def W : ℕ := 4
 def T : ℕ := 160
 /-- The height of the tree: `2^H` one-time keys, one per leaf index. -/
 def H : ℕ := 32
-/-- The secret key keeps the levels of the tree from `CACHED` up; the signer rebuilds the levels
+/-- The secret key keeps the levels of the tree from `min CACHED b` up; the signer rebuilds the levels
 below, under the signed leaf. -/
 def CACHED : ℕ := 10
 /-- The bytes of a message. -/
