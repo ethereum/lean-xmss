@@ -19,7 +19,7 @@ $$
 \mathsf{chain}(P,e,i,u,s,t)=
 \begin{cases}
 u & s=t,\cr
-(F _{t-1}\circ\cdots\circ F _s)(u) & s<t.
+(F _{t-1}\circ\cdots\circ F _s)(u) & s < t.
 \end{cases}
 $$
 

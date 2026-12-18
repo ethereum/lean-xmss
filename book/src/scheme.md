@@ -170,7 +170,7 @@ If we reach this point, it means we have found a suitable randomizer $R$ and cor
 In order to compute the authentication path for the leaf corresponding to timeslot $e$, we first determine the first leaf index $f$ under the height-10 node above $e$. We then compute the leaves of this subtree and derive the lower part of the Merkle tree up to height 10.
 
 10. $f\gets\lfloor e/2^{10}\rfloor\cdot2^{10}$ ▷ *first leaf index under the height-10 node above* $e$
-11. Compute $\mathit{leaf} _j=X _{0,j}$ for $f\le j<f+1024$ using [Algorithm 1](#alg-kg), lines 4–7
+11. Compute $\mathit{leaf} _j=X _{0,j}$ for $f\le j < f+1024$ using [Algorithm 1](#alg-kg), lines 4–7
 12. $\mathit{lower}\gets\mathsf{merkle}(f,10,(\mathit{leaf} _{f+j}) _{j<1024})$ ▷ *levels* $0..10$ *of that subtree*
 
 Retrieve the rest of the authentication path from the upper levels of the Merkle tree, which are stored in $\mathsf{SK}$ as $\mathit{upper}$.
