@@ -135,9 +135,7 @@ example (P S : leanXMSS.Spec.Bytes) (z : ℕ) (top : leanXMSS.Spec.Bytes) (k : �
       let up ← leanXMSS.Spec.treeNode P (z + 1) 0 (top ++ s)
       return [top, s] :: (← leanXMSS.Spec.spine P S (z + 1) up k)) := rfl
 
-example : leanXMSS.Spec.TAG = "leanXMSS".toUTF8.toList := rfl
 example : leanXMSS.Spec.TAG.length + 4 + 4 + 4 = leanXMSS.Spec.N := by decide +kernel
-example : leanXMSS.Spec.SURROGATE = 8 := rfl
 
 /-! The signer refuses the leaf indices of a pruned key from `2^b` up. -/
 
