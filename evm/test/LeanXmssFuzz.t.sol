@@ -11,11 +11,14 @@ import {VmLib} from "./helpers/Vm.sol";
 contract LeanXmssFuzzTest is ReplayRunner {
     event log_named_uint(string key, uint256 val);
 
+    error BitFlipFailed(string fixture, uint256 bit);
+    error ChunkSwapFailed(string fixture, uint256 a, uint256 b);
+
     ILeanXmss internal verifier;
-    bytes[] internal validCalldatas;
-    bytes internal validLeaf0;
-    bytes internal validLeafMax;
-    bytes internal validLeafMixed;
+    ReplayRecord[] internal valid;
+    ReplayRecord internal validLeaf0;
+    ReplayRecord internal validLeafMax;
+    ReplayRecord internal validLeafMixed;
     bytes internal codewordRejCd;
     bytes internal rootRejCd;
 
@@ -25,7 +28,7 @@ contract LeanXmssFuzzTest is ReplayRunner {
         ReplayRecord[] memory recs = loadReplayBatch("../vectors/verify/corpus.bin");
         for (uint256 i = 0; i < recs.length; i++) {
             if (recs[i].expectedOutcome == OUTCOME_TRUE) {
-                validCalldatas.push(recs[i].calldataBytes);
+                valid.push(recs[i]);
             }
         }
         validLeaf0 = findRecord(recs, "valid/leaf_00000000");
@@ -33,7 +36,7 @@ contract LeanXmssFuzzTest is ReplayRunner {
         validLeafMixed = findRecord(recs, "valid/leaf_01020304");
         codewordRejCd = findFirstByPath(recs, OUTCOME_FALSE, PATH_EARLY_EXIT);
         rootRejCd = findFirstByPath(recs, OUTCOME_FALSE, PATH_FULL_PATH);
-        require(validCalldatas.length == 109, "unexpected valid corpus count");
+        require(valid.length == 109, "unexpected valid corpus count");
     }
 
     function _expandBytes(bytes32 seed, uint256 len) internal pure returns (bytes memory out) {
@@ -88,7 +91,7 @@ contract LeanXmssFuzzTest is ReplayRunner {
         bytes calldata tail
     ) public {
         uint256 mode = kind % 6;
-        bytes memory cd = bytes.concat(validLeafMixed);
+        bytes memory cd = validLeafMixed.calldataBytes;
 
         if (mode == 0) {
             // Single dirty ABI padding region: pk (0xac..0xc3), msg (0x10c..0x123), or sig (0xa1c..0xa23).
@@ -144,7 +147,7 @@ contract LeanXmssFuzzTest is ReplayRunner {
             // Only exact canonical calls return a Boolean.
             uint256 extraLen = tail.length > 256 ? 256 : tail.length;
             bytes memory ext = new bytes(2596 + extraLen);
-            bytes memory src = (kind & 0x80) == 0 ? validLeafMixed : rootRejCd;
+            bytes memory src = (kind & 0x80) == 0 ? validLeafMixed.calldataBytes : rootRejCd;
             assembly {
                 mcopy(add(ext, 32), add(src, 32), 2596)
             }
@@ -197,7 +200,7 @@ contract LeanXmssFuzzTest is ReplayRunner {
     }
 
     function testFuzz_perturbValid(uint256 which, uint256 logicalBit, uint256 chunkA, uint256 chunkB) public view {
-        bytes memory cd = bytes.concat(validCalldatas[which % validCalldatas.length]);
+        bytes memory cd = valid[which % valid.length].calldataBytes;
 
         // 1. Single value-bit flip across all 18,752 value bits must return false.
         (uint256 byteOff, uint8 mask) = _valueBitLocation(logicalBit % 18_752);
@@ -214,23 +217,30 @@ contract LeanXmssFuzzTest is ReplayRunner {
         require(observeStatic(address(verifier), cd).outcome == want, "swapped sig chunks wrong outcome");
     }
 
-    function _checkAllValueBitsAndChunkSwaps(bytes memory baseCd) internal view {
-        bytes memory cd = bytes.concat(baseCd);
+    function _checkAllValueBitsAndChunkSwaps(ReplayRecord memory r) internal view {
+        bytes memory cd = r.calldataBytes;
         for (uint256 bit = 0; bit < 18_752; bit++) {
             (uint256 byteOff, uint8 mask) = _valueBitLocation(bit);
             cd[byteOff] ^= bytes1(mask);
-            require(observeStatic(address(verifier), cd).outcome == OUTCOME_FALSE, "exhaustive bit flip accepted");
+            if (observeStatic(address(verifier), cd).outcome != OUTCOME_FALSE) {
+                revert BitFlipFailed(r.id, bit);
+            }
             cd[byteOff] ^= bytes1(mask);
         }
         for (uint256 a = 0; a < 113; a++) {
             for (uint256 b = a + 1; b < 113; b++) {
                 bool equal = _swapSigChunks(cd, a, b);
                 uint8 want = equal ? OUTCOME_TRUE : OUTCOME_FALSE;
-                require(observeStatic(address(verifier), cd).outcome == want, "exhaustive chunk swap wrong outcome");
+                if (observeStatic(address(verifier), cd).outcome != want) {
+                    revert ChunkSwapFailed(r.id, a, b);
+                }
                 _swapSigChunks(cd, a, b);
             }
         }
-        require(observeStatic(address(verifier), cd).outcome == OUTCOME_TRUE, "restored fixture failed");
+        require(
+            observeStatic(address(verifier), cd).outcome == OUTCOME_TRUE,
+            string.concat("restored fixture failed: ", r.id)
+        );
     }
 
     /// @notice Exhaustive 18,752-bit flip + 6,328-pair chunk swap sweep.
@@ -246,13 +256,13 @@ contract LeanXmssFuzzTest is ReplayRunner {
             return;
         }
         uint256 seed = VmLib.vm.envOr("LEANXMSS_SWEEP_SEED", uint256(1));
-        uint256 total = validCalldatas.length;
+        uint256 total = valid.length;
         if (sweepCount > total) sweepCount = total;
         uint256 start = uint256(keccak256(abi.encode(seed))) % total;
         // Stride coprime to 109 (109 is prime) visits distinct cases cleanly.
         for (uint256 k = 0; k < sweepCount; k++) {
             uint256 idx = (start + k * 37) % total;
-            _checkAllValueBitsAndChunkSwaps(validCalldatas[idx]);
+            _checkAllValueBitsAndChunkSwaps(valid[idx]);
         }
         emit log_named_uint("exhaustive_sweep_cases", sweepCount);
     }

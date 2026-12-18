@@ -19,7 +19,7 @@ contract LeanXmssWireTest is ReplayRunner {
         initControls();
         verifier = deployVerifier();
         ReplayRecord[] memory recs = loadReplayBatch("../vectors/verify/corpus.bin");
-        validCd = findRecord(recs, "valid/leaf_01020304");
+        validCd = findRecord(recs, "valid/leaf_01020304").calldataBytes;
         codewordRejCd = findFirstByPath(recs, OUTCOME_FALSE, PATH_EARLY_EXIT);
         rootRejCd = findFirstByPath(recs, OUTCOME_FALSE, PATH_FULL_PATH);
         wrongLenCd = findFirstByPath(recs, OUTCOME_FALSE, PATH_ANY);

@@ -102,10 +102,10 @@ abstract contract ReplayRunner is CallRecorder {
         (pk, message, sig) = abi.decode(_slice(cd, 4, cd.length - 4), (bytes, bytes, bytes));
     }
 
-    function findRecord(ReplayRecord[] memory recs, string memory id) internal pure returns (bytes memory) {
+    function findRecord(ReplayRecord[] memory recs, string memory id) internal pure returns (ReplayRecord memory) {
         bytes32 want = keccak256(bytes(id));
         for (uint256 i = 0; i < recs.length; i++) {
-            if (keccak256(bytes(recs[i].id)) == want) return recs[i].calldataBytes;
+            if (keccak256(bytes(recs[i].id)) == want) return recs[i];
         }
         revert(string.concat("ReplayRunner: missing fixture ", id));
     }
