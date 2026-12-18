@@ -2,6 +2,8 @@ module
 
 public import Model.Correctness
 public import Model.Costs
+public import Model.Quantum.RandomPermutationModel
+public import Model.Quantum.SufCma
 public import Model.RandomPermutationModel
 public import Model.SignatureScheme
 public import Model.SufCma
@@ -122,6 +124,124 @@ public import Proof.Own.FirstLane
 public import Proof.Own.Model
 public import Proof.Own.SecondLane
 public import Proof.Own.Total
+public import Proof.Qrpm.Assembly.EventHw
+public import Proof.Qrpm.Assembly.ShadowContactRun
+public import Proof.Qrpm.Parallel.CapacityOpCert
+public import Proof.Qrpm.Parallel.Cross
+public import Proof.Qrpm.Parallel.CrossK
+public import Proof.Qrpm.Parallel.CrossKPrime
+public import Proof.Qrpm.Parallel.Difference
+public import Proof.Qrpm.Parallel.Duplicates
+public import Proof.Qrpm.Parallel.Fresh
+public import Proof.Qrpm.Parallel.FreshH
+public import Proof.Qrpm.Parallel.Mixed
+public import Proof.Qrpm.Parallel.Pivotal
+public import Proof.Qrpm.Parallel.PortBound
+public import Proof.Qrpm.Parallel.Rotation
+public import Proof.Qrpm.Parallel.Round
+public import Proof.Qrpm.Parallel.Short
+public import Proof.Qrpm.Parallel.ShortLocal
+public import Proof.Qrpm.Parallel.ShortOp
+public import Proof.Qrpm.Parallel.ShortWitness
+public import Proof.Qrpm.Parallel.SparseDef
+public import Proof.Qrpm.Parallel.SparseGreedy
+public import Proof.Qrpm.Parallel.SparseLines
+public import Proof.Qrpm.Parallel.SparseTail
+public import Proof.Quantum.Decomposition
+public import Proof.Quantum.Hybrid.Disclose
+public import Proof.Quantum.Hybrid.Empty
+public import Proof.Quantum.Hybrid.Grade.Average
+public import Proof.Quantum.Hybrid.Grade.ProgramErase
+public import Proof.Quantum.Hybrid.Grade.RecordErase
+public import Proof.Quantum.Hybrid.Grade.RecordLaw
+public import Proof.Quantum.Hybrid.Grade.RecordPorts
+public import Proof.Quantum.Hybrid.Grade.Template
+public import Proof.Quantum.Hybrid.Graded
+public import Proof.Quantum.Hybrid.GradedMasked
+public import Proof.Quantum.Hybrid.Kraus
+public import Proof.Quantum.Hybrid.Mismatch
+public import Proof.Quantum.Hybrid.View
+public import Proof.Quantum.Hybrid.ViewBy
+public import Proof.Quantum.KeccakTypes
+public import Proof.Quantum.Main
+public import Proof.Quantum.Parallel.AddressBlocks
+public import Proof.Quantum.Parallel.Batch
+public import Proof.Quantum.Parallel.Duplicate
+public import Proof.Quantum.Parallel.Fresh
+public import Proof.Quantum.Parallel.Graded
+public import Proof.Quantum.Parallel.Labels
+public import Proof.Quantum.Parallel.Route
+public import Proof.Quantum.PermutationRuntime
+public import Proof.Quantum.Qrom.CellEvent
+public import Proof.Quantum.Qrom.Embed
+public import Proof.Quantum.Qrom.TableLaw
+public import Proof.Quantum.Read.CellK
+public import Proof.Quantum.Read.Event
+public import Proof.Quantum.Read.FlipCost
+public import Proof.Quantum.Read.Lin
+public import Proof.Quantum.Read.NoBot
+public import Proof.Quantum.Read.Recorded
+public import Proof.Quantum.Read.Refined
+public import Proof.Quantum.Read.Sqrt
+public import Proof.Quantum.Read.Weights
+public import Proof.Quantum.Routing.Block
+public import Proof.Quantum.Sampling.Function
+public import Proof.Quantum.Sampling.Permutation
+public import Proof.Quantum.Sponge.Assembly.Collision
+public import Proof.Quantum.Sponge.Assembly.Prep
+public import Proof.Quantum.Sponge.Bound
+public import Proof.Quantum.Sponge.Combinatorics
+public import Proof.Quantum.Sponge.Database
+public import Proof.Quantum.Sponge.Hash
+public import Proof.Quantum.Sponge.Keccak
+public import Proof.Quantum.Sponge.Oracle
+public import Proof.Quantum.Sponge.Oracle.Event
+public import Proof.Quantum.Sponge.Oracle.Hardwired
+public import Proof.Quantum.Sponge.Oracle.Hardwired.Average
+public import Proof.Quantum.Sponge.Oracle.Hardwired.Classical
+public import Proof.Quantum.Sponge.Oracle.Hardwired.DecUniform
+public import Proof.Quantum.Sponge.Oracle.Hardwired.Event
+public import Proof.Quantum.Sponge.Oracle.Hardwired.Mixed
+public import Proof.Quantum.Sponge.Oracle.Hardwired.Persistence
+public import Proof.Quantum.Sponge.Oracle.Hardwired.Potential
+public import Proof.Quantum.Sponge.Oracle.Hardwired.Read
+public import Proof.Quantum.Sponge.Oracle.Hardwired.ReadCost
+public import Proof.Quantum.Sponge.Oracle.Hardwired.Reads
+public import Proof.Quantum.Sponge.Oracle.Hardwired.Runtime
+public import Proof.Quantum.Sponge.Oracle.Runtime
+public import Proof.Quantum.Sponge.Outputs
+public import Proof.Quantum.Sponge.PermTail
+public import Proof.Quantum.Sponge.Reads
+public import Proof.Quantum.Sponge.Reads.Core
+public import Proof.Quantum.Sponge.Reads.Log
+public import Proof.Quantum.Sponge.Reads.Single
+public import Proof.Quantum.Sponge.Simulate
+public import Proof.Quantum.Sponge.Spec
+public import Proof.Quantum.Sponge.Target
+public import Proof.Quantum.StaticWave.SectorProj
+public import Proof.Quantum.StaticWave.TripleProj
+public import Proof.Quantum.Xmss.Average
+public import Proof.Quantum.Xmss.Classify
+public import Proof.Quantum.Xmss.Compare
+public import Proof.Quantum.Xmss.CompileBridge
+public import Proof.Quantum.Xmss.Detached
+public import Proof.Quantum.Xmss.Game
+public import Proof.Quantum.Xmss.LazyMix
+public import Proof.Quantum.Xmss.Ledger
+public import Proof.Quantum.Xmss.MixBridge
+public import Proof.Quantum.Xmss.ModelBridge
+public import Proof.Quantum.Xmss.Parallel
+public import Proof.Quantum.Xmss.ParallelBound
+public import Proof.Quantum.Xmss.Schedule
+public import Proof.Quantum.Xmss.SpongeLayout
+public import Proof.Quantum.Xmss.StaticTree
+public import Proof.Quantum.Xmss.Switch
+public import Proof.Quantum.Xmss.UnopenedBound
+public import Proof.Quantum.Xmss.VerSuffix
+public import Proof.Quantum.Xmss.VerifyBound
+public import Proof.Quantum.Xmss.Window
+public import Proof.Quantum.Xmss.WindowCut
+public import Proof.Quantum.Xmss.WindowCuts
 public import Proof.Reduction.FreshRequests
 public import Proof.Reduction.LoggedSigning
 public import Proof.Reduction.MemoErasure
@@ -281,13 +401,14 @@ public import Scheme.Shake
 public import Scheme.Spec
 public import Statements.Correctness
 public import Statements.Costs
+public import Statements.QuantumSecurity
 public import Statements.RandomPermutationModel
 public import Statements.Security
 
 /-!
 The library: every module.
 
-`Model/`: the setting (the random permutation model, stateful signature schemes over it, correctness, the
-SUF-CMA game and strong unforgeability). `Scheme/`: leanXMSS and Keccak-256 over the permutation.
-`Statements/`: the headline theorems. `Proof/`: the proofs.
+`Model/`: the setting (the classical and quantum random permutation models, stateful signature schemes
+over them, correctness, the SUF-CMA games and strong unforgeability). `Scheme/`: leanXMSS and Keccak-256
+over the permutation. `Statements/`: the headline theorems. `Proof/`: the proofs.
 -/

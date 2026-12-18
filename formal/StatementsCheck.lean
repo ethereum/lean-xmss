@@ -16,6 +16,32 @@ info: leanXMSS.security : leanXMSS.Model.StronglyUnforgeable leanXMSS.Spec.schem
 #check @leanXMSS.security
 
 /--
+info: leanXMSS.qrpmUnforgeability : ∀ (P q : ℕ),
+  leanXMSS.Model.Quantum.StronglyUnforgeable leanXMSS.Spec.scheme 1 P {leanXMSS.Model.Quantum.QueryKind.direct} q
+      (↑(2187 * P * q ^ 2 + 432000000 * P * q) / 2 ^ 160 + 3 / 2 ^ 84) ∧
+    (q ≤ 2 ^ 40 →
+      P * q ≤ 2 ^ 109 →
+        leanXMSS.Model.Quantum.StronglyUnforgeable leanXMSS.Spec.scheme 1 P {leanXMSS.Model.Quantum.QueryKind.direct} q
+          (1 / 2))
+-/
+#guard_msgs (whitespace := lax) in
+#check @leanXMSS.qrpmUnforgeability
+
+/--
+info: leanXMSS.multiUserQrpmUnforgeability : ∀ (P q : ℕ),
+  1 ≤ P →
+    leanXMSS.Model.Quantum.StronglyUnforgeable leanXMSS.Spec.scheme (2 ^ 40) P
+        {leanXMSS.Model.Quantum.QueryKind.direct, leanXMSS.Model.Quantum.QueryKind.sign} q
+        (↑(2187 * P * q ^ 2 + 432000000 * P * q) / 2 ^ 160 + 3 / 2 ^ 40) ∧
+      (q ≤ 2 ^ 40 →
+        P * q ≤ 2 ^ 109 →
+          leanXMSS.Model.Quantum.StronglyUnforgeable leanXMSS.Spec.scheme (2 ^ 40) P
+            {leanXMSS.Model.Quantum.QueryKind.direct, leanXMSS.Model.Quantum.QueryKind.sign} q (1 / 2))
+-/
+#guard_msgs (whitespace := lax) in
+#check @leanXMSS.multiUserQrpmUnforgeability
+
+/--
 info: leanXMSS.fixedCosts : leanXMSS.Model.CostsAtMost leanXMSS.Spec.scheme 1142461300736 126
 -/
 #guard_msgs (whitespace := lax) in
@@ -631,6 +657,81 @@ constructor:
 -/
 #guard_msgs (whitespace := lax) in
 #print leanXMSS.Model.CostsAtMost
+
+/-! ## The quantum SUF-CMA model (`Model/Quantum/SufCma.lean`) -/
+
+/--
+info: def leanXMSS.Model.Quantum.forgeryGame : {Seed PublicKey SecretKey Index Message Signature : Type} →
+  [DecidableEq Index] →
+    [DecidableEq Message] →
+      [DecidableEq Signature] →
+        {numUsers : ℕ} →
+          leanXMSS.Model.SignatureScheme Seed PublicKey SecretKey Index Message Signature →
+            (width : ℕ) →
+              leanXMSS.Model.Quantum.Adversary numUsers width PublicKey Index Message Signature →
+                leanXMSS.Model.Quantum.QuantumOracleComp (leanXMSS.Model.Quantum.QuantumRandomPermutationOracles width)
+                  leanXMSS.Model.Quantum.GameResult :=
+fun {Seed PublicKey SecretKey Index Message Signature} [DecidableEq Index] [DecidableEq Message] [DecidableEq Signature]
+    {numUsers} scheme width adversary =>
+  do
+  let keys ←
+    Quantum.QComp.pi fun x => do
+        let seed ← leanXMSS.Model.Quantum.runProb scheme.sampleSeed
+        leanXMSS.Model.Quantum.runClassical (scheme.generateKeys seed)
+  have publicKeys : Fin numUsers → PublicKey := fun user => (keys user).1
+  have secretKeys : Fin numUsers → SecretKey := fun user => (keys user).2
+  let __x ← leanXMSS.Model.Quantum.runAdversary scheme secretKeys (adversary publicKeys)
+  match __x with
+    | ((user, message, signature), log, rounds) => do
+      let verified ← leanXMSS.Model.Quantum.runClassical (scheme.verify (publicKeys user) message signature)
+      pure
+          {
+            won :=
+              verified && decide (leanXMSS.Model.Quantum.NoTargetIndexReused user log) &&
+                decide ¬∃ entry ∈ log, entry.1.1 = user ∧ entry.1.2.2 = message ∧ entry.2 = some signature,
+            counts := fun kind =>
+              match kind with
+              | leanXMSS.Model.Quantum.QueryKind.direct => rounds
+              | leanXMSS.Model.Quantum.QueryKind.sign => List.length log }
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Model.Quantum.forgeryGame
+
+/--
+info: def leanXMSS.Model.Quantum.advantage : {Seed PublicKey SecretKey Index Message Signature : Type} →
+  [DecidableEq Index] →
+    [DecidableEq Message] →
+      [DecidableEq Signature] →
+        {numUsers : ℕ} →
+          leanXMSS.Model.SignatureScheme Seed PublicKey SecretKey Index Message Signature →
+            (width : ℕ) →
+              Finset leanXMSS.Model.Quantum.QueryKind →
+                ℕ → leanXMSS.Model.Quantum.Adversary numUsers width PublicKey Index Message Signature → ENNReal :=
+fun {Seed PublicKey SecretKey Index Message Signature} [DecidableEq Index] [DecidableEq Message] [DecidableEq Signature]
+    {numUsers} scheme width countingMode q adversary =>
+  leanXMSS.Model.Quantum.runWithRandomPermutation width (leanXMSS.Model.Quantum.forgeryGame scheme width adversary)
+    {r | r.won = true ∧ r.counts.work countingMode ≤ q}
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Model.Quantum.advantage
+
+/--
+info: def leanXMSS.Model.Quantum.StronglyUnforgeable : {Seed PublicKey SecretKey Index Message Signature : Type} →
+  [DecidableEq Index] →
+    [DecidableEq Message] →
+      [DecidableEq Signature] →
+        leanXMSS.Model.SignatureScheme Seed PublicKey SecretKey Index Message Signature →
+          ℕ → ℕ → Finset leanXMSS.Model.Quantum.QueryKind → ℕ → ENNReal → Prop :=
+fun {Seed PublicKey SecretKey Index Message Signature} [DecidableEq Index] [DecidableEq Message] [DecidableEq Signature]
+    scheme maxUsers width countingMode q bound =>
+  ∀ (numUsers : ℕ),
+    1 ≤ numUsers →
+      numUsers ≤ maxUsers →
+        ∀ (adversary : leanXMSS.Model.Quantum.Adversary numUsers width PublicKey Index Message Signature),
+          leanXMSS.Model.Quantum.advantage scheme width countingMode q adversary ≤ bound
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Model.Quantum.StronglyUnforgeable
 
 
 /-! ## The kernel checks every proof
