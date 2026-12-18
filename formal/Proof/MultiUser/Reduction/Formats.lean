@@ -119,7 +119,7 @@ def honestLength : HashDomain → ℕ
   | .leaf .. => 1600
   | .node .. => 40
 
-theorem keysInput_length (seed : MasterSeed) : (keysInput seed).length = 74 := by
+theorem keysInput_length [Pruning] (seed : MasterSeed) : (keysInput seed).length = 74 := by
   simp [keysInput, keysTag, addressBytes_length, littleEndianBytes_length, bigEndianBytes_length]
 
 theorem secretsInput_length (P : PublicParameter) (e : LeafIndex) (seed : MasterSeed) :
@@ -136,7 +136,8 @@ theorem digestInput_length (r : Randomizer) (P : PublicParameter) (root : Digest
   simp [digestInput, frame, context, littleEndianBytes_length, littleEndianBytes20_length,
     bigEndianBytes_length, bigEndianBytes20_length]
 
-theorem keysInput_inj {s₁ s₂ : MasterSeed} (h : keysInput s₁ = keysInput s₂) : s₁ = s₂ := by
+theorem keysInput_inj [Pruning] {s₁ s₂ : MasterSeed} (h : keysInput s₁ = keysInput s₂) :
+    s₁ = s₂ := by
   unfold keysInput at h
   simp only [List.append_assoc] at h
   have h1 := (List.append_inj h (by simp [keysTag, bigEndianBytes_length])).2
@@ -149,7 +150,7 @@ theorem secretsInput_inj {P₁ P₂ : PublicParameter} {e₁ e₂ : LeafIndex} {
   simp only [keygenDomainFields, addressFields, AddressFields.mk.injEq] at hf
   exact ⟨hP, Fin.ext (bitVec_ofNat_inj e₁.isLt e₂.isLt hf.2.1), littleEndianBytes_inj 32 hs⟩
 
-theorem keysInput_ne_secretsInput (s₁ : MasterSeed) (P : PublicParameter) (e : LeafIndex)
+theorem keysInput_ne_secretsInput [Pruning] (s₁ : MasterSeed) (P : PublicParameter) (e : LeafIndex)
     (s₂ : MasterSeed) : keysInput s₁ ≠ secretsInput P e s₂ := by
   intro h
   unfold keysInput secretsInput thInput hasherInput at h
@@ -157,6 +158,35 @@ theorem keysInput_ne_secretsInput (s₁ : MasterSeed) (P : PublicParameter) (e :
   have h1 := (List.append_inj h (by simp [keysTag, bigEndianBytes_length, littleEndianBytes20_length])).2
   have hf := (List.append_inj h1 (by simp [addressBytes_length])).1
   have htype := congrArg AddressFields.type (addressBytes_inj hf)
+  simp [keygenDomainFields, addressFields] at htype
+
+theorem surrogateInput_length (P : PublicParameter) (z : ℕ) (seed : MasterSeed) :
+    (surrogateInput P z seed).length = 74 := by
+  simp [surrogateInput, thInput_length', littleEndianBytes_length]
+
+theorem surrogateInput_inj {P₁ P₂ : PublicParameter} {z₁ z₂ : ℕ} {s₁ s₂ : MasterSeed}
+    (hz₁ : z₁ < 2 ^ 32) (hz₂ : z₂ < 2 ^ 32)
+    (h : surrogateInput P₁ z₁ s₁ = surrogateInput P₂ z₂ s₂) : P₁ = P₂ ∧ z₁ = z₂ ∧ s₁ = s₂ := by
+  obtain ⟨hP, hf, hs⟩ := thInput_inj h
+  simp only [keygenDomainFields, addressFields, AddressFields.mk.injEq] at hf
+  exact ⟨hP, bitVec_ofNat_inj hz₁ hz₂ hf.2.2.1, littleEndianBytes_inj 32 hs⟩
+
+theorem keysInput_ne_surrogateInput [Pruning] (s₁ : MasterSeed) (P : PublicParameter) (z : ℕ)
+    (s₂ : MasterSeed) : keysInput s₁ ≠ surrogateInput P z s₂ := by
+  intro h
+  unfold keysInput surrogateInput thInput hasherInput at h
+  simp only [List.append_assoc] at h
+  have h1 := (List.append_inj h (by simp [keysTag, bigEndianBytes_length, littleEndianBytes20_length])).2
+  have hf := (List.append_inj h1 (by simp [addressBytes_length])).1
+  have htype := congrArg AddressFields.type (addressBytes_inj hf)
+  simp [keygenDomainFields, addressFields] at htype
+
+theorem secretsInput_ne_surrogateInput (P : PublicParameter) (e : LeafIndex) (s₁ : MasterSeed)
+    (P' : PublicParameter) (z : ℕ) (s₂ : MasterSeed) :
+    secretsInput P e s₁ ≠ surrogateInput P' z s₂ := by
+  intro h
+  obtain ⟨-, hf, -⟩ := thInput_inj h
+  have htype := congrArg AddressFields.type hf
   simp [keygenDomainFields, addressFields] at htype
 
 theorem randomizerInput_inj {prf₁ prf₂ : PrfKey} {P₁ P₂ : PublicParameter} {m₁ m₂ : Message}

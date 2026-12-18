@@ -28,6 +28,8 @@ open leanXMSS.HashSig leanXMSS.Generic leanXMSS.Generic.Verification
   leanXMSS.Generic.KeyGenerationAndSigning leanXMSS.HashSig.OverPermutation
   leanXMSS.MultiUser leanXMSS.MultiUser.Sim leanXMSS.MultiUser.Hidden RandomOracleModel
 
+variable [leanXMSS.Generic.Pruning]
+
 attribute [local irreducible] Codeword.decode sequenceFin walkChain foldPath buildTree
   chainCount logLifetime lifetime
 
@@ -97,7 +99,7 @@ def pathPart (u : Fin N) (e : LeafIndex) (l : Fin logLifetime) : Node N × Tag :
       have heq : logLifetime - l.val = logLifetime := by omega
       rw [heq] at this
       unfold lifetime; exact this
-    (ixNode u (.leaf ⟨sib, hsib⟩), .lo)
+    (ixNode u (.leaf ⟨sib, hsib⟩), (Ix.leaf ⟨sib, hsib⟩).tag)
   else
     have hl : l.val - 1 < logLifetime := by have := l.isLt; omega
     have hsib : sib < 2 ^ (logLifetime - ((⟨l.val - 1, hl⟩ : Fin logLifetime).val + 1)) := by
@@ -105,7 +107,7 @@ def pathPart (u : Fin N) (e : LeafIndex) (l : Fin logLifetime) : Node N × Tag :
       have heq : logLifetime - ((⟨l.val - 1, hl⟩ : Fin logLifetime).val + 1) =
           logLifetime - l.val := by dsimp; omega
       rwa [heq]
-    (ixNode u (.node ⟨l.val - 1, hl⟩ ⟨sib, hsib⟩), .lo)
+    (ixNode u (.node ⟨l.val - 1, hl⟩ ⟨sib, hsib⟩), (Ix.node ⟨l.val - 1, hl⟩ ⟨sib, hsib⟩).tag)
 
 /-- Table coordinate holding the level-`l` sibling on the authentication path of leaf `e`. -/
 abbrev pathCoord (u : Fin N) (e : LeafIndex) (l : Fin logLifetime) : Coord N :=
@@ -261,84 +263,121 @@ theorem chainValueH_table {T : Table N} {u : Fin N} {H : HashFun} (h : KeyLabell
     simp [chainValPart]
 
 theorem leafH_table {T : Table N} {u : Fin N} {H : HashFun} (h : KeyLabelled T u H)
-    (e : LeafIndex) :
+    (e : LeafIndex) (hs : (Ix.leaf e).isSurrogate = false) :
     leafH H (param T u) (seed T u) e = lab T u (.leaf e) .lo := by
   unfold leafH leafHashWithHash
   rw [evalH_tweakableHashWithHash]
   have hpay : digestsPayload (fun i => chainValueH H (param T u) (seed T u) e i (chainLength - 1)) =
       (Ix.leaf e).payload (lab T u) := by
-    dsimp only [Ix.payload]
+    simp only [Ix.payload, hs, Bool.false_eq_true, ↓reduceIte]
     congr 1; funext i
     have h1 := chainValueH_table h e i ⟨chainLength - 1, by decide⟩
     rw [h1]
     simp [chainValPart, lastStep, chainLength, winternitzBits, lab]
   rw [hpay]
-  have hb := build_tweak T u (i := .leaf e) (dom := .leaf e) rfl
+  have hd : (Ix.leaf e).domain = some (.leaf e) := by rw [Ix.domain_of_not hs]; rfl
+  have hb := build_tweak T u hd
   rw [← hb, h (ixNode u (.leaf e)) rfl]
-  exact truncateHash_label T (b := ixNode u (.leaf e)) rfl
+  exact truncateHash_label T (b := ixNode u (.leaf e)) (Ix.kind_of_domain hd)
+
+/-- The key node at position `(l, j)` of the tree: leaf `j` at level `0`, `node (l - 1) j` above. -/
+def posIx (l : ℕ) (hl : l ≤ logLifetime) (j : ℕ) (hj : j < 2 ^ (logLifetime - l)) : Ix :=
+  if h0 : l = 0 then
+    have hj' : j < lifetime := by
+      have heq : logLifetime - l = logLifetime := by omega
+      rw [heq] at hj; unfold lifetime; exact hj
+    .leaf ⟨j, hj'⟩
+  else
+    have hl' : l - 1 < logLifetime := by omega
+    have hj' : j < 2 ^ (logLifetime - ((⟨l - 1, hl'⟩ : Fin logLifetime).val + 1)) := by
+      dsimp; rwa [show l - 1 + 1 = l by omega]
+    .node ⟨l - 1, hl'⟩ ⟨j, hj'⟩
+
+theorem posIx_isSurrogate (l : ℕ) (hl : l ≤ logLifetime) (j : ℕ) (hj : j < 2 ^ (logLifetime - l)) :
+    (posIx l hl j hj).isSurrogate = true ↔ keptHeight ≤ l ∧ j = 1 := by
+  unfold posIx
+  split_ifs with h0
+  · subst h0
+    rw [Ix.isSurrogate_leaf_iff]
+    simp only
+    omega
+  · rw [Ix.isSurrogate_node_iff]
+    simp only
+    omega
+
+theorem posIx_level (l : ℕ) (hl : l ≤ logLifetime) (hj : 1 < 2 ^ (logLifetime - l)) :
+    (posIx l hl 1 hj).level = l := by
+  unfold posIx
+  split_ifs with h0
+  · subst h0; simp [Ix.level, Ix.oneLevel]
+  · simp [Ix.level, Ix.oneLevel]; omega
+
+/-- The surrogate of level `z ≥ b` is the first 20 bytes of the answer of its node. -/
+theorem surrogateH_table {T : Table N} {u : Fin N} {H : HashFun} (h : KeyLabelled T u H)
+    (z : ℕ) (hz : z ≤ logLifetime) (h1 : 1 < 2 ^ (logLifetime - z)) (hb : keptHeight ≤ z) :
+    surrogateH H (param T u) (seed T u) z = lab T u (posIx z hz 1 h1) (posIx z hz 1 h1).tag := by
+  have hs : (posIx z hz 1 h1).isSurrogate = true := (posIx_isSurrogate z hz 1 h1).mpr ⟨hb, rfl⟩
+  rw [surrogateH_eq, Ix.tag_of_surrogate hs, secretOf_xofPrefix_surrogate]
+  have hbuild := build_surrogate T u hs
+  rw [posIx_level z hz h1] at hbuild
+  rw [← hbuild, h (ixNode u (posIx z hz 1 h1)) rfl]
+  exact secretOf_label T (b := ixNode u (posIx z hz 1 h1)) (Ix.kind_of_surrogate hs) ⟨0, by unfold chainCount; decide⟩
 
 theorem nodeH_table {T : Table N} {u : Fin N} {H : HashFun} (h : KeyLabelled T u H) :
     ∀ l (hl : l ≤ logLifetime) j (hj : j < 2 ^ (logLifetime - l)),
-      nodeH H (param T u) (seed T u) l j =
-        if h0 : l = 0 then
-          have hj' : j < lifetime := by
-            have heq : logLifetime - l = logLifetime := by omega
-            rw [heq] at hj; unfold lifetime; exact hj
-          lab T u (.leaf ⟨j, hj'⟩) .lo
-        else
-          have hl' : l - 1 < logLifetime := by omega
-          have hj' : j < 2 ^ (logLifetime - ((⟨l - 1, hl'⟩ : Fin logLifetime).val + 1)) := by
-            dsimp; rwa [show l - 1 + 1 = l by omega]
-          lab T u (.node ⟨l - 1, hl'⟩ ⟨j, hj'⟩) .lo
-  | 0, _, j, hj => by
-    have hj' : j < lifetime := by
-      have : logLifetime - 0 = logLifetime := Nat.sub_zero _
-      rw [this] at hj; unfold lifetime; exact hj
-    have h0 : nodeH H (param T u) (seed T u) 0 j = leafH H (param T u) (seed T u) ⟨j, hj'⟩ :=
-      nodeH_zero H (param T u) (seed T u) ⟨j, hj'⟩
-    rw [h0, leafH_table h]
-    simp
-  | l + 1, hl, j, hj => by
-    rw [nodeH_succ]
-    have hl_lt : l < logLifetime := by omega
-    have hpow : 2 ^ (logLifetime - l) = 2 ^ (logLifetime - (l + 1)) * 2 := by
-      rw [← pow_succ, show logLifetime - (l + 1) + 1 = logLifetime - l by omega]
-    have h2j : 2 * j < 2 ^ (logLifetime - l) := by rw [hpow]; omega
-    have h2j1 : 2 * j + 1 < 2 ^ (logLifetime - l) := by rw [hpow]; omega
-    have hL := nodeH_table h l (by omega) (2 * j) h2j
-    have hR := nodeH_table h l (by omega) (2 * j + 1) h2j1
-    rw [hL, hR]
-    set l' : Fin logLifetime := ⟨l, hl_lt⟩
-    set j' : Fin (2 ^ (logLifetime - (l'.val + 1))) := ⟨j, hj⟩
-    have hb := build_tweak T u (i := .node l' j') (dom := .node (l + 1) j) rfl
-    have hlab := h (ixNode u (.node l' j')) rfl
-    have htr := truncateHash_label T (b := ixNode u (.node l' j')) rfl
-    have hpay : nodePayload
-        (if h0 : l = 0 then
-          have hj' : 2 * j < lifetime := by
-            have heq : logLifetime - l = logLifetime := by omega
-            rw [heq] at h2j; unfold lifetime; exact h2j
-          lab T u (.leaf ⟨2 * j, hj'⟩) .lo
-        else
-          have hl' : l - 1 < logLifetime := by omega
-          have hj' : 2 * j < 2 ^ (logLifetime - ((⟨l - 1, hl'⟩ : Fin logLifetime).val + 1)) := by
-            dsimp; rwa [show l - 1 + 1 = l by omega]
-          lab T u (.node ⟨l - 1, hl'⟩ ⟨2 * j, hj'⟩) .lo)
-        (if h0 : l = 0 then
-          have hj' : 2 * j + 1 < lifetime := by
-            have heq : logLifetime - l = logLifetime := by omega
-            rw [heq] at h2j1; unfold lifetime; exact h2j1
-          lab T u (.leaf ⟨2 * j + 1, hj'⟩) .lo
-        else
-          have hl' : l - 1 < logLifetime := by omega
-          have hj' : 2 * j + 1 < 2 ^ (logLifetime - ((⟨l - 1, hl'⟩ : Fin logLifetime).val + 1)) := by
-            dsimp; rwa [show l - 1 + 1 = l by omega]
-          lab T u (.node ⟨l - 1, hl'⟩ ⟨2 * j + 1, hj'⟩) .lo) =
-        (Ix.node l' j').payload (lab T u) := by
-      dsimp only [Ix.payload, l', j']
-      by_cases h0 : l = 0 <;> simp [h0]
-    rw [hpay, ← hb, hlab, htr]
-    simp [l', j', lab]
+      nodeH H (param T u) (seed T u) l j = lab T u (posIx l hl j hj) (posIx l hl j hj).tag
+  | l, hl, j, hj => by
+    by_cases hsur : keptHeight ≤ l ∧ j = 1
+    · obtain ⟨hb, rfl⟩ := hsur
+      rw [nodeH_surrogate _ _ _ _ hb, surrogateH_table h l hl hj hb]
+    have hns : (posIx l hl j hj).isSurrogate = false := by
+      cases hx : (posIx l hl j hj).isSurrogate
+      · rfl
+      · exact absurd ((posIx_isSurrogate l hl j hj).mp hx) hsur
+    rw [Ix.tag_of_not hns]
+    cases l with
+    | zero =>
+      have hj' : j < lifetime := by
+        have : logLifetime - 0 = logLifetime := Nat.sub_zero _
+        rw [this] at hj; unfold lifetime; exact hj
+      have hleaf : posIx 0 hl j hj = .leaf ⟨j, hj'⟩ := by simp [posIx]
+      rw [hleaf] at hns ⊢
+      rw [nodeH_zero H (param T u) (seed T u) ⟨j, hj'⟩ (by simpa using hsur), leafH_table h _ hns]
+    | succ l =>
+      have hl_lt : l < logLifetime := by omega
+      have hns' : ¬(keptHeight ≤ l + 1 ∧ j = 1) := hsur
+      rw [nodeH_succ _ _ _ _ _ hns']
+      have hpow : 2 ^ (logLifetime - l) = 2 ^ (logLifetime - (l + 1)) * 2 := by
+        rw [← pow_succ, show logLifetime - (l + 1) + 1 = logLifetime - l by omega]
+      have h2j : 2 * j < 2 ^ (logLifetime - l) := by rw [hpow]; omega
+      have h2j1 : 2 * j + 1 < 2 ^ (logLifetime - l) := by rw [hpow]; omega
+      rw [nodeH_table h l (by omega) (2 * j) h2j, nodeH_table h l (by omega) (2 * j + 1) h2j1]
+      set l' : Fin logLifetime := ⟨l, hl_lt⟩
+      set j' : Fin (2 ^ (logLifetime - (l'.val + 1))) := ⟨j, hj⟩
+      have hnode : posIx (l + 1) hl j hj = .node l' j' := by simp [posIx, l', j']
+      rw [hnode] at hns ⊢
+      have hd : (Ix.node l' j').domain = some (.node (l + 1) j) := by
+        rw [Ix.domain_of_not hns]; rfl
+      have hb := build_tweak T u hd
+      have hlab := h (ixNode u (.node l' j')) rfl
+      have htr := truncateHash_label T (b := ixNode u (.node l' j')) (Ix.kind_of_domain hd)
+      have hleft : (posIx l (by omega) (2 * j) h2j).tag = .lo := by
+        refine Ix.tag_of_not ?_
+        cases hx : (posIx l (by omega) (2 * j) h2j).isSurrogate
+        · rfl
+        · have := (posIx_isSurrogate l _ (2 * j) h2j).mp hx; omega
+      have hpay : nodePayload (lab T u (posIx l (by omega) (2 * j) h2j)
+            (posIx l (by omega) (2 * j) h2j).tag)
+          (lab T u (posIx l (by omega) (2 * j + 1) h2j1) (posIx l (by omega) (2 * j + 1) h2j1).tag) =
+          (Ix.node l' j').payload (lab T u) := by
+        simp only [Ix.payload, hns, Bool.false_eq_true, ↓reduceIte, hleft]
+        by_cases h0 : l = 0
+        · subst h0; simp [posIx, l', j']
+        · simp [posIx, h0, l', j']
+      rw [hpay, ← hb, hlab, htr]
+      rfl
+  termination_by l => l
+  decreasing_by all_goals omega
 
 theorem pathH_table {T : Table N} {u : Fin N} {H : HashFun} (h : KeyLabelled T u H)
     (e : LeafIndex) (l : Fin logLifetime) :
@@ -347,26 +386,26 @@ theorem pathH_table {T : Table N} {u : Fin N} {H : HashFun} (h : KeyLabelled T u
   rw [evalH_sequenceFin]
   change nodeH H (param T u) (seed T u) l.val (Nat.xor (e.val / 2 ^ l.val) 1) = _
   rw [nodeH_table h l.val l.isLt.le _ (sibling_lt e l)]
-  dsimp only [pathPart]
+  dsimp only [pathPart, posIx]
   by_cases h0 : l.val = 0 <;> simp [h0, lab]
+
+theorem posIx_root : posIx logLifetime le_rfl 0 (by simp) = rootIx := by
+  have hne : logLifetime ≠ 0 := by unfold logLifetime; decide
+  simp only [posIx, dite_eq_right hne, rootIx]
+
+theorem nodeH_root {T : Table N} {u : Fin N} {H : HashFun} (h : KeyLabelled T u H) :
+    nodeH H (param T u) (seed T u) logLifetime 0 = lab T u rootIx .lo := by
+  rw [nodeH_table h logLifetime le_rfl 0 (by simp), posIx_root, Ix.tag_rootIx]
 
 theorem publicKeyOf_table {T : Table N} {u : Fin N} {H : HashFun} (h : KeyLabelled T u H) :
     publicKeyOf H (seed T u) = pkOf T u := by
   unfold publicKeyOf pkOf
-  rw [paramOf_table h]
-  have hroot := nodeH_table h logLifetime le_rfl 0 (by simp)
-  have hne : logLifetime ≠ 0 := by unfold logLifetime; decide
-  rw [hroot, dite_eq_right hne]
-  rfl
+  rw [paramOf_table h, nodeH_root h]
 
 theorem secretKeyOf_table {T : Table N} {u : Fin N} {H : HashFun} (h : KeyLabelled T u H) :
     secretKeyOf H (seed T u) = tableSecretKey T u := by
   unfold secretKeyOf tableSecretKey
-  rw [paramOf_table h, prfOf_table h]
-  have hroot := nodeH_table h logLifetime le_rfl 0 (by simp)
-  have hne : logLifetime ≠ 0 := by unfold logLifetime; decide
-  rw [hroot, dite_eq_right hne]
-  rfl
+  rw [paramOf_table h, prfOf_table h, nodeH_root h]
 
 theorem honestInput_table {T : Table N} {u : Fin N} {H : HashFun} (h : KeyLabelled T u H)
     {dom : HashDomain} {honest : HashSig.HashInput}
@@ -378,14 +417,25 @@ theorem honestInput_table {T : Table N} {u : Fin N} {H : HashFun} (h : KeyLabell
     rw [chainValueH_table h e c ⟨s.val, by have := s.isLt; omega⟩]
     dsimp only [Ix.payload, chainValPart]
     by_cases hs : s.val = 0 <;> simp [hs, lab]
-  | leaf e =>
-    refine ⟨.leaf e, rfl, ?_, rfl⟩
-    dsimp only [Ix.payload]
+  | leaf e he =>
+    have hs : (Ix.leaf e).isSurrogate = false := by
+      cases hx : (Ix.leaf e).isSurrogate
+      · rfl
+      · exact absurd ((Ix.isSurrogate_leaf_iff e).mp hx).symm (by tauto)
+    have hd : (Ix.leaf e).domain = some (.leaf e) := by rw [Ix.domain_of_not hs]; rfl
+    refine ⟨.leaf e, hd, ?_, aim_of_domain hd⟩
+    simp only [Ix.payload, hs, Bool.false_eq_true, ↓reduceIte]
     congr 1; funext c
     rw [chainValueH_table h e c ⟨chainLength - 1, by decide⟩]
     simp [chainValPart, lastStep, chainLength, winternitzBits, lab]
-  | node l j =>
-    refine ⟨.node l j, rfl, ?_, aim_of_domain (i := .node l j) rfl⟩
+  | node l j hj =>
+    have hs : (Ix.node l j).isSurrogate = false := by
+      cases hx : (Ix.node l j).isSurrogate
+      · rfl
+      · exact absurd ((Ix.isSurrogate_node_iff l j).mp hx).symm (by tauto)
+    have hd : (Ix.node l j).domain = some (.node (l.val + 1) j.val) := by
+      rw [Ix.domain_of_not hs]; rfl
+    refine ⟨.node l j, hd, ?_, aim_of_domain hd⟩
     have hl_lt : l.val < logLifetime := l.isLt
     have hpow : 2 ^ (logLifetime - l.val) = 2 ^ (logLifetime - (l.val + 1)) * 2 := by
       rw [← pow_succ, show logLifetime - (l.val + 1) + 1 = logLifetime - l.val by omega]
@@ -393,8 +443,15 @@ theorem honestInput_table {T : Table N} {u : Fin N} {H : HashFun} (h : KeyLabell
     have h2j1 : 2 * j.val + 1 < 2 ^ (logLifetime - l.val) := by rw [hpow]; have := j.isLt; omega
     rw [nodeH_table h l.val hl_lt.le (2 * j.val) h2j,
         nodeH_table h l.val hl_lt.le (2 * j.val + 1) h2j1]
-    dsimp only [Ix.payload]
-    by_cases h0 : l.val = 0 <;> simp [h0]
+    have hleft : (posIx l.val hl_lt.le (2 * j.val) h2j).tag = .lo := by
+      refine Ix.tag_of_not ?_
+      cases hx : (posIx l.val hl_lt.le (2 * j.val) h2j).isSurrogate
+      · rfl
+      · have := (posIx_isSurrogate _ _ _ h2j).mp hx; omega
+    simp only [Ix.payload, hs, Bool.false_eq_true, ↓reduceIte, hleft]
+    by_cases h0 : l.val = 0
+    · simp [posIx, h0]
+    · simp [posIx, h0]
 
 /-! ## Evaluating pure table-node algorithms under any oracle agreeing on `build T` -/
 
@@ -482,17 +539,40 @@ theorem logH_chainWalk_subset_build {T : Table N} (hT : Good T) (u : Fin N) (e :
       dsimp only [Ix.payload, chainValPart]
       by_cases hk0 : k = 0 <;> simp [hk0, lab]
 
+theorem logH_surrogate_subset_build (T : Table N) (u : Fin N) (z : ℕ) (hz : z ≤ logLifetime)
+    (h1 : 1 < 2 ^ (logLifetime - z)) (hb : keptHeight ≤ z) :
+    ∀ x ∈ logH (tableFun T) (surrogateWithHash (m := OracleComp SchemeHashSpec)
+      (param T u) (seed T u) z), ∃ b, build T b = x := by
+  intro x hx
+  unfold surrogateWithHash at hx
+  rw [logH_bind, logH_xofWithHash, logH_pure, List.append_nil, List.mem_singleton] at hx
+  subst hx
+  have hs : (posIx z hz 1 h1).isSurrogate = true := (posIx_isSurrogate z hz 1 h1).mpr ⟨hb, rfl⟩
+  refine ⟨ixNode u (posIx z hz 1 h1), ?_⟩
+  rw [build_surrogate T u hs, posIx_level z hz h1]
+
 theorem logH_treeNode_subset_build {T : Table N} (hT : Good T) (u : Fin N) :
     ∀ l (_hl : l ≤ logLifetime) j (_hj : j < 2 ^ (logLifetime - l)),
       ∀ x ∈ logH (tableFun T) (treeNodeWithHash (m := OracleComp SchemeHashSpec)
         (param T u) (seed T u) l j),
       ∃ b, build T b = x
-  | 0, _, j, hj, x, hx => by
+  | 0, hl, j, hj, x, hx => by
     have hj' : j < lifetime := by
       have : logLifetime - 0 = logLifetime := Nat.sub_zero _
       rw [this] at hj; unfold lifetime; exact hj
     unfold treeNodeWithHash at hx
-    rw [buildTree.eq_1, logH_bind, List.mem_append] at hx
+    rw [buildTree.eq_1] at hx
+    split at hx
+    · rename_i hsur
+      obtain ⟨hb, rfl⟩ := hsur
+      exact logH_surrogate_subset_build T u 0 hl hj (by omega) x hx
+    rename_i hsur
+    have hs : (Ix.leaf ⟨j, hj'⟩).isSurrogate = false := by
+      cases hx : (Ix.leaf ⟨j, hj'⟩).isSurrogate
+      · rfl
+      · exact absurd ((Ix.isSurrogate_leaf_iff _).mp hx).symm (by simpa using hsur)
+    have hd : (Ix.leaf ⟨j, hj'⟩).domain = some (.leaf ⟨j, hj'⟩) := by rw [Ix.domain_of_not hs]; rfl
+    rw [logH_bind, List.mem_append] at hx
     have hlt : 0 < lifetime := by unfold lifetime; positivity
     have hmod : (⟨j % lifetime, Nat.mod_lt j hlt⟩ : LeafIndex) = ⟨j, hj'⟩ :=
       Fin.ext (Nat.mod_eq_of_lt hj')
@@ -523,9 +603,9 @@ theorem logH_treeNode_subset_build {T : Table N} (hT : Good T) (u : Fin N) :
       rw [logH_tweakableHashWithHash, List.mem_singleton] at hx
       subst hx
       refine ⟨ixNode u (.leaf ⟨j, hj'⟩), ?_⟩
-      rw [build_tweak T u (dom := .leaf ⟨j, hj'⟩) rfl, hmod]
+      rw [build_tweak T u hd, hmod]
       congr 2
-      dsimp only [Ix.payload]
+      simp only [Ix.payload, hs, Bool.false_eq_true, ↓reduceIte]
       congr 1; funext c
       have hev : evalH (tableFun T) (oneTimePublicKeyWithHash (m := OracleComp SchemeHashSpec)
           (param T u) ⟨j, hj'⟩ (seed T u)) c =
@@ -541,7 +621,13 @@ theorem logH_treeNode_subset_build {T : Table N} (hT : Good T) (u : Fin N) :
     have h2j : 2 * j < 2 ^ (logLifetime - l) := by rw [hpow]; omega
     have h2j1 : 2 * j + 1 < 2 ^ (logLifetime - l) := by rw [hpow]; omega
     unfold treeNodeWithHash at hx
-    rw [buildTree.eq_2, logH_bind, List.mem_append] at hx
+    rw [buildTree.eq_2] at hx
+    split at hx
+    · rename_i hsur
+      obtain ⟨hb, rfl⟩ := hsur
+      exact logH_surrogate_subset_build T u (l + 1) hl hj hb x hx
+    rename_i hsur
+    rw [logH_bind, List.mem_append] at hx
     rcases hx with hx | hx
     · exact logH_treeNode_subset_build hT u l (by omega) (2 * j) h2j x hx
     · rw [logH_bind, List.mem_append] at hx
@@ -551,16 +637,29 @@ theorem logH_treeNode_subset_build {T : Table N} (hT : Good T) (u : Fin N) :
         subst hx
         set l' : Fin logLifetime := ⟨l, hl_lt⟩
         set j' : Fin (2 ^ (logLifetime - (l'.val + 1))) := ⟨j, hj⟩
+        have hs : (Ix.node l' j').isSurrogate = false := by
+          cases hx : (Ix.node l' j').isSurrogate
+          · rfl
+          · exact absurd ((Ix.isSurrogate_node_iff _ _).mp hx).symm (by simpa [l', j'] using hsur)
+        have hd : (Ix.node l' j').domain = some (.node (l + 1) j) := by
+          rw [Ix.domain_of_not hs]; rfl
         refine ⟨ixNode u (.node l' j'), ?_⟩
-        rw [build_tweak T u (dom := .node (l + 1) j) rfl]
+        rw [build_tweak T u hd]
         congr 2
         have hL := nodeH_table (keyLabelled_tableFun hT u) l (by omega) (2 * j) h2j
         have hR := nodeH_table (keyLabelled_tableFun hT u) l (by omega) (2 * j + 1) h2j1
         change (Ix.node l' j').payload (lab T u) = nodePayload (nodeH _ _ _ l (2 * j))
           (nodeH _ _ _ l (2 * j + 1))
         rw [hL, hR]
-        dsimp only [Ix.payload, l', j']
-        by_cases h0 : l = 0 <;> simp [h0]
+        have hleft : (posIx l (by omega) (2 * j) h2j).tag = .lo := by
+          refine Ix.tag_of_not ?_
+          cases hx : (posIx l (by omega) (2 * j) h2j).isSurrogate
+          · rfl
+          · have := (posIx_isSurrogate _ _ _ h2j).mp hx; omega
+        simp only [Ix.payload, hs, Bool.false_eq_true, ↓reduceIte, hleft]
+        by_cases h0 : l = 0
+        · subst h0; simp [posIx, l', j']
+        · simp [posIx, h0, l', j']
 
 theorem simulateQ_keygenFromSeed {m : Type → Type} [Monad m] [LawfulMonad m]
     (I : QueryImpl UWorld m) {T : Table N} (hT : Good T)

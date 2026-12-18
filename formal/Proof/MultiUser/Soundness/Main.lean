@@ -23,7 +23,10 @@ queries are in `log`, then `Breaks H seed signed log` holds (`soundness`):
   what any listed signature at leaf `e` opens in chain `i` (or any step if leaf `e` was never
   signed);
 * `digestCollision`: a listed signature at leaf `e` whose message-randomizer pair differs from
-  `(m, sig.randomness)` yet hashes to the same 160-bit message digest.
+  `(m, sig.randomness)` yet hashes to the same 160-bit message digest;
+* `surrogateHit`: a Keccak-256 query in `log` at the address of node `1` of a level `z ≥ b` (the
+  pruned key holds the surrogate of that level there), with a payload of the honest length, whose
+  160-bit truncated output equals the surrogate.
 
 Also proves that `verifyWithHash` makes at most `114` hash queries (`verifyWithHash_logH_length`).
 -/
@@ -136,7 +139,7 @@ theorem evalH_walkChain {S : ℕ} (H : HashFun)
 
 section Honest
 
-variable (H : HashFun)
+variable [Pruning] (H : HashFun)
 
 /-- The public parameter `P` of `seed` under `H`. -/
 def paramOf (seed : MasterSeed) : PublicParameter :=
@@ -162,6 +165,10 @@ def leafH (e : LeafIndex) : Digest :=
   evalH H (leafHashWithHash (m := OracleComp SchemeHashSpec) P e
     (fun i => chainValueH H P seed e i (chainLength - 1)))
 
+/-- The surrogate of level `z` under `H`. -/
+def surrogateH (z : ℕ) : Digest :=
+  evalH H (surrogateWithHash (m := OracleComp SchemeHashSpec) P seed z)
+
 /-- The honest Merkle node `(level, idx)` under `H`. -/
 def nodeH (level idx : ℕ) : Digest :=
   evalH H (treeNodeWithHash (m := OracleComp SchemeHashSpec) P seed level idx)
@@ -174,7 +181,7 @@ end Honest
 
 section KeyPair
 
-variable (H : HashFun)
+variable [Pruning] (H : HashFun)
 
 /-- The public key of `seed` under `H`. -/
 def publicKeyOf (seed : MasterSeed) : PublicKey :=
@@ -214,11 +221,12 @@ end KeyPair
 
 section TreeRec
 
-variable (H : HashFun) (P : PublicParameter) (seed : MasterSeed)
+variable [Pruning] (H : HashFun) (P : PublicParameter) (seed : MasterSeed)
 
-theorem nodeH_zero (e : LeafIndex) : nodeH H P seed 0 e.val = leafH H P seed e := by
+theorem nodeH_zero (e : LeafIndex) (he : ¬(keptHeight = 0 ∧ e.val = 1)) :
+    nodeH H P seed 0 e.val = leafH H P seed e := by
   unfold nodeH treeNodeWithHash
-  rw [buildTree.eq_1]
+  rw [buildTree.eq_1, ite_eq_right he]
   simp only [evalH_bind, leafH, oneTimePublicKeyWithHash, chainValueH, otsSecretH]
   have hmod : (⟨e.val % lifetime, Nat.mod_lt _ (by unfold lifetime; positivity)⟩ : LeafIndex) = e :=
     Fin.ext (Nat.mod_eq_of_lt e.isLt)
@@ -227,13 +235,25 @@ theorem nodeH_zero (e : LeafIndex) : nodeH H P seed 0 e.val = leafH H P seed e :
   funext i
   exact evalH_sequenceFin H _ i
 
-theorem nodeH_succ (l j : ℕ) :
+theorem nodeH_succ (l j : ℕ) (hj : ¬(keptHeight ≤ l + 1 ∧ j = 1)) :
     nodeH H P seed (l + 1) j =
       truncateHash (H (.inl (thInput P (hashDomainFields (.node (l + 1) j))
         (nodePayload (nodeH H P seed l (2 * j)) (nodeH H P seed l (2 * j + 1)))))).1 := by
   unfold nodeH treeNodeWithHash
-  rw [buildTree.eq_2]
+  rw [buildTree.eq_2, ite_eq_right hj]
   simp only [evalH_bind, evalH_tweakableHashWithHash]
+
+/-- From level `b` up, node `1` is the surrogate. -/
+theorem nodeH_surrogate (z : ℕ) (hz : keptHeight ≤ z) : nodeH H P seed z 1 = surrogateH H P seed z := by
+  unfold nodeH surrogateH treeNodeWithHash
+  cases z with
+  | zero => rw [buildTree.eq_1, ite_eq_left ⟨by omega, rfl⟩]
+  | succ z => rw [buildTree.eq_2, ite_eq_left ⟨hz, rfl⟩]
+
+theorem surrogateH_eq (z : ℕ) :
+    surrogateH H P seed z = secretOf 0 (xofPrefix .surrogate (H (.inr (surrogateInput P z seed))).2) := by
+  unfold surrogateH surrogateWithHash
+  rw [evalH_bind, evalH_xofWithHash, evalH_pure]
 
 theorem chainValueH_succ (e : LeafIndex) (i : ChainIndex) (s : ChainStep) :
     chainValueH H P seed e i (s.val + 1) =
@@ -246,16 +266,25 @@ theorem chainValueH_succ (e : LeafIndex) (i : ChainIndex) (s : ChainStep) :
   have hs : (⟨0 + s.val, hlt⟩ : ChainStep) = s := by ext; simp
   rw [hs]
 
-/-- The honest Keccak-256 tweakable hash inputs of a key under `H`. -/
+/-- The honest Keccak-256 tweakable hash inputs of a key under `H`: at a position other than a
+surrogate's. -/
 inductive HonestInput : HashDomain → HashInput → Prop
   | chain (e : LeafIndex) (i : ChainIndex) (s : ChainStep) :
       HonestInput (.chain e i s) (littleEndianBytes 20 (chainValueH H P seed e i s.val))
-  | leaf (e : LeafIndex) :
+  | leaf (e : LeafIndex) (he : ¬(keptHeight = 0 ∧ e.val = 1)) :
       HonestInput (.leaf e)
         (digestsPayload fun i => chainValueH H P seed e i (chainLength - 1))
-  | node (l : Fin logLifetime) (j : Fin (2 ^ (logLifetime - (l.val + 1)))) :
+  | node (l : Fin logLifetime) (j : Fin (2 ^ (logLifetime - (l.val + 1))))
+      (hj : ¬(keptHeight ≤ l.val + 1 ∧ j.val = 1)) :
       HonestInput (.node (l.val + 1) j.val)
         (nodePayload (nodeH H P seed l.val (2 * j.val)) (nodeH H P seed l.val (2 * j.val + 1)))
+
+/-- The address of node `1` of level `z ≥ b`, where the pruned key holds the surrogate of level `z`,
+and the length of a payload hashed at that address: a Merkle node's two children from level `1` up,
+a leaf's `80` chain ends at level `0`. -/
+def SurrogateAt (z : ℕ) (dom : HashDomain) (len : ℕ) : Prop :=
+  keptHeight ≤ z ∧ ((1 ≤ z ∧ z < logLifetime ∧ dom = .node z 1 ∧ len = 40) ∨
+    (z = 0 ∧ dom = .leaf ⟨1, by unfold lifetime logLifetime; norm_num⟩ ∧ len = 1600))
 
 end TreeRec
 
@@ -263,7 +292,7 @@ end TreeRec
 
 section Breaks
 
-variable (H : HashFun) (seed : MasterSeed) (signed : List (SigningRequest × Signature))
+variable [Pruning] (H : HashFun) (seed : MasterSeed) (signed : List (SigningRequest × Signature))
 
 /-- Step `s` of chain `i` of leaf `e` is hidden: every listed signature at leaf `e` opens chain `i`
 strictly above `s` (vacuously true when leaf `e` was never signed). -/
@@ -295,6 +324,11 @@ inductive Breaks (log : List D) : Prop
         m entry.1.leafIndex) ∈ log)
       (hout : digestOf H (publicKeyOf H seed) entry.1.leafIndex m r =
         digestOf H (publicKeyOf H seed) entry.1.leafIndex entry.1.message entry.2.randomizer)
+  | surrogateHit (z : ℕ) (dom : HashDomain) (payload : HashInput)
+      (hpos : SurrogateAt z dom payload.length)
+      (hmem : Sum.inl (thInput (publicKeyOf H seed).parameter (hashDomainFields dom) payload) ∈ log)
+      (hout : truncateHash (H (.inl (thInput (publicKeyOf H seed).parameter (hashDomainFields dom)
+          payload))).1 = surrogateH H (publicKeyOf H seed).parameter seed z)
 
 end Breaks
 
@@ -443,6 +477,10 @@ theorem otsSignFrom_spec (H : HashFun) (P : PublicParameter) (root : Digest) (e 
       rfl
     · exact otsSignFrom_spec H P root e seed m base attempts (trial + 1) r vals h
 
+section Pruned
+
+variable [Pruning]
+
 theorem signWithHash_spec (H : HashFun) (seed : MasterSeed) (e : LeafIndex) (m : Message)
     (sig : Signature)
     (h : evalH H (signWithHash (m := OracleComp SchemeHashSpec) (secretKeyOf H seed) e m) =
@@ -452,7 +490,10 @@ theorem signWithHash_spec (H : HashFun) (seed : MasterSeed) (e : LeafIndex) (m :
         chainValueH H (publicKeyOf H seed).parameter seed e i (w i).val) ∧
       sig.authenticationPath = pathH H (publicKeyOf H seed).parameter seed e ∧
       sig.leafIndex = e := by
-  simp only [signWithHash, evalH_bind, otsSignWithHash] at h
+  unfold signWithHash at h
+  split at h
+  · simp [evalH_pure] at h
+  simp only [evalH_bind, otsSignWithHash] at h
   cases hots : evalH H (otsSignFromWithHash (m := OracleComp SchemeHashSpec)
       (secretKeyOf H seed).parameter (secretKeyOf H seed).root e (secretKeyOf H seed).seed m
       (evalH H (randomizerBaseWithHash (secretKeyOf H seed).prfKey (secretKeyOf H seed).parameter
@@ -476,13 +517,17 @@ theorem treeFold_sound (H : HashFun) (seed : MasterSeed) (signed : List (Signing
           (publicKeyOf H seed).parameter e path l leaf) =
         nodeH H (publicKeyOf H seed).parameter seed l (e.val / 2 ^ l) →
       Breaks H seed signed log ∨
-        (leaf = leafH H (publicKeyOf H seed).parameter seed e ∧
+        (keptHeight = 0 ∧ e.val = 1 ∧ leaf = surrogateH H (publicKeyOf H seed).parameter seed 0) ∨
+        (¬(keptHeight = 0 ∧ e.val = 1) ∧ leaf = leafH H (publicKeyOf H seed).parameter seed e ∧
           ∀ j : Fin logLifetime, j.val < l →
             path j = pathH H (publicKeyOf H seed).parameter seed e j)
   | 0, _, _, hval => by
     simp only [treeFoldWithHash, foldPath, evalH_pure, pow_zero, Nat.div_one] at hval
-    rw [nodeH_zero] at hval
-    exact Or.inr ⟨hval, fun j hj => absurd hj (Nat.not_lt_zero _)⟩
+    by_cases hs : keptHeight = 0 ∧ e.val = 1
+    · rw [hs.2, nodeH_surrogate _ _ _ _ (by omega)] at hval
+      exact Or.inr (Or.inl ⟨hs.1, hs.2, hval⟩)
+    · rw [nodeH_zero _ _ _ _ hs] at hval
+      exact Or.inr (Or.inr ⟨hs, hval, fun j hj => absurd hj (Nat.not_lt_zero _)⟩)
   | l + 1, hl, hlog, hval => by
     set P := (publicKeyOf H seed).parameter
     simp only [treeFoldWithHash, foldPath, evalH_bind, evalH_tweakableHashWithHash] at hval
@@ -496,6 +541,22 @@ theorem treeFold_sound (H : HashFun) (seed : MasterSeed) (signed : List (Signing
     have hjlt : e.val / 2 ^ (l + 1) < 2 ^ (logLifetime - (l + 1)) := by
       rw [Nat.div_lt_iff_lt_mul (Nat.two_pow_pos _), ← pow_add, Nat.sub_add_cancel hl]
       exact hlt_e
+    by_cases hsur : keptHeight ≤ l + 1 ∧ e.val / 2 ^ (l + 1) = 1
+    · -- the climb reaches node `1` of a level from `b` up: a hash output that is the surrogate
+      have hz : l + 1 < logLifetime := by
+        by_contra hc
+        have : e.val / 2 ^ (l + 1) = 0 :=
+          Nat.div_eq_of_lt (lt_of_lt_of_le hlt_e (Nat.pow_le_pow_right (by norm_num) (by omega)))
+        omega
+      have hplen : payload.length = 40 := by
+        dsimp only [payload]
+        split_ifs <;> simp [nodePayload_length]
+      refine Or.inl (Breaks.surrogateHit (l + 1) (.node (l + 1) 1) payload
+        ⟨hsur.1, Or.inl ⟨by omega, hz, rfl, hplen⟩⟩ ?_ ?_)
+      · have h := hlog _ (Or.inr rfl)
+        rwa [hsur.2] at h
+      · rw [hsur.2, nodeH_surrogate _ _ _ _ hsur.1] at hval
+        exact hval
     set honest := nodePayload
       (nodeH H P seed l (2 * (e.val / 2 ^ (l + 1))))
       (nodeH H P seed l (2 * (e.val / 2 ^ (l + 1)) + 1))
@@ -544,9 +605,10 @@ theorem treeFold_sound (H : HashFun) (seed : MasterSeed) (signed : List (Signing
         · obtain ⟨h1, h2⟩ := nodePayload_inj hpay
           exact ⟨h1, h2⟩
       rcases treeFold_sound H seed signed log e path leaf l (by omega)
-          (fun x hx => hlog x (Or.inl hx)) hcur_sib.1 with hbrk | ⟨hleaf, hprev⟩
+          (fun x hx => hlog x (Or.inl hx)) hcur_sib.1 with hbrk | hsurr | ⟨hne0, hleaf, hprev⟩
       · exact Or.inl hbrk
-      · refine Or.inr ⟨hleaf, fun j hj => ?_⟩
+      · exact Or.inr (Or.inl hsurr)
+      · refine Or.inr (Or.inr ⟨hne0, hleaf, fun j hj => ?_⟩)
         by_cases hjl : j.val < l
         · exact hprev j hjl
         · have hjEq : j.val = l := by omega
@@ -560,11 +622,11 @@ theorem treeFold_sound (H : HashFun) (seed : MasterSeed) (signed : List (Signing
           rw [hjEq]
           rfl
     · refine Or.inl (Breaks.hashed (.node (l + 1) (e.val / 2 ^ (l + 1))) honest payload
-        (HonestInput.node ⟨l, by omega⟩ ⟨e.val / 2 ^ (l + 1), hjlt⟩) ?_ hpay
+        (HonestInput.node ⟨l, by omega⟩ ⟨e.val / 2 ^ (l + 1), hjlt⟩ hsur) ?_ hpay
         (hlog _ (Or.inr rfl)) ?_)
       · dsimp only [payload, honest]
         split_ifs <;> simp [nodePayload_length]
-      · rw [nodeH_succ] at hval
+      · rw [nodeH_succ _ _ _ _ _ hsur] at hval
         exact hval
 
 theorem chainWalk_sound (H : HashFun) (seed : MasterSeed) (signed : List (SigningRequest × Signature))
@@ -656,8 +718,21 @@ theorem soundness (H : HashFun) (seed : MasterSeed)
         nodeH H pk.parameter seed logLifetime (e.val / 2 ^ logLifetime) := by
       rw [hdiv, ← hrootEq]; exact hver
     rcases treeFold_sound H seed signed log e sig.authenticationPath leaf logLifetime le_rfl
-        (fun x hx => hlog x (Or.inr (Or.inr hx))) hfoldVal with hbrk | ⟨hleaf, hpath⟩
+        (fun x hx => hlog x (Or.inr (Or.inr hx))) hfoldVal with
+      hbrk | ⟨hb0, he1, hsurr⟩ | ⟨hne0, hleaf, hpath⟩
     · exact hbrk
+    · -- the leaf at `1` of a key of `b = 0` is the surrogate of level `0`
+      have he : e = ⟨1, by unfold lifetime logLifetime; norm_num⟩ := Fin.ext he1
+      subst he
+      refine Breaks.surrogateHit 0 (.leaf _) (digestsPayload ends)
+        ⟨by omega, Or.inr ⟨rfl, rfl, by rw [digestsPayload_length']; unfold chainCount; rfl⟩⟩
+        (hlog _ (Or.inr (Or.inl (Or.inr ?_)))) ?_
+      · simp [leafHashWithHash, logH_tweakableHashWithHash, pk]
+      · have hl : leaf = truncateHash (H (.inl (thInput pk.parameter
+            (hashDomainFields (.leaf ⟨1, by unfold lifetime logLifetime; norm_num⟩))
+            (digestsPayload ends)))).1 := by
+          simp [leaf, leafHashWithHash, evalH_tweakableHashWithHash]
+        rw [← hl, hsurr]
     · -- Leaf check
       set honestEnds := fun i : ChainIndex => chainValueH H pk.parameter seed e i (chainLength - 1)
       by_cases hends : ends = honestEnds
@@ -773,7 +848,7 @@ theorem soundness (H : HashFun) (seed : MasterSeed)
             refine Breaks.hiddenChain e i ⟨(w i).val, hlt⟩
               (fun entry hentry heEq => absurd ⟨entry, hentry, heEq⟩ hused) (hlog_chain i hlt)
       · refine Breaks.hashed (.leaf e) (digestsPayload honestEnds) (digestsPayload ends)
-          (HonestInput.leaf e)
+          (HonestInput.leaf e hne0)
           (by rw [digestsPayload_length', digestsPayload_length'])
           (fun h => hends (digestsPayload_inj h))
           (hlog _ (Or.inr (Or.inl (Or.inr ?_))))
@@ -784,6 +859,8 @@ theorem soundness (H : HashFun) (seed : MasterSeed)
             simp [leaf, leafHashWithHash, evalH_tweakableHashWithHash]
           rw [← hl, hleaf]
           simp [leafH, leafHashWithHash, honestEnds, evalH_tweakableHashWithHash, pk]
+
+end Pruned
 
 /-! ## The verifier makes at most 114 hash calls -/
 

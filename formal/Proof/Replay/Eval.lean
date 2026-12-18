@@ -206,12 +206,12 @@ def signedChainValues (cache : QueryCache HashSpec) (secretKey : SecretKey)
     (CacheView.chainStep cache secretKey.parameter leafIndex chain) 0
     (encoding chain).val (secretKey.chainStart leafIndex chain)
 
-def authenticationPath (cache : QueryCache HashSpec) (secretKey : SecretKey)
+noncomputable def authenticationPath (cache : QueryCache HashSpec) (secretKey : SecretKey)
     (leafIndex : LeafIndex) : Fin treeHeight → Digest :=
   fun level => treeNode cache secretKey.parameter secretKey.chainStart level.val
     (Concrete.authenticationPathNode leafIndex level)
 
-def signWithEncoding (cache : QueryCache HashSpec) (secretKey : SecretKey)
+noncomputable def signWithEncoding (cache : QueryCache HashSpec) (secretKey : SecretKey)
     (leafIndex : LeafIndex) (randomness : Randomness) (encoding : Encoding) : Signature :=
   ⟨randomness, signedChainValues cache secretKey leafIndex encoding,
     authenticationPath cache secretKey leafIndex⟩

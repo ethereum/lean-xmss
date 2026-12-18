@@ -33,6 +33,8 @@ open leanXMSS.HashSig leanXMSS.Generic leanXMSS.Generic.Verification
 
 open leanXMSS.Security (keccakTag bytesBE bytesLE signingAttemptLimit)
 
+variable [leanXMSS.Generic.Pruning]
+
 attribute [local irreducible] Codeword.decode sequenceFin walkChain foldPath buildTree
   chainCount logLifetime lifetime randomizerAttemptLimit otsSignFromWithHash
 

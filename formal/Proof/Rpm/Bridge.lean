@@ -20,6 +20,8 @@ verifier's from `leanXMSS.Generic.Cost`).
 -/
 open OracleComp OracleSpec ENNReal leanXMSS.Model leanXMSS.Transfer leanXMSS.Transfer.SufCma
 
+attribute [local instance] leanXMSS.Generic.fullTree
+
 namespace leanXMSS.Security
 
 /- A weight bound of a concrete game must not be unfolded: it recurses through the whole game. -/

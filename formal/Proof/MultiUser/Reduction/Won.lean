@@ -23,6 +23,8 @@ open leanXMSS.HashSig leanXMSS.Generic leanXMSS.Generic.Verification
   leanXMSS.MultiUser leanXMSS.MultiUser.Sim leanXMSS.MultiUser.Hidden
   leanXMSS.MultiUser.Cover RandomOracleModel
 
+variable [leanXMSS.Generic.Pruning]
+
 attribute [local irreducible] Codeword.decode sequenceFin walkChain foldPath buildTree
   chainCount logLifetime lifetime randomizerAttemptLimit otsSignFromWithHash
 
@@ -77,14 +79,14 @@ theorem closed_pubT (O : List (Fin N × LeafIndex × Encoding)) :
       by_cases hs0 : s.val = 0
       · have hmem : partC (ixNode u (.secrets e)) (.sec ch) ∈
             (builder N).ins T' (ixNode u (.chain e ch s)) := by
-          simp [builder, insOf, Ix.reads, hs0]
+          simp [builder, insOf, Ix.reads, hs0, Ix.isSurrogate_chain]
         obtain ⟨ch', w, htag, hw, hw0⟩ := hins _ hmem
         have hch : ch' = ch := by cases htag; rfl
         subst hch
         exact ⟨w, hw, Or.inr (by omega)⟩
       · have hmem : partC (ixNode u (.chain e ch ⟨s.val - 1, by omega⟩)) .lo ∈
             (builder N).ins T' (ixNode u (.chain e ch s)) := by
-          simp [builder, insOf, Ix.reads, hs0]
+          simp [builder, insOf, Ix.reads, hs0, Ix.isSurrogate_chain]
         obtain ⟨w, hw, hle⟩ := hins _ hmem
         dsimp only at hle
         refine ⟨w, hw, Or.inr ?_⟩
@@ -425,6 +427,7 @@ theorem evalH_otsScan_some (H : HashFun) (P : PublicParameter) (root : Digest)
 theorem evalH_signWithHash_eq_scan (H : HashFun) (T : Table N) (u : Fin N) (e : LeafIndex)
     (m : Message) (hKL : KeyLabelled T u H) :
     evalH H (signWithHash (m := OracleComp SchemeHashSpec) (tableSecretKey T u) e m) =
+      if 2 ^ keptHeight ≤ e.val then none else
       match evalH H (otsScan (m := OracleComp SchemeHashSpec) (pkOf T u).parameter (pkOf T u).root
           e m (reverseBytes20 (part T (randNode u e m) .lo)) randomizerAttemptLimit 0) with
       | none => none
@@ -432,7 +435,10 @@ theorem evalH_signWithHash_eq_scan (H : HashFun) (T : Table N) (u : Fin N) (e : 
         some ⟨e, r,
           fun i => part T (chainValPart u e i (w i)).1 (chainValPart u e i (w i)).2,
           fun l => part T (pathPart u e l).1 (pathPart u e l).2⟩ := by
-  rw [signWithHash_eq_tail, evalH_bind]
+  rw [signWithHash_eq_tail]
+  split
+  · rfl
+  rw [evalH_bind]
   have hbase : evalH H (randomizerBaseWithHash (m := OracleComp SchemeHashSpec)
       (tableSecretKey T u).prfKey (tableSecretKey T u).parameter m e) =
       reverseBytes20 (part T (randNode u e m) .lo) := by
@@ -509,21 +515,6 @@ theorem EInv.signStep (hT : Good T) {g : GameState N} {z : SimState N} (h : EInv
     obtain ⟨⟨found, z''⟩, hr, heq⟩ := hr
     obtain ⟨heq1, rfl⟩ := Prod.mk.inj heq
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq1
-    unfold signVia at hr
-    rw [simulateQ_bind, StateT.run_bind, simulateQ_gameSim_askBase,
-      revealsT_revealBase T u req.leafIndex req.message z, pure_bind] at hr
-    set z1 : SimState N := (z.1, revealAllT T [partC (randNode u req.leafIndex req.message) .lo] z.2)
-    have hz1 : EInv T (g, z1) :=
-      h.of_step rfl rfl (fun _ hu => hu)
-        ((revealsT_revealBase T u req.leafIndex req.message).inv
-          (fun c hc => by simp only [List.mem_singleton] at hc; subst hc; exact pub_randC _ _ _ _)
-          h.inv)
-        (knownT_revealAllT h.knownT)
-        (h.revealed.mono (knownLE_revealAllT T _ z.2))
-        (fun _ _ hxy => hxy)
-    rw [simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hr
-    obtain ⟨⟨scanRes, z2⟩, hscan, hr⟩ := hr
-    obtain ⟨hz2, _, htrace2⟩ := hz1.trace hT _ hscan
     have hnoReuse_app : ∀ (optSig : Option Signature) (O' : List (Fin N × LeafIndex × Encoding))
         (u' : Fin N), u' ∉ reused' →
         ((sigsOf (GameState.mk (g.signed ++ [((u, req), optSig)]) reused' O' g.hashes g.over) u').map
@@ -543,11 +534,11 @@ theorem EInv.signStep (hT : Good T) {g : GameState N} {z : SimState N} (h : EInv
         cases optSig with
         | none =>
           simp only [↓reduceIte, Option.map_none, Option.toList_none, List.append_nil]
-          exact hz2.noReuse u (fun hm => hu' (hreused_sub u hm))
+          exact h.noReuse u (fun hm => hu' (hreused_sub u hm))
         | some sig =>
           simp only [↓reduceIte, Option.map_some, Option.toList_some]
           rw [List.map_append, List.map_singleton, List.nodup_append]
-          refine ⟨hz2.noReuse u (fun hm => hu' (hreused_sub u hm)), List.nodup_singleton _, ?_⟩
+          refine ⟨h.noReuse u (fun hm => hu' (hreused_sub u hm)), List.nodup_singleton _, ?_⟩
           intro l hl l' hl' hll
           simp only [List.mem_singleton] at hl'
           subst hl'; subst hll
@@ -560,7 +551,49 @@ theorem EInv.signStep (hT : Good T) {g : GameState N} {z : SimState N} (h : EInv
           rw [hunused] at hany
           exact absurd hany (by decide)
       · rw [ite_eq_right huu, List.append_nil]
-        exact hz2.noReuse u' (fun hm => hu' (hreused_sub u' hm))
+        exact h.noReuse u' (fun hm => hu' (hreused_sub u' hm))
+    unfold signVia at hr
+    split at hr
+    · rename_i hguard
+      simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hr
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hr
+      dsimp only [Option.map_none, Option.toList_none]
+      rw [List.append_nil]
+      refine
+        { inv := h.inv
+          knownT := h.knownT
+          revealed := h.revealed
+          signed := fun H hH entry hentry => ?_
+          signed_logged := fun entry hentry sig hsig => ?_
+          signed_of_opened := fun H hH o ho => ?_
+          noReuse := hnoReuse_app none g.opened }
+      · rcases List.mem_append.mp hentry with hentry | hentry
+        · exact h.signed H hH entry hentry
+        · simp only [List.mem_singleton] at hentry
+          subst hentry
+          rw [evalH_signWithHash_eq_scan H T u req.leafIndex req.message (hH.keyLabelled u),
+            ite_eq_left hguard]
+      · rcases List.mem_append.mp hentry with hentry | hentry
+        · exact h.signed_logged entry hentry sig hsig
+        · simp only [List.mem_singleton] at hentry
+          subst hentry; simp at hsig
+      · obtain ⟨entry, hentry, rest⟩ := h.signed_of_opened H hH o ho
+        exact ⟨entry, List.mem_append_left _ hentry, rest⟩
+    rename_i hguard
+    rw [simulateQ_bind, StateT.run_bind, simulateQ_gameSim_askBase,
+      revealsT_revealBase T u req.leafIndex req.message z, pure_bind] at hr
+    set z1 : SimState N := (z.1, revealAllT T [partC (randNode u req.leafIndex req.message) .lo] z.2)
+    have hz1 : EInv T (g, z1) :=
+      h.of_step rfl rfl (fun _ hu => hu)
+        ((revealsT_revealBase T u req.leafIndex req.message).inv
+          (fun c hc => by simp only [List.mem_singleton] at hc; subst hc; exact pub_randC _ _ _ _)
+          h.inv)
+        (knownT_revealAllT h.knownT)
+        (h.revealed.mono (knownLE_revealAllT T _ z.2))
+        (fun _ _ hxy => hxy)
+    rw [simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hr
+    obtain ⟨⟨scanRes, z2⟩, hscan, hr⟩ := hr
+    obtain ⟨hz2, _, htrace2⟩ := hz1.trace hT _ hscan
     cases scanRes with
     | none =>
       simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hr
@@ -579,7 +612,8 @@ theorem EInv.signStep (hT : Good T) {g : GameState N} {z : SimState N} (h : EInv
         · exact hz2.signed H hH entry hentry
         · simp only [List.mem_singleton] at hentry
           subst hentry
-          rw [evalH_signWithHash_eq_scan H T u req.leafIndex req.message (hH.keyLabelled u)]
+          rw [evalH_signWithHash_eq_scan H T u req.leafIndex req.message (hH.keyLabelled u),
+            ite_eq_right hguard]
           obtain ⟨hval, _⟩ := htrace2 H hH.2
           rw [← hval]
       · rcases List.mem_append.mp hentry with hentry | hentry
@@ -619,7 +653,8 @@ theorem EInv.signStep (hT : Good T) {g : GameState N} {z : SimState N} (h : EInv
         · exact hz2.signed H hH entry hentry
         · simp only [List.mem_singleton] at hentry
           subst hentry
-          rw [evalH_signWithHash_eq_scan H T u req.leafIndex req.message (hH.keyLabelled u)]
+          rw [evalH_signWithHash_eq_scan H T u req.leafIndex req.message (hH.keyLabelled u),
+            ite_eq_right hguard]
           obtain ⟨hval, _⟩ := htrace2 H hH.2
           rw [← hval]
       · rcases List.mem_append.mp hentry with hentry | hentry
@@ -682,26 +717,13 @@ theorem node_or_fresh {O : List (Fin N × LeafIndex × Encoding)} {s : State D R
   by_cases hb : ∃ b, build T b = .inl (thInput (param T u) (hashDomainFields dom) payload)
   · obtain ⟨⟨u', ⟨⟩ | i | ⟨e, m⟩⟩, hb⟩ := hb
     · rw [build_keys] at hb; exact absurd hb (by simp)
-    · cases i with
-      | secrets e => rw [build_secrets] at hb; exact absurd hb (by simp)
-      | chain e c s =>
-        have hb' := hb
-        rw [build_tweak T u' (dom := .chain e c s) rfl] at hb'
-        obtain ⟨hP, hf, hpay⟩ := thInput_inj (Sum.inl.inj hb')
-        obtain rfl := hashDomainFields_inj (Ix.domain_inRange (i := .chain e c s) rfl) hrange hf
-        exact Or.inr (Or.inl ⟨u', .chain e c s, hP, rfl, hpay, hb⟩)
-      | leaf e =>
-        have hb' := hb
-        rw [build_tweak T u' (dom := .leaf e) rfl] at hb'
-        obtain ⟨hP, hf, hpay⟩ := thInput_inj (Sum.inl.inj hb')
-        obtain rfl := hashDomainFields_inj (Ix.domain_inRange (i := .leaf e) rfl) hrange hf
-        exact Or.inr (Or.inl ⟨u', .leaf e, hP, rfl, hpay, hb⟩)
-      | node l j =>
-        have hb' := hb
-        rw [build_tweak T u' (dom := .node (l.val + 1) j.val) rfl] at hb'
-        obtain ⟨hP, hf, hpay⟩ := thInput_inj (Sum.inl.inj hb')
-        obtain rfl := hashDomainFields_inj (Ix.domain_inRange (i := .node l j) rfl) hrange hf
-        exact Or.inr (Or.inl ⟨u', .node l j, hP, rfl, hpay, hb⟩)
+    · rcases build_ix T u' i with ⟨e, rfl, hb', -⟩ | ⟨-, hb', -⟩ | ⟨dom', hd', hb', -⟩ <;>
+        rw [hb'] at hb
+      · exact absurd hb (by simp)
+      · exact absurd hb (by simp)
+      · obtain ⟨hP, hf, hpay⟩ := thInput_inj (Sum.inl.inj hb)
+        obtain rfl := hashDomainFields_inj (Ix.domain_inRange hd') hrange hf
+        exact Or.inr (Or.inl ⟨u', i, hP, hd', hpay, hb'.trans hb⟩)
     · rw [← hb] at hlog
       rcases (builder N).public_of_sound hsound (b := randNode u' e m) hlog with hhit | hpub
       · exact Or.inl hhit
@@ -713,14 +735,14 @@ theorem flag_of_aimed {s : State D Rng} (hflag : Flagged (builder N).graph T s) 
     (hlen : payload.length = honestLength dom) {y : Rng}
     (hlog : s.log (.inl (thInput (param T u) (hashDomainFields dom) payload)) = some y)
     (hno : ∀ b, build T b ≠ .inl (thInput (param T u) (hashDomainFields dom) payload))
-    {i : Ix} (haim : aim dom = some (i, .lo)) (hy : truncateHash y.1 = lab T u i .lo) :
+    {i : Ix} {t : Tag} (haim : aim dom = some (i, t)) (hy : truncateHash y.1 = lab T u i t) :
     s.flag = true := by
   have hex : ∃ w : PublicParameter × HashDomain × HashInput × Tag,
       hashDomainInRange w.2.1 ∧ w.2.2.1.length = honestLength w.2.1 ∧
         thInput (param T u) (hashDomainFields dom) payload =
           thInput w.1 (hashDomainFields w.2.1) w.2.2.1 ∧
         aim w.2.1 = some (i, w.2.2.2) :=
-    ⟨(param T u, dom, payload, .lo), hrange, hlen, rfl, haim⟩
+    ⟨(param T u, dom, payload, t), hrange, hlen, rfl, haim⟩
   rcases hcl : target (ixNode u i) (.inl (thInput (param T u) (hashDomainFields dom) payload)) y with
     _ | cl
   · exfalso
@@ -732,13 +754,13 @@ theorem flag_of_aimed {s : State D Rng} (hflag : Flagged (builder N).graph T s) 
     obtain ⟨hP, hf, -⟩ := thInput_inj heq
     obtain rfl := hashDomainFields_inj hrange hrange' hf
     rw [haim] at haim'
-    obtain rfl : t' = .lo := (Prod.mk.inj (Option.some.inj haim')).2.symm
+    obtain rfl : t = t' := (Prod.mk.inj (Option.some.inj haim')).2
     refine (builder N).flag_of_flagged hflag hlog hno (b := ixNode u i) hcl ?_
     intro e he
     simp only [List.mem_cons, List.not_mem_nil, or_false] at he
     rcases he with rfl | rfl
     · exact hP
-    · have hw : width (ixNode u i) .lo = digestBits := aim_width haim
+    · have hw : width (ixNode u i) t = digestBits := aim_width haim
       exact (asDigest_eq_iff hw _ _).mp (by dsimp only; exact hy.symm)
 
 /-- Canonical function at the end of a game: labels on nodes, log elsewhere. -/
@@ -844,8 +866,10 @@ theorem EInv.event_of_forgery (hT : Good T) {g : GameState N} {z : SimState N}
           exact truncateHash_label T (b := ixNode u' i') (Ix.kind_of_domain hdom')
         have hsep : (i', .lo) ∈ sep := by
           cases i' with
-          | secrets _ => simp [Ix.domain] at hdom'
-          | chain _ _ _ | leaf _ | node _ _ => exact mem_sep.mpr trivial
+          | secrets _ => simp [Ix.domain, Ix.address] at hdom'
+          | chain _ _ _ | leaf _ | node _ _ =>
+            exact mem_sep.mpr ((sepPart_of_ne (by simp)).mpr
+              (Ix.tag_of_not (Ix.not_surrogate_of_domain hdom')).symm)
         exact (hT.2 u' u hu hP').2 (i', .lo) hsep (h1.symm.trans hy)
     · exact Or.inr (Or.inl (flag_of_aimed h.inv.flagged u hrange hlen hl hno haim hy))
   | hiddenChain e ch s hhidden hmem =>
@@ -870,7 +894,7 @@ theorem EInv.event_of_forgery (hT : Good T) {g : GameState N} {z : SimState N}
       by_cases hs0 : s.val = 0
       · have hmem_c : partC (ixNode u (.secrets e)) (.sec ch) ∈
             (builder N).ins T (ixNode u (.chain e ch s)) := by
-          simp [builder, insOf, Ix.reads, hs0]
+          simp [builder, insOf, Ix.reads, hs0, Ix.isSurrogate_chain]
         obtain ⟨ch', w, htag, ho, hw0⟩ := hpub _ hmem_c
         have hch : ch' = ch := by cases htag; rfl
         subst hch
@@ -885,7 +909,7 @@ theorem EInv.event_of_forgery (hT : Good T) {g : GameState N} {z : SimState N}
         omega
       · have hmem_c : partC (ixNode u (.chain e ch ⟨s.val - 1, by omega⟩)) .lo ∈
             (builder N).ins T (ixNode u (.chain e ch s)) := by
-          simp [builder, insOf, Ix.reads, hs0]
+          simp [builder, insOf, Ix.reads, hs0, Ix.isSurrogate_chain]
         obtain ⟨w, ho, hle⟩ := hpub _ hmem_c
         obtain ⟨entry, hentry, h1, h2, sig, hsig, hdec⟩ := h.signed_of_opened H hH _ ho
         have he_mem : (entry.1.2, sig) ∈ sigsOf g u :=
@@ -896,6 +920,45 @@ theorem EInv.event_of_forgery (hT : Good T) {g : GameState N} {z : SimState N}
         obtain rfl := Option.some.inj hw'
         dsimp only at hlt hle
         rcases hle with ⟨_, hle⟩ | hle <;> omega
+  | surrogateHit z dom payload hpos hmem hout =>
+    have hl := hin _ hmem
+    rw [hpk] at hl hout
+    dsimp only [pkOf] at hl hout
+    obtain ⟨hb, hpos⟩ := hpos
+    have hz : z ≤ logLifetime := by
+      rcases hpos with ⟨-, hz, -⟩ | ⟨rfl, -⟩
+      · omega
+      · exact Nat.zero_le _
+    have h1 : 1 < 2 ^ (logLifetime - z) := by
+      rcases hpos with ⟨-, hz', -⟩ | ⟨rfl, -⟩
+      · exact Nat.one_lt_two_pow (by omega)
+      · unfold logLifetime; norm_num
+    set i := posIx z hz 1 h1
+    have hs : i.isSurrogate = true := (posIx_isSurrogate z hz 1 h1).mpr ⟨hb, rfl⟩
+    have haddr : i.address = some dom := by
+      rcases hpos with ⟨hz1, -, rfl, -⟩ | ⟨rfl, rfl, -⟩
+      · have hne : z ≠ 0 := by omega
+        simp only [i, posIx, dite_eq_right hne, Ix.address]
+        congr 2; omega
+      · simp [i, posIx, Ix.address]
+    have hlen : payload.length = honestLength dom := by
+      rcases hpos with ⟨-, -, rfl, hl40⟩ | ⟨-, rfl, hl1600⟩
+      · rw [hl40]; rfl
+      · rw [hl1600]; rfl
+    have hrange := Ix.address_inRange haddr
+    have hy : truncateHash (H (.inl (thInput (param T u) (hashDomainFields dom) payload))).1 =
+        lab T u i i.tag := by
+      rw [hout, surrogateH_table hKL z hz h1 hb]
+    rcases node_or_fresh h.inv.sound u hrange hl with
+      hhit | ⟨u', i', hP', hdom', hpay', hbuild⟩ | hno
+    · exact Or.inl hhit
+    · exfalso
+      have hi : i' = i := Ix.eq_of_address (Ix.address_of_domain hdom') haddr
+      rw [hi] at hdom'
+      rw [Ix.not_surrogate_of_domain hdom'] at hs
+      cases hs
+    · exact Or.inr (Or.inl (flag_of_aimed h.inv.flagged u hrange hlen hl hno
+        (aim_of_address haddr) hy))
   | digestCollision entry hentry m r hne hmem hout =>
     have hl1 := hin _ hmem
     rw [hpk] at hl1 hout

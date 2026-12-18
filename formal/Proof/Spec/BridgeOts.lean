@@ -75,8 +75,8 @@ theorem runFixed_wotsSecrets (P : Digest) (s : MasterSeed) (key : LeafIndex) :
   rw [wotsSecrets, secrets, runFixed_map, ← secretsInput_eq, show V * N = xofBytes from rfl, ← hl,
     List.map_ofFn, otsSecrets_id]
   have hchunks := toChunks_length N (by decide) V l hlen
-  refine List.ext_getElem (by simp only [chunks] at *; simp [hchunks, V, chainCount]) fun i h1 h2 ↦ ?_
-  have hi : i < V := (by simpa using h2 : i < chainCount)
+  refine List.ext_getElem (by rw [chunks, hchunks, List.length_ofFn]; rfl) fun i h1 h2 ↦ ?_
+  have hi : i < V := by rw [List.length_ofFn] at h2; exact h2
   simp only [List.getElem_ofFn, Function.comp_apply]
   rw [encDigest_secretOf hlen le_rfl hi, ← getD_eq_getElem']
 

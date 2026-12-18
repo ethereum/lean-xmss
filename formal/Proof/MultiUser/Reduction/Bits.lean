@@ -10,7 +10,10 @@ public import Proof.MultiUser.Transfer
 
 For up to `2^40` users and `q ≥ 126` total work in `{direct, sign, verifier}`, combines
 `forgeryBound n (q - 126 + 114)` and the RPM-to-ROM sponge transfer loss
-`usersCalls n (q - 126)² / 2^509` into `min 1 (...) ≤ q · 2⁻¹⁵⁸` (`harith_users40`).
+`usersCalls n (q - 126)² / 2^509` into `min 1 (...) ≤ q · 2⁻¹⁵⁸` (`harith_users40`); for one user
+with at most `2^32` signing requests and `q ≥ 126` total work in `{direct, verifier}`,
+`forgeryBound 1 (q - 12) = 2 (q - 12) / 2^160` and `usersCallsCut 1 (q - 126) 2^32² / 2^509` into
+`min 1 (...) ≤ q · 2⁻¹⁵⁹` (`harith_one`).
 -/
 
 open ENNReal
@@ -83,22 +86,22 @@ theorem usersCalls_le_mul {n q' q : ℕ} (hn : n ≤ 2 ^ 40) (hq' : q' ≤ q) (h
     _ = q * (2 ^ 84 + 1 + 2 ^ 49 + 2 ^ 12) := by ring
     _ ≤ q * 2 ^ 85 := Nat.mul_le_mul_left q h4
 
-theorem transferLoss_users40_le {n q' q : ℕ} (hn : n ≤ 2 ^ 40) (hq' : q' ≤ q) (hq : 1 ≤ q)
-    (hqb : q < 2 ^ 158) :
-    ((usersCalls n q' : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509 ≤ (q : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 181)⁻¹ := by
-  have hU := usersCalls_le_mul hn hq' hq
+/-- The sponges' loss for a game of at most `q · 2^85` calls, below `2^158`: at most
+`q · 2^-181`. -/
+theorem transferLoss_le {U q : ℕ} (hU : U ≤ q * 2 ^ 85) (hqb : q < 2 ^ 158) :
+    ((U : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509 ≤ (q : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 181)⁻¹ := by
   have h328 : 2 ^ 158 * (2 ^ 85) ^ 2 = 2 ^ 328 := by
     rw [← pow_mul, ← pow_add]
-  have hnat : usersCalls n q' ^ 2 ≤ q * 2 ^ 328 := by
-    calc usersCalls n q' ^ 2
+  have hnat : U ^ 2 ≤ q * 2 ^ 328 := by
+    calc U ^ 2
         ≤ (q * 2 ^ 85) ^ 2 := Nat.pow_le_pow_left hU 2
       _ = q * (q * (2 ^ 85) ^ 2) := by ring
       _ ≤ q * (2 ^ 158 * (2 ^ 85) ^ 2) := Nat.mul_le_mul_left q (Nat.mul_le_mul_right _ hqb.le)
       _ = q * 2 ^ 328 := by rw [h328]
-  have hcast : ((usersCalls n q' : ℕ) : ℝ≥0∞) ^ 2 ≤ (q : ℝ≥0∞) * 2 ^ 328 := by
+  have hcast : ((U : ℕ) : ℝ≥0∞) ^ 2 ≤ (q : ℝ≥0∞) * 2 ^ 328 := by
     exact_mod_cast hnat
-  calc ((usersCalls n q' : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509
-      = ((usersCalls n q' : ℕ) : ℝ≥0∞) ^ 2 * ((2 : ℝ≥0∞) ^ 509)⁻¹ := div_eq_mul_inv _ _
+  calc ((U : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509
+      = ((U : ℕ) : ℝ≥0∞) ^ 2 * ((2 : ℝ≥0∞) ^ 509)⁻¹ := div_eq_mul_inv _ _
     _ ≤ ((q : ℝ≥0∞) * 2 ^ 328) * ((2 : ℝ≥0∞) ^ 509)⁻¹ := mul_le_mul' hcast le_rfl
     _ = (q : ℝ≥0∞) * (2 ^ 328 * ((2 : ℝ≥0∞) ^ 509)⁻¹) := mul_assoc _ _ _
     _ ≤ (q : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 181)⁻¹ :=
@@ -156,33 +159,38 @@ theorem forgeryBound_users40_le {n qH q : ℕ} (hn : n ≤ 2 ^ 40) (hqH : qH ≤
         = (n : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 256)⁻¹ := div_eq_mul_inv _ _
       _ ≤ 2 ^ 40 * ((2 : ℝ≥0∞) ^ 256)⁻¹ := mul_le_mul' hN le_rfl
       _ ≤ ((2 : ℝ≥0∞) ^ 216)⁻¹ := two_pow_mul_inv_two_pow_le (by norm_num)
-  have hterm2 : (2 / 2 ^ 160 + 2 * ((n * (n - 1) / 2 : ℕ) : ℝ≥0∞) / 2 ^ 320 +
-        (n : ℝ≥0∞) / 2 ^ 256) * (qH : ℝ≥0∞) ≤
+  have hterm2 : (max (2 / 2 ^ 160) ((n : ℝ≥0∞) / 2 ^ 256) +
+        2 * ((n * (n - 1) / 2 : ℕ) : ℝ≥0∞) / 2 ^ 320) * (qH : ℝ≥0∞) ≤
       (q : ℝ≥0∞) * (((2 : ℝ≥0∞) ^ 159)⁻¹ + ((2 : ℝ≥0∞) ^ 240)⁻¹ + ((2 : ℝ≥0∞) ^ 216)⁻¹) := by
     rw [mul_comm (q : ℝ≥0∞)]
-    exact mul_le_mul' (add_le_add (add_le_add h2_160 hpairs_320) hN_256) hqH'
+    refine mul_le_mul' ?_ hqH'
+    calc max (2 / 2 ^ 160) ((n : ℝ≥0∞) / 2 ^ 256) + 2 * ((n * (n - 1) / 2 : ℕ) : ℝ≥0∞) / 2 ^ 320
+        ≤ (2 / 2 ^ 160 + (n : ℝ≥0∞) / 2 ^ 256) + 2 * ((n * (n - 1) / 2 : ℕ) : ℝ≥0∞) / 2 ^ 320 :=
+          add_le_add (max_le le_self_add le_add_self) le_rfl
+      _ = 2 / 2 ^ 160 + 2 * ((n * (n - 1) / 2 : ℕ) : ℝ≥0∞) / 2 ^ 320 + (n : ℝ≥0∞) / 2 ^ 256 :=
+          add_right_comm _ _ _
+      _ ≤ _ := add_le_add (add_le_add h2_160 hpairs_320) hN_256
   unfold forgeryBound
   calc _ ≤ (q : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 176)⁻¹ +
         (q : ℝ≥0∞) * (((2 : ℝ≥0∞) ^ 159)⁻¹ + ((2 : ℝ≥0∞) ^ 240)⁻¹ + ((2 : ℝ≥0∞) ^ 216)⁻¹) :=
         add_le_add hterm1 hterm2
     _ = _ := by ring
 
-/-- **Arithmetic hypothesis of `stronglyUnforgeable_signMode_of_muRom_accept` for `2^40` users
-and 158 security bits.** -/
-theorem harith_users40 :
-    ∀ n, 1 ≤ n → n ≤ 2 ^ 40 → ∀ q, 126 ≤ q →
-      min 1 (forgeryBound n (q - 126 + 114) +
-        ((usersCalls n (q - 126) : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509) ≤
+/-- The forgery bound for at most `2^40` users and a game of at most `q · 2^85` calls of `π` and
+`π⁻¹`: at most `q · 2^-158`. -/
+theorem harith_of_calls {n : ℕ} (hn : n ≤ 2 ^ 40) (U : ℕ → ℕ)
+    (hU : ∀ q, 1 ≤ q → U q ≤ q * 2 ^ 85) :
+    ∀ q, 126 ≤ q →
+      min 1 (forgeryBound n (q - 126 + 114) + ((U q : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509) ≤
         (q : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 158 := by
-  intro n _ hn q hq
+  intro q hq
   rw [← ENNReal.inv_pow]
   by_cases hqb : q < 2 ^ 158
   · refine (min_le_right _ _).trans ?_
     have hq1 : 1 ≤ q := by omega
     have hqH : q - 126 + 114 ≤ q := by omega
-    have hq' : q - 126 ≤ q := Nat.sub_le _ _
     have h1 := forgeryBound_users40_le hn hqH hq1
-    have h2 := transferLoss_users40_le hn hq' hq1 hqb
+    have h2 := transferLoss_le (hU q hq1) hqb
     have htail : ((2 : ℝ≥0∞) ^ 176)⁻¹ + ((2 : ℝ≥0∞) ^ 240)⁻¹ + ((2 : ℝ≥0∞) ^ 216)⁻¹ +
         ((2 : ℝ≥0∞) ^ 181)⁻¹ ≤ ((2 : ℝ≥0∞) ^ 159)⁻¹ := by
       have ha : ((2 : ℝ≥0∞) ^ 176)⁻¹ ≤ ((2 : ℝ≥0∞) ^ 161)⁻¹ :=
@@ -208,8 +216,7 @@ theorem harith_users40 :
       have hsum : ((2 : ℝ≥0∞) ^ 159)⁻¹ + ((2 : ℝ≥0∞) ^ 159)⁻¹ =
           2 ^ 1 * ((2 : ℝ≥0∞) ^ 159)⁻¹ := by ring
       rw [hsum, ← inv_two_pow_eq 158 1 159 rfl]
-    calc forgeryBound n (q - 126 + 114) +
-            ((usersCalls n (q - 126) : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509
+    calc forgeryBound n (q - 126 + 114) + ((U q : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509
         ≤ (q : ℝ≥0∞) * (((2 : ℝ≥0∞) ^ 159)⁻¹ + ((2 : ℝ≥0∞) ^ 176)⁻¹ +
             ((2 : ℝ≥0∞) ^ 240)⁻¹ + ((2 : ℝ≥0∞) ^ 216)⁻¹) +
           (q : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 181)⁻¹ := add_le_add h1 h2
@@ -225,6 +232,90 @@ theorem harith_users40 :
         = (2 : ℝ≥0∞) ^ 158 * ((2 : ℝ≥0∞) ^ 158)⁻¹ :=
           (ENNReal.mul_inv_cancel (pow_ne_zero _ two_ne_zero) (pow_ne_top ofNat_ne_top)).symm
       _ ≤ (q : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 158)⁻¹ := mul_le_mul' hge le_rfl
+
+/-- **Arithmetic hypothesis of `stronglyUnforgeable_signMode_of_muRom_accept` for `2^40` users
+and 158 security bits.** -/
+theorem harith_users40 :
+    ∀ n, 1 ≤ n → n ≤ 2 ^ 40 → ∀ q, 126 ≤ q →
+      min 1 (forgeryBound n (q - 126 + 114) +
+        ((usersCalls n (q - 126) : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509) ≤
+        (q : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 158 :=
+  fun n _ hn ↦ harith_of_calls hn (fun q ↦ usersCalls n (q - 126))
+    (fun _ hq ↦ usersCalls_le_mul hn (Nat.sub_le _ _) hq)
+
+/-- One user with at most `2^32` signing requests and `q'` own calls: at most `q' + 2^82` calls. -/
+theorem usersCallsCut_one_le (q' : ℕ) : usersCallsCut 1 q' (2 ^ 32) ≤ q' + 2 ^ 82 := by
+  have hK := keygenCost_le
+  have hS := signCost_le
+  have hV := verifyCost_le
+  have h2 : signCost * 2 ^ 32 ≤ 2 ^ 81 := by
+    calc signCost * 2 ^ 32 ≤ 2 ^ 49 * 2 ^ 32 := Nat.mul_le_mul_right _ hS
+      _ = 2 ^ 81 := by rw [← pow_add]
+  have h4 : 2 ^ 44 + 2 ^ 81 + 2 ^ 12 ≤ 2 ^ 82 := by norm_num
+  calc usersCallsCut 1 q' (2 ^ 32)
+      = 1 * keygenCost + (q' + signCost * 2 ^ 32) + verifyCost := rfl
+    _ ≤ 1 * 2 ^ 44 + (q' + 2 ^ 81) + 2 ^ 12 :=
+        Nat.add_le_add (Nat.add_le_add (Nat.mul_le_mul_left 1 hK) (Nat.add_le_add_left h2 _)) hV
+    _ = q' + (2 ^ 44 + 2 ^ 81 + 2 ^ 12) := by ring
+    _ ≤ q' + 2 ^ 82 := Nat.add_le_add_left h4 _
+
+theorem two_div_two_pow_160 : (2 : ℝ≥0∞) / 2 ^ 160 = ((2 : ℝ≥0∞) ^ 159)⁻¹ := by
+  rw [div_eq_mul_inv, inv_two_pow_eq 159 1 160 rfl, pow_one]
+
+/-- The forgery bound of one user: `2 · qH / 2^160`, a hash call claiming or aiming at a digest
+(`2 / 2^160`) or claiming the seed or the randomizer's secret (`1 / 2^256`), and no pair of users. -/
+theorem forgeryBound_one (qH : ℕ) : forgeryBound 1 qH = 2 / 2 ^ 160 * qH := by
+  have hmax : max ((2 : ℝ≥0∞) / 2 ^ 160) (((1 : ℕ) : ℝ≥0∞) / 2 ^ 256) = 2 / 2 ^ 160 := by
+    refine max_eq_left ?_
+    rw [Nat.cast_one, one_div, two_div_two_pow_160]
+    exact inv_two_pow_le_inv_two_pow (by norm_num)
+  unfold forgeryBound
+  rw [hmax]
+  simp
+
+/-- **Arithmetic hypothesis of `stronglyUnforgeable_one_of_muRom_accept` for one user, `2^32`
+signing requests and 159 security bits**: `2 (q - 12) / 2^160` and a sponges' loss below
+`2^-189`. -/
+theorem harith_one :
+    ∀ q, 126 ≤ q →
+      min 1 (forgeryBound 1 (q - 126 + 114) +
+        ((usersCallsCut 1 (q - 126) (2 ^ 32) : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509) ≤
+        (q : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ 159 := by
+  intro q hq
+  rw [← ENNReal.inv_pow]
+  by_cases hqb : q < 2 ^ 159
+  · refine (min_le_right _ _).trans ?_
+    rw [forgeryBound_one]
+    set U := usersCallsCut 1 (q - 126) (2 ^ 32)
+    have hU : U ≤ 2 ^ 160 :=
+      calc U ≤ q - 126 + 2 ^ 82 := usersCallsCut_one_le _
+        _ ≤ 2 ^ 159 + 2 ^ 159 := Nat.add_le_add ((Nat.sub_le _ _).trans hqb.le) (by norm_num)
+        _ = 2 ^ 160 := by norm_num
+    have hU2 : ((U : ℕ) : ℝ≥0∞) ^ 2 ≤ 2 ^ 320 := by
+      have h : U ^ 2 ≤ 2 ^ 320 := (Nat.pow_le_pow_left hU 2).trans_eq (by rw [← pow_mul])
+      exact_mod_cast h
+    have h2 := two_div_two_pow_160
+    have hT : ((U : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509 ≤ 12 * ((2 : ℝ≥0∞) ^ 159)⁻¹ :=
+      calc ((U : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509
+          = ((U : ℕ) : ℝ≥0∞) ^ 2 * ((2 : ℝ≥0∞) ^ 509)⁻¹ := div_eq_mul_inv _ _
+        _ ≤ 2 ^ 320 * ((2 : ℝ≥0∞) ^ 509)⁻¹ := mul_le_mul' hU2 le_rfl
+        _ ≤ ((2 : ℝ≥0∞) ^ 159)⁻¹ := two_pow_mul_inv_two_pow_le (by norm_num)
+        _ ≤ 12 * ((2 : ℝ≥0∞) ^ 159)⁻¹ := le_mul_of_one_le_left' (by norm_num)
+    have hq12 : q - 126 + 114 + 12 = q := by omega
+    calc 2 / 2 ^ 160 * ((q - 126 + 114 : ℕ) : ℝ≥0∞) + ((U : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509
+        ≤ ((q - 126 + 114 : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 159)⁻¹ + 12 * ((2 : ℝ≥0∞) ^ 159)⁻¹ := by
+          rw [h2, mul_comm]
+          exact add_le_add le_rfl hT
+      _ = (q : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 159)⁻¹ := by
+          rw [← add_mul]
+          congr 1
+          exact_mod_cast hq12
+  · refine (min_le_left _ _).trans ?_
+    have hge : (2 : ℝ≥0∞) ^ 159 ≤ (q : ℝ≥0∞) := by exact_mod_cast Nat.le_of_not_lt hqb
+    calc (1 : ℝ≥0∞)
+        = (2 : ℝ≥0∞) ^ 159 * ((2 : ℝ≥0∞) ^ 159)⁻¹ :=
+          (ENNReal.mul_inv_cancel (pow_ne_zero _ two_ne_zero) (pow_ne_top ofNat_ne_top)).symm
+      _ ≤ (q : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 159)⁻¹ := mul_le_mul' hge le_rfl
 
 end leanXMSS.MultiUser.Core
 

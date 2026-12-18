@@ -22,6 +22,8 @@ namespace leanXMSS.MultiUser.Core
 
 open leanXMSS.HashSig leanXMSS.Generic leanXMSS.MultiUser.Cover
 
+variable [leanXMSS.Generic.Pruning]
+
 /-! ## Coordinates of a uniform table -/
 
 theorem average_ite_eq_le {α β : Type} [Fintype α] [DecidableEq β] (f : α → β)

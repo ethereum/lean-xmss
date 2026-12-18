@@ -1,0 +1,18 @@
+{
+  "challenge_module": "Challenge",
+  "solution_module": "leanXMSS",
+  "theorem_names": [
+    "leanXMSS.unforgeability",
+    "leanXMSS.unforgeabilityMultiUser",
+    "leanXMSS.fixedCosts",
+    "leanXMSS.signingCost",
+    "leanXMSS.correctness",
+    "leanXMSS.randomPermutationModelEquiv",
+    "leanXMSS.randomPermutationModelEquiv_prEvent"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Quot.sound",
+    "Classical.choice"
+  ]
+}

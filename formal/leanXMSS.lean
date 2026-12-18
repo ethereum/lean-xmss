@@ -340,3 +340,7 @@ The library: every module.
 SUF-CMA game and strong unforgeability). `Scheme/`: leanXMSS and Keccak-256 over the permutation.
 `Statements/`: the headline theorems. `Proof/`: the proofs.
 -/
+
+run_cmd do
+  if Lean.debug.skipKernelTC.get (← Lean.getOptions) then
+    throwError "debug.skipKernelTC is set on leanXMSS: the kernel does not check the proofs"

@@ -16,6 +16,8 @@ is cached, so it erases to the stored values.
 
 open OracleComp OracleSpec
 
+attribute [local instance] leanXMSS.Generic.fullTree
+
 namespace leanXMSS.Security.Bridge
 
 open Seeded DeterministicSigning
@@ -95,7 +97,8 @@ theorem erases_sign (h : Prepared seed d result cache) (index : LeafIndex) (mess
           message))
       (Option.map (toRealSig index) <$> (tableSign d.rnd (modelSecretKey d result) index message :
         OracleComp HashSpec (Option Signature))) := by
-  rw [leanXMSS.Generic.KeyGenerationAndSigning.signWithHash]
+  rw [leanXMSS.Generic.KeyGenerationAndSigning.signWithHash,
+    ite_eq_right (leanXMSS.Generic.fullTree_not_pruned index)]
   simp only [leanXMSS.Generic.KeyGenerationAndSigning.otsSignWithHash,
     leanXMSS.Generic.KeyGenerationAndSigning.randomizerBaseWithHash, simulateQ_bind,
     tag_oracleHash, bind_map_left, bind_assoc, pure_bind]

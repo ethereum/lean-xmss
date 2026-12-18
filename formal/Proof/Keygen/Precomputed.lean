@@ -102,11 +102,11 @@ theorem withQueryLog_cache_projection {alpha : Type}
 
 namespace Concrete
 
-def materializePrecomputation (cache : QueryCache HashSpec)
+noncomputable def materializePrecomputation (cache : QueryCache HashSpec)
     (secretKey : SecretKey) : SecretKey :=
   precomputedSecretKey secretKey.parameter secretKey.root secretKey.chainStart cache
 
-def materializeCachedKeyResult
+noncomputable def materializeCachedKeyResult
     (result : (PublicKey × SecretKey) × QueryCache HashSpec) :
     (PublicKey × SecretKey) × QueryCache HashSpec :=
   ((result.1.1, materializePrecomputation result.2 result.1.2), result.2)

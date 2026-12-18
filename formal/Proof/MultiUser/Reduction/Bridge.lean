@@ -28,6 +28,8 @@ open leanXMSS.HashSig leanXMSS.Generic leanXMSS.Generic.Verification
   leanXMSS.HashSig.OverPermutation leanXMSS.MultiUser leanXMSS.MultiUser.Cover
   RandomOracleModel Transfer Model
 
+variable [leanXMSS.Generic.Pruning]
+
 attribute [local irreducible] Codeword.decode sequenceFin walkChain foldPath buildTree
   chainCount logLifetime lifetime
 
@@ -220,6 +222,8 @@ theorem simulateQ_realImpl_signVia (sk : Fin N → SecretKey) (u : Fin N) (e : L
       simulateQ uHash (signWithHash (m := OracleComp SchemeHashSpec) (sk u) e m) := by
   rw [signWithHash_eq_tail]
   unfold signVia
+  split
+  · simp
   simp only [simulateQ_bind, map_bind, askBase, askTail,
     simulateQ_spec_query, realImpl, simulateQ_realImpl_liftWorld, pkOfSecret]
   refine bind_congr fun base => ?_

@@ -15,20 +15,34 @@ Reviewing `Statements/` and `Model/` shows that there is a scheme with the prope
 
 ### Security and correctness
 
-- `unforgeability` (`Statements/Security.lean`): proof of strong unforgeability (SUF-CMA) in the random permutation
-  model, at 159 bits, for one user. The adversary chooses the leaf index of each signing request; a forgery for a
-  user to which it requested one leaf index twice does not win. See [`SECURITYMODEL.md`](SECURITYMODEL.md) for
-  nuances on the bit-security notion.
-- `unforgeabilityMultiUser` (`Statements/Security.lean`): strong unforgeability for the multi-user setting, at 158 bits
-  for up to `2^40` users (see [`SECURITYMODEL.md`](SECURITYMODEL.md) for more details).
-- `correctness` (`Statements/Correctness.lean`): for a seed, a leaf index and a message, the signer returns a valid
-  signature, except with negligible probability.
+A key may be pruned to the leaf indices below `2^b`, for `b ≤ 32` (`Spec.scheme b`; `b = 32` is the whole tree): it
+generates the `2^b` one-time keys of those leaf indices and the tree above them, and at each level `z` from `b` up
+replaces the subtree beside them (node `1` of level `z`) by a surrogate, `SHAKE256(P ‖ A(8, 0, z, 1) ‖ S)` read to 20
+bytes. Its derivation of `P` binds its last leaf index `2^b − 1`, and its signer refuses the leaf indices from `2^b` up.
+The verifier is the same for every `b`.
+
+**One key per seed.** A seed generates one key, at one pruning `b`. The application must never generate a second key
+from a seed it has used, whatever the pruning: in particular it must not use a seed for `b = 20` and later the same
+seed for `b = 21` to extend the key. To sign at more leaf indices, it generates a new key from a fresh, uniformly
+random seed. The theorems sample an independent seed for every key and prove nothing about two keys of one seed
+(see [`SECURITYMODEL.md`](SECURITYMODEL.md#one-key-per-seed)).
+
+- `unforgeability` (`Statements/Security.lean`): for any fixed `b`, proof of strong unforgeability (SUF-CMA) in the
+  random permutation model, at 159 bits, for one user with a key pruned at `b`. The adversary chooses the leaf index
+  of each signing request; a forgery for a user to which it requested one leaf index twice does not win. See
+  [`SECURITYMODEL.md`](SECURITYMODEL.md) for nuances on the bit-security notion.
+- `unforgeabilityMultiUser` (`Statements/Security.lean`): for any fixed `b`, strong unforgeability for the multi-user
+  setting, at 158 bits for up to `2^40` users, all with keys pruned at `b` (see [`SECURITYMODEL.md`](SECURITYMODEL.md)
+  for more details, and for users with different prunings).
+- `correctness` (`Statements/Correctness.lean`): for any fixed `b`, a seed, a leaf index below `2^b` and a message, the
+  signer returns a valid signature, except with negligible probability.
 
 ### Performance
 
-- `fixedCosts` (`Statements/Costs.lean`): worst-case costs of key generation and of verification.
+- `fixedCosts` (`Statements/Costs.lean`): worst-case costs of key generation (`266 · 2^b + 2 · (32 − b)` calls of
+  `π`) and of verification (126).
 - `signingCost` (`Statements/Costs.lean`): worst-case cost of signing a message at a leaf index that an adversary
-  chooses, except with negligible probability.
+  chooses, except with negligible probability, for any fixed `b`.
 
 ### Modeling
 
@@ -41,19 +55,26 @@ Reviewing `Statements/` and `Model/` shows that there is a scheme with the prope
 The security game (with several users and leaf indices), the definition of bits of security, the multi-user theorem
 and what the theorems do not cover are explained in [`SECURITYMODEL.md`](SECURITYMODEL.md). It follows the model of
 leanSPHINCS, except that the signing oracle also takes a leaf index, and a forgery for a user to which the adversary
-requested one leaf index twice does not win.
+requested one leaf index twice does not win. The theorems are for every pruning `b`, with all users pruned at the
+same `b`; for users with different prunings, see its section *Users with different prunings*.
 
 ## Check
 
 ```sh
 lake exe cache get    # Mathlib's prebuilt files
 lake build            # every proof
+lake comparator       # sandboxed statement, axiom, and kernel check against Challenge.lean (needs bwrap)
 ```
 
 The build also runs `AxiomsCheck.lean` (the theorems, and every module `leanXMSS.lean` imports, use only
 `propext`, `Classical.choice` and `Quot.sound`), `StatementsCheck.lean` (the statements and the definitions they
 are stated with are the ones written there) and the known answers of `Tests/` (`Tests/Spec.lean` signs once with
 the interpreted Keccak-f: about 7 minutes).
+
+`Challenge.lean` (configured by `comparator.json`) states all 7 headline theorems using only `Model/` and
+`Scheme/Spec.lean`, with no `Proof/` imports. Running `lake comparator` independently verifies in a `bwrap`
+sandbox that `leanXMSS` proves those exact statements using only `[propext, Quot.sound, Classical.choice]`,
+closing `lake build`-only gaps such as `debug.skipKernelTC` or instance/delaborator overrides in `Proof/`.
 
 The security proof is adapted from leanVM's `formal/lean_xmss`, and parts of the Keccak and permutation models
 from leanVM's `formal/`.

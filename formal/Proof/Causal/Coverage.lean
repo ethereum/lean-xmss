@@ -358,7 +358,7 @@ noncomputable def globalHighMonitoredDetailedExecution
       handled.1.message handled.1.signature)).run handled.2
   pure ((handled.1, verified.1), verified.2)
 
-def sourceGlobalExecutionResult
+noncomputable def sourceGlobalExecutionResult
     (keyView : ProgrammedGlobalChainKeygenView)
     (execution : (Forgery × Bool) × SourceTracedState) :
     (GameOutcome × QueryCache HashSpec) × AttackerActionTrace :=
@@ -380,7 +380,7 @@ noncomputable def sourceGlobalTracedProgram
   let execution ← sourceGlobalTracedDetailedExecution adversary keyView
   pure (keyView, execution)
 
-def sourceGlobalProgramResult
+noncomputable def sourceGlobalProgramResult
     (result : SourceGlobalTracedProgramResult) :
     GlobalChainActionTracedResult :=
   let execution := sourceGlobalExecutionResult result.1 result.2

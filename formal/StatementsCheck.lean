@@ -9,34 +9,38 @@ is not the one written here.
 /-! ## The headline theorems -/
 
 /--
-info: leanXMSS.unforgeability : leanXMSS.Model.StronglyUnforgeable leanXMSS.Spec.scheme 1 (2 ^ 32)
-  {leanXMSS.Model.QueryKind.direct, leanXMSS.Model.QueryKind.verifier} 159
+info: leanXMSS.unforgeability : ∀ (b : Fin 33),
+  leanXMSS.Model.StronglyUnforgeable (leanXMSS.Spec.scheme b) 1 (2 ^ 32)
+    {leanXMSS.Model.QueryKind.direct, leanXMSS.Model.QueryKind.verifier} 159
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXMSS.unforgeability
 
 /--
-info: leanXMSS.unforgeabilityMultiUser : leanXMSS.Model.StronglyUnforgeable leanXMSS.Spec.scheme (2 ^ 40) (2 ^ 32)
-  {leanXMSS.Model.QueryKind.direct, leanXMSS.Model.QueryKind.sign, leanXMSS.Model.QueryKind.verifier} 158
+info: leanXMSS.unforgeabilityMultiUser : ∀ (b : Fin 33),
+  leanXMSS.Model.StronglyUnforgeable (leanXMSS.Spec.scheme b) (2 ^ 40) (2 ^ 32)
+    {leanXMSS.Model.QueryKind.direct, leanXMSS.Model.QueryKind.sign, leanXMSS.Model.QueryKind.verifier} 158
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXMSS.unforgeabilityMultiUser
 
 /--
-info: leanXMSS.fixedCosts : leanXMSS.Model.CostsAtMost leanXMSS.Spec.scheme 1142461300736 126
+info: leanXMSS.fixedCosts : ∀ (b : Fin 33),
+  leanXMSS.Model.CostsAtMost (leanXMSS.Spec.scheme b) (266 * 2 ^ ↑b + 2 * (32 - ↑b)) 126
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXMSS.fixedCosts
 
 /--
-info: leanXMSS.signingCost : leanXMSS.Model.SignsWithin leanXMSS.Spec.scheme 9627535 fun q =>
-  (↑q + 1) * 2⁻¹ ^ 160
+info: leanXMSS.signingCost : ∀ (b : Fin 33),
+  leanXMSS.Model.SignsWithin (leanXMSS.Spec.scheme b) 9627535 fun q => (↑q + 1) * 2⁻¹ ^ 160
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXMSS.signingCost
 
 /--
-info: leanXMSS.correctness : leanXMSS.Model.Correct leanXMSS.Spec.scheme fun q => (↑q + 2 ^ 41) ^ 2 * 2⁻¹ ^ 508
+info: leanXMSS.correctness : ∀ (b : Fin 33),
+  leanXMSS.Model.Correct (leanXMSS.Spec.scheme b) fun q => (↑q + 2 ^ 41) ^ 2 * 2⁻¹ ^ 508
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXMSS.correctness
@@ -66,46 +70,80 @@ info: @leanXMSS.randomPermutationModelEquiv_prEvent : ∀ {α : Type}
 /-! ## The scheme of the theorems is the one of `Scheme/Spec.lean` -/
 
 /--
-info: def leanXMSS.Spec.scheme : leanXMSS.Model.SignatureScheme (Vector UInt8 32) leanXMSS.Spec.Bytes leanXMSS.Spec.SecretKey
-  (Fin (2 ^ leanXMSS.Spec.H)) (Vector UInt8 leanXMSS.Spec.MSG_LEN) leanXMSS.Spec.Bytes :=
-{ sampleSeed := $ᵗ Vector UInt8 32, generateKeys := fun seed => leanXMSS.Spec.keygen seed.toList,
-  sign := fun secretKey e message => leanXMSS.Spec.sign secretKey (↑e) message.toList,
-  verify := fun publicKey message signature => leanXMSS.Spec.verify publicKey message.toList signature }
+info: def leanXMSS.Spec.scheme : (b : Fin (leanXMSS.Spec.H + 1)) →
+  leanXMSS.Model.SignatureScheme (Vector UInt8 32) leanXMSS.Spec.Bytes leanXMSS.Spec.SecretKey (Fin (2 ^ ↑b))
+    (Vector UInt8 leanXMSS.Spec.MSG_LEN) leanXMSS.Spec.Bytes :=
+fun b =>
+  { sampleSeed := $ᵗ Vector UInt8 32, generateKeys := fun seed => leanXMSS.Spec.keygen seed.toList ↑b,
+    sign := fun secretKey e message => leanXMSS.Spec.sign secretKey (↑e) message.toList,
+    verify := fun publicKey message signature => leanXMSS.Spec.verify publicKey message.toList signature }
 -/
 #guard_msgs (whitespace := lax) in
 #print leanXMSS.Spec.scheme
 
-example : leanXMSS.Spec.scheme.generateKeys = fun seed ↦ leanXMSS.Spec.keygen seed.toList := rfl
-example : leanXMSS.Spec.scheme.sign =
-    fun sk (e : Fin (2 ^ leanXMSS.Spec.H)) (m : Vector UInt8 leanXMSS.Spec.MSG_LEN) ↦ leanXMSS.Spec.sign sk e m.toList :=
+example (b : Fin (leanXMSS.Spec.H + 1)) :
+    (leanXMSS.Spec.scheme b).generateKeys = fun seed ↦ leanXMSS.Spec.keygen seed.toList b := rfl
+example (b : Fin (leanXMSS.Spec.H + 1)) : (leanXMSS.Spec.scheme b).sign =
+    fun sk (e : Fin (2 ^ b.val)) (m : Vector UInt8 leanXMSS.Spec.MSG_LEN) ↦ leanXMSS.Spec.sign sk e m.toList :=
   rfl
-example : leanXMSS.Spec.scheme.verify = fun pk m signature ↦ leanXMSS.Spec.verify pk m.toList signature := rfl
+example (b : Fin (leanXMSS.Spec.H + 1)) :
+    (leanXMSS.Spec.scheme b).verify = fun pk m signature ↦ leanXMSS.Spec.verify pk m.toList signature := rfl
+-- The verifier is the same for every pruning.
+example (b b' : Fin (leanXMSS.Spec.H + 1)) : (leanXMSS.Spec.scheme b).verify = (leanXMSS.Spec.scheme b').verify :=
+  rfl
 
-/-! The key generation: the derivation of `P` and `SK.prf` (the tag, its padding to `N` bytes, the first and last
-leaf index), the one-time keys and the tree. -/
+/-! The key generation, pruned to the leaf indices below `2^b`: the derivation of `P` and `SK.prf` (the tag, its
+padding to `N` bytes, the first and last leaf index), the `2^b` one-time keys and the tree above them, and from level
+`b` up the spine: at each level the surrogate of node `1` and the node above. -/
 
 /--
-info: def leanXMSS.Spec.keygen : leanXMSS.Spec.Bytes → leanXMSS.Spec.Perm (leanXMSS.Spec.Bytes × leanXMSS.Spec.SecretKey) :=
-fun S => do
+info: def leanXMSS.Spec.keygen : leanXMSS.Spec.Bytes →
+  ℕ → leanXMSS.Spec.Perm (leanXMSS.Spec.Bytes × leanXMSS.Spec.SecretKey) :=
+fun S b => do
   let o ←
     leanXMSS.Spec.shake256
-        (leanXMSS.Spec.TAG ++ List.replicate 4 0 ++ leanXMSS.Spec.be 4 0 ++
-              leanXMSS.Spec.be 4 (2 ^ leanXMSS.Spec.H - 1) ++
+        (leanXMSS.Spec.TAG ++ List.replicate 4 0 ++ leanXMSS.Spec.be 4 0 ++ leanXMSS.Spec.be 4 (2 ^ b - 1) ++
             leanXMSS.Spec.adrs leanXMSS.Spec.KEYS ++
           S)
         (leanXMSS.Spec.N + 32)
   have P : List UInt8 := List.take leanXMSS.Spec.N o
   have prf : List UInt8 := List.drop leanXMSS.Spec.N o
-  let leaves ← List.mapM (fun e => leanXMSS.Spec.wotsPk P S e) (List.range (2 ^ leanXMSS.Spec.H))
-  let levels ← leanXMSS.Spec.merkle (leanXMSS.Spec.treeNode P) 0 leanXMSS.Spec.H leaves
+  let leaves ← List.mapM (fun e => leanXMSS.Spec.wotsPk P S e) (List.range (2 ^ b))
+  let kept ← leanXMSS.Spec.merkle (leanXMSS.Spec.treeNode P) 0 b leaves
+  let __do_lift ← leanXMSS.Spec.spine P S b ((kept.getD b []).getD 0 []) (leanXMSS.Spec.H - b)
+  have levels : List (List leanXMSS.Spec.Bytes) := kept.dropLast ++ __do_lift
   have root : leanXMSS.Spec.Bytes := (levels.getD leanXMSS.Spec.H []).getD 0 []
-  pure (P ++ root, { S := S, P := P, prf := prf, root := root, upper := List.drop leanXMSS.Spec.CACHED levels })
+  pure
+      (P ++ root,
+        { S := S, P := P, prf := prf, root := root, b := b, upper := List.drop (min leanXMSS.Spec.CACHED b) levels })
 -/
 #guard_msgs (whitespace := lax) in
 #print leanXMSS.Spec.keygen
 
+/--
+info: def leanXMSS.Spec.surrogate : leanXMSS.Spec.Bytes → leanXMSS.Spec.Bytes → ℕ → leanXMSS.Spec.Perm leanXMSS.Spec.Bytes :=
+fun P S z => (fun x => x.getD 0 []) <$> leanXMSS.Spec.secrets P S 1 (leanXMSS.Spec.adrs leanXMSS.Spec.SURROGATE 0 z 1)
+-/
+#guard_msgs (whitespace := lax) in
+#print leanXMSS.Spec.surrogate
+
+example (P S : leanXMSS.Spec.Bytes) (z : ℕ) (top : leanXMSS.Spec.Bytes) :
+    leanXMSS.Spec.spine P S z top 0 = pure [[top]] := rfl
+example (P S : leanXMSS.Spec.Bytes) (z : ℕ) (top : leanXMSS.Spec.Bytes) (k : ℕ) :
+    leanXMSS.Spec.spine P S z top (k + 1) = (do
+      let s ← leanXMSS.Spec.surrogate P S z
+      let up ← leanXMSS.Spec.treeNode P (z + 1) 0 (top ++ s)
+      return [top, s] :: (← leanXMSS.Spec.spine P S (z + 1) up k)) := rfl
+
 example : leanXMSS.Spec.TAG = "leanXMSS".toUTF8.toList := rfl
 example : leanXMSS.Spec.TAG.length + 4 + 4 + 4 = leanXMSS.Spec.N := by decide +kernel
+example : leanXMSS.Spec.SURROGATE = 8 := rfl
+
+/-! The signer refuses the leaf indices of a pruned key from `2^b` up. -/
+
+example (sk : leanXMSS.Spec.SecretKey) (e : ℕ) (m : leanXMSS.Spec.Bytes) (h : 2 ^ sk.b ≤ e) :
+    leanXMSS.Spec.sign sk e m = pure none := by
+  simp [leanXMSS.Spec.sign, h]
 
 /-! ## The parameters (`Scheme/Spec.lean`) -/
 
@@ -662,7 +700,8 @@ constructor:
 /-! ## The kernel checks every proof
 
 The command fails if the options of `lakefile.toml`, or the command line, turn the kernel's type checking
-off. -/
+off (`leanXMSS.lean` carries the same guard, and `lake comparator` replays every proof through the kernel
+in a sandbox independently of `lakefile.toml` or per-file options). -/
 
 run_cmd do
   if Lean.debug.skipKernelTC.get (← Lean.getOptions) then

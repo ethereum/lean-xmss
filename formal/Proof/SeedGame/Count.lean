@@ -20,6 +20,8 @@ key by key, and the verification's at most `verifyHashCalls` (`cleanSeedQueries_
 
 open OracleComp OracleSpec ENNReal
 
+attribute [local instance] leanXMSS.Generic.fullTree
+
 namespace leanXMSS.Security.Bridge
 
 open Seeded DeterministicSigning QueryCounting

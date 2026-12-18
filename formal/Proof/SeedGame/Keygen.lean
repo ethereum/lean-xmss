@@ -68,7 +68,7 @@ theorem evalDist_bind_of_map {α β γ : Type} {s : ProbComp α} {t : ProbComp �
   (h.symm.bind_left F).trans (.of_eq (bind_map_left _ _ _))
 
 theorem evalDist_samplePublicParameter : (Concrete.samplePublicParameter) =ᵈ ($ᵗ Digest) := by
-  unfold Concrete.samplePublicParameter
+  rw [Concrete.samplePublicParameter_eq]
   exact EvalDistEq.of_forall_prEvent_eq fun p =>
     SampleableType.prEvent_uniformSample_inst_irrel (α := Digest) _ _ p
 
@@ -87,9 +87,7 @@ theorem evalDist_sampleSecret_bind {γ : Type} (F : (LeafIndex → ChainIndex �
   have h := SampleableType.map_uniformSample_evalDistEq_of_bijective
     (α := LeafIndex → HashOutput) secretsOf_bijective
   have hsecret : Concrete.sampleSecret =ᵈ ($ᵗ (LeafIndex → ChainIndex → Digest)) := by
-    unfold Concrete.sampleSecret
-    exact EvalDistEq.of_forall_prEvent_eq fun p =>
-      SampleableType.prEvent_uniformSample_inst_irrel (α := LeafIndex → ChainIndex → Digest) _ _ p
+    rw [Concrete.sampleSecret_eq]
   exact h.trans hsecret.symm
 
 theorem evalDist_drop_randomizers {γ : Type} (X : ProbComp γ) :

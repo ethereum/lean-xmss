@@ -69,7 +69,7 @@ def otsScan (parameter : PublicParameter) (root : Digest) (key : LeafIndex) (mes
     | none => otsScan parameter root key message base attempts (trial + 1)
 
 /-- The secret-key tail of a signature at leaf `key` for codeword `w`: chain values and path. -/
-def signTail (sk : SecretKey) (key : LeafIndex) (w : Encoding) : m SigTail := do
+def signTail [Pruning] (sk : SecretKey) (key : LeafIndex) (w : Encoding) : m SigTail := do
   let secrets ← otsSecretsWithHash sk.parameter key sk.seed
   let values ← sequenceFin fun chainIdx =>
     chainWalkWithHash sk.parameter key chainIdx 0 (w chainIdx).val (secrets chainIdx)
@@ -93,15 +93,21 @@ theorem otsSignFromWithHash_eq_scan [LawfulMonad m] (parameter : PublicParameter
     | none => exact otsSignFromWithHash_eq_scan parameter root key seed message base attempts (trial + 1)
     | some w => simp
 
-/-- **The signer, factored.** `R0`, the public-key scan `otsScan`, then `signTail`. -/
-theorem signWithHash_eq_tail [LawfulMonad m] (sk : SecretKey) (key : LeafIndex) (message : Message) :
-    signWithHash (m := m) sk key message = (do
+/-- **The signer, factored.** Nothing from leaf index `2^b` on; below, `R0`, the public-key scan
+`otsScan`, then `signTail`. -/
+theorem signWithHash_eq_tail [Pruning] [LawfulMonad m] (sk : SecretKey) (key : LeafIndex)
+    (message : Message) :
+    signWithHash (m := m) sk key message =
+      if 2 ^ keptHeight ≤ key.val then pure none else (do
       let base ← randomizerBaseWithHash sk.prfKey sk.parameter message key
       let some (r, w) ← otsScan sk.parameter sk.root key message base randomizerAttemptLimit 0
         | return none
       let tail ← signTail sk key w
       return some ⟨key, r, tail.1, tail.2⟩) := by
-  unfold signWithHash otsSignWithHash signTail
+  unfold signWithHash
+  split
+  · rfl
+  unfold otsSignWithHash signTail
   simp only [bind_assoc]
   refine bind_congr fun base => ?_
   rw [otsSignFromWithHash_eq_scan]
@@ -115,7 +121,7 @@ end Factor
 
 /-! ## The game -/
 
-variable {N : ℕ}
+variable [Pruning] {N : ℕ}
 
 /-- Ask the key oracle for the base randomizer `R0` of `(u, e, m)`. -/
 def askBase (u : Fin N) (e : LeafIndex) (m : Message) : OracleComp (GameSpec N) Randomizer :=
@@ -136,9 +142,11 @@ theorem simulateQ_liftWorld {α : Type} {m : Type → Type} [Monad m] [LawfulMon
   rw [simulateQ_comp]
   exact congrArg (fun h => simulateQ h x) (funext fun t => simulateQ_spec_query _ _)
 
-/-- Sign `(e, m)` for user `u` under public key `pk` via `askBase`, `otsScan`, and `askTail`. -/
+/-- Sign `(e, m)` for user `u` under public key `pk` via `askBase`, `otsScan`, and `askTail`; nothing
+from leaf index `2^b` on. -/
 def signVia (pk : PublicKey) (u : Fin N) (e : LeafIndex) (m : Message) :
-    OracleComp (GameSpec N) (Option (Signature × Encoding)) := do
+    OracleComp (GameSpec N) (Option (Signature × Encoding)) :=
+  if 2 ^ keptHeight ≤ e.val then pure none else do
   let base ← askBase u e m
   let some (r, w) ← liftWorld (simulateQ uHash
       (otsScan (m := OracleComp SchemeHashSpec) pk.parameter pk.root e m base

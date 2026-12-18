@@ -8,6 +8,8 @@ Checks:
 - the message context and tag are the same in formal/Scheme/Spec.lean, evm/xmss.py, and scripts/scheme.py;
 - the address types are the same in formal/Scheme/Spec.lean, evm/xmss.py, and scripts/scheme.py;
 - formal/StatementsCheck.lean matches scripts/scheme.py;
+- formal/comparator.json matches the headline theorems in formal/AxiomsCheck.lean and formal/Challenge.lean;
+- formal/lakefile.toml and formal/**/*.lean do not enable debug.skipKernelTC;
 - evm/xmss.py, evm/asm/main.eas, and evm/src/LeanXmss.sol parameters match scripts/scheme.py;
 - evm/xmss.py verifies the shared KAT vector in evm/test/LeanXmss.t.sol;
 - `make -C evm check` passes (geas formatting, zero stack-comment warnings, bytecode/*.hex match asm/*.eas);
@@ -16,6 +18,7 @@ Checks:
 Does not run `lake build` or `forge test`.
 """
 
+import json
 import os
 import re
 import subprocess
@@ -74,7 +77,8 @@ ctx_pad = len(xmss.CONTEXT) - len(ctx_text)
 check(xmss.CONTEXT == ctx_text.encode() + bytes(ctx_pad), "CONTEXT has non-trailing NUL bytes")
 ctx_expr = f'"{ctx_text}".toUTF8.toList' + (f" ++ List.replicate {ctx_pad} 0" if ctx_pad else "")
 figures = {
-    "BITS": S.BITS, "KEYGEN": S.keygen(), "VERIFY": S.VERIFY,
+    "BITS": S.BITS, "H1": S.H + 1,
+    "KEYGEN": S.KEYGEN_FORMULA, "VERIFY": S.VERIFY,
     "SIGN_WITHIN": S.sign_within(160),
     "PARAMETERS": "".join(f"example : leanXMSS.Spec.{f} = {v} := rfl\n" for f, v in parameters.items())
     + f"example : leanXMSS.Spec.CONTEXT = {ctx_expr} := rfl\n"
@@ -95,6 +99,36 @@ if "--write" in sys.argv:
 now = read("formal", "StatementsCheck.lean") if os.path.exists(os.path.join(ROOT, "formal", "StatementsCheck.lean")) else ""
 if now != statements:
     check(False, "formal/StatementsCheck.lean is stale: run `python3 scripts/check.py --write`")
+
+# ---------------------------------------------------------------- formal/comparator.json & Challenge.lean
+
+comp_cfg = json.loads(read("formal", "comparator.json"))
+comp_theorems = comp_cfg.get("theorem_names", [])
+axioms_src = read("formal", "AxiomsCheck.lean")
+headline_theorems = re.findall(r"^#print axioms (leanXMSS\.[A-Za-z0-9_]+)\s*$", axioms_src, re.M)
+check(comp_theorems == headline_theorems,
+      f"formal/comparator.json theorem_names ({comp_theorems}) do not match headline theorems in formal/AxiomsCheck.lean ({headline_theorems})")
+challenge_src = read("formal", "Challenge.lean")
+for thm in comp_theorems:
+    short = thm.removeprefix("leanXMSS.")
+    check(re.search(rf"^theorem\s+{re.escape(short)}\b", challenge_src, re.M) is not None,
+          f"formal/Challenge.lean is missing `theorem {short}` from formal/comparator.json")
+
+# Check that debug.skipKernelTC is not enabled in formal/lakefile.toml or any Lean source file.
+check("skipKernelTC" not in read("formal", "lakefile.toml"),
+      "formal/lakefile.toml mentions skipKernelTC")
+for dirpath, dirnames, filenames in os.walk(os.path.join(ROOT, "formal")):
+    dirnames[:] = [d for d in dirnames if d != ".lake"]
+    for fn in filenames:
+        if not fn.endswith(".lean"):
+            continue
+        rel = os.path.relpath(os.path.join(dirpath, fn), ROOT)
+        src = open(os.path.join(dirpath, fn)).read()
+        if rel in ("formal/StatementsCheck.lean", "formal/leanXMSS.lean"):
+            check(re.search(r"set_option\s+debug\.skipKernelTC\b", src) is None,
+                  f"{rel} sets debug.skipKernelTC")
+        else:
+            check("skipKernelTC" not in src, f"{rel} mentions skipKernelTC")
 
 # ---------------------------------------------------------------- evm/ parameters, KAT, assembly, bytecode & wrapper
 

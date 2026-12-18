@@ -163,7 +163,7 @@ theorem simulateQ_splitImpl_liftM (p : ProbComp α) :
 /-- **The experiment of `N` users in the unified oracle.** The experiment of `N` users of
 `schemeWithHash` is won with the probability that its game, run through `splitImpl`, is won under
 the unified lazy oracle. -/
-theorem prob_romExperiment_eq_unified {N : ℕ}
+theorem prob_romExperiment_eq_unified [Pruning] {N : ℕ}
     (main : (Fin N → PublicKey) →
       OracleComp (SWorld + ((Fin N × SigningRequest) →ₒ Option Signature)) (Fin N × Forgery)) :
     Pr{let r ← romExperiment xofPrefix (schemeWithHash.users N) main}[r.1 = true] =

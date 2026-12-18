@@ -139,17 +139,29 @@ theorem globalChainInputProbe?_eq_none_of_tweakableHashInput
 
 abbrev GlobalChainEdgeIndex := ChainIndex × ChainEdgeIndex
 
-noncomputable local instance globalPresamplingSampleableTable :
+noncomputable opaque globalPresamplingSampleableTableOpaque :
     SampleableType (GlobalChainValueIndex → Digest) :=
   SampleableType.ofFintype (GlobalChainValueIndex → Digest)
 
-noncomputable local instance globalPresamplingSampleableSeeds :
+noncomputable local instance globalPresamplingSampleableTable :
+    SampleableType (GlobalChainValueIndex → Digest) :=
+  globalPresamplingSampleableTableOpaque
+
+noncomputable opaque globalPresamplingSampleableSeedsOpaque :
     SampleableType (ChainKey → ChainIndex → Digest) :=
   SampleableType.ofFintype (ChainKey → ChainIndex → Digest)
 
-noncomputable local instance globalPresamplingSampleableEdges :
+noncomputable local instance globalPresamplingSampleableSeeds :
+    SampleableType (ChainKey → ChainIndex → Digest) :=
+  globalPresamplingSampleableSeedsOpaque
+
+noncomputable opaque globalPresamplingSampleableEdgesOpaque :
     SampleableType (GlobalChainEdgeIndex → Digest) :=
   SampleableType.ofFintype (GlobalChainEdgeIndex → Digest)
+
+noncomputable local instance globalPresamplingSampleableEdges :
+    SampleableType (GlobalChainEdgeIndex → Digest) :=
+  globalPresamplingSampleableEdgesOpaque
 
 structure ProgrammedGlobalChainKeygenView where
   publicKey : PublicKey
@@ -516,17 +528,25 @@ theorem globalChainEdgeOutputTableOfTape_map
   finiteTableOfTape_map globalTrajectoryEdgeOrder
     globalTrajectoryEdgeOrder_nodup mem_globalTrajectoryEdgeOrder table
 
-noncomputable local instance outputTableSampleable :
+noncomputable opaque outputTableSampleableOpaque :
     SampleableType GlobalChainEdgeOutputTable :=
   SampleableType.ofFintype GlobalChainEdgeOutputTable
 
+noncomputable local instance outputTableSampleable :
+    SampleableType GlobalChainEdgeOutputTable :=
+  outputTableSampleableOpaque
+
 noncomputable local instance secretTableSampleable :
     SampleableType (ChainKey → ChainIndex → Digest) :=
-  SampleableType.ofFintype (ChainKey → ChainIndex → Digest)
+  globalPresamplingSampleableSeedsOpaque
+
+noncomputable opaque highTableSampleableOpaque :
+    SampleableType (GlobalChainEdgeIndex → Residual) :=
+  SampleableType.ofFintype (GlobalChainEdgeIndex → Residual)
 
 noncomputable local instance highTableSampleable :
     SampleableType (GlobalChainEdgeIndex → Residual) :=
-  SampleableType.ofFintype (GlobalChainEdgeIndex → Residual)
+  highTableSampleableOpaque
 
 noncomputable def globalChainValueTableOfRandomness
     (randomness : (ChainKey → ChainIndex → Digest) ×

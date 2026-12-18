@@ -22,6 +22,8 @@ namespace leanXMSS.MultiUser.Core
 open leanXMSS.HashSig leanXMSS.MultiUser leanXMSS.MultiUser.Sim leanXMSS.MultiUser.Hidden
   leanXMSS.MultiUser.Cover RandomOracleModel
 
+variable [leanXMSS.Generic.Pruning]
+
 variable {N : ℕ}
 
 /-! ## A table is its seeds and its labels -/

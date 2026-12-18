@@ -28,11 +28,10 @@ noncomputable local instance : SampleableType Randomness :=
 
 /-- `rho`, fresh per attempt. -/
 noncomputable def signingRandomness : ProbComp Randomness :=
-  $ᵗ Randomness
+  kernelOpaque ($ᵗ Randomness)
 
-/-- At most `attempts` attempts with the randomizers `base + trial, base + trial + 1, ...`, stopping
-at the first that encodes. -/
-def precomputedSignBoundedAttempts (secretKey : SecretKey) (leafIndex : LeafIndex)
+/-- Underlying structurally recursive definition of `precomputedSignBoundedAttempts`. -/
+def precomputedSignBoundedAttemptsAux (secretKey : SecretKey) (leafIndex : LeafIndex)
     (message : Message) (base : Randomness) :
     Nat → Nat → OracleComp OracleWorld (Option Signature)
   | 0, _ => pure none
@@ -42,7 +41,36 @@ def precomputedSignBoundedAttempts (secretKey : SecretKey) (leafIndex : LeafInde
           OracleComp HashSpec (Option Signature))
       match result with
       | some signature => pure (some signature)
-      | none => precomputedSignBoundedAttempts secretKey leafIndex message base attempts (trial + 1)
+      | none => precomputedSignBoundedAttemptsAux secretKey leafIndex message base attempts (trial + 1)
+
+/-- At most `attempts` attempts with the randomizers `base + trial, base + trial + 1, ...`, stopping
+at the first that encodes. -/
+noncomputable def precomputedSignBoundedAttempts (secretKey : SecretKey) (leafIndex : LeafIndex)
+    (message : Message) (base : Randomness) :
+    Nat → Nat → OracleComp OracleWorld (Option Signature) :=
+  kernelOpaque (precomputedSignBoundedAttemptsAux secretKey leafIndex message base)
+
+theorem precomputedSignBoundedAttempts_eq_aux (secretKey : SecretKey) (leafIndex : LeafIndex)
+    (message : Message) (base : Randomness) :
+    precomputedSignBoundedAttempts secretKey leafIndex message base =
+      precomputedSignBoundedAttemptsAux secretKey leafIndex message base :=
+  kernelOpaque_eq _
+
+theorem precomputedSignBoundedAttempts_zero_eq (secretKey : SecretKey) (leafIndex : LeafIndex)
+    (message : Message) (base : Randomness) (trial : Nat) :
+    precomputedSignBoundedAttempts secretKey leafIndex message base 0 trial = pure none := by
+  rw [precomputedSignBoundedAttempts_eq_aux]; rfl
+
+theorem precomputedSignBoundedAttempts_succ_eq (secretKey : SecretKey) (leafIndex : LeafIndex)
+    (message : Message) (base : Randomness) (attempts trial : Nat) :
+    precomputedSignBoundedAttempts secretKey leafIndex message base (attempts + 1) trial = (do
+      let result ← liftM
+        (precomputedSignAttempt secretKey leafIndex message (base + BitVec.ofNat randomnessBits trial) :
+          OracleComp HashSpec (Option Signature))
+      match result with
+      | some signature => pure (some signature)
+      | none => precomputedSignBoundedAttempts secretKey leafIndex message base attempts (trial + 1)) := by
+  simp only [precomputedSignBoundedAttempts_eq_aux]; rfl
 
 /-- `Sig(sk, idx, m)`: a uniform randomizer base `R0`, then at most `A_max` trials `R0 + c`. The
 once-per-leaf-index discipline is the game's, in `SigningTranscript.Valid`. -/
@@ -63,10 +91,10 @@ noncomputable local instance : SampleableType (LeafIndex → ChainIndex → Dige
   SampleableType.ofFintype (LeafIndex → ChainIndex → Digest)
 
 noncomputable def samplePublicParameter : ProbComp PublicParameter :=
-  $ᵗ PublicParameter
+  kernelOpaque ($ᵗ PublicParameter)
 
 noncomputable def sampleSecret : ProbComp (LeafIndex → ChainIndex → Digest) :=
-  $ᵗ (LeafIndex → ChainIndex → Digest)
+  kernelOpaque ($ᵗ (LeafIndex → ChainIndex → Digest))
 
 /-- `Gen`: sample the parameter and the secrets, compute the root through the oracle, and store every chain value and node as the replay of that computation. -/
 noncomputable def precomputedKeygen :

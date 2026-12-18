@@ -213,6 +213,49 @@ theorem runs_merkle {P : Bytes} (first : ℕ) (hP : P.length = N) :
     · rw [hh.2, merkleCalls, hl.2.2, hl.2.1, sum_map_const, List.length_range, Nat.mul_one,
         Nat.add_zero, Nat.div_div_eq_div_mul, Nat.pow_succ]
 
+/-- The levels `0` to `h ≤ b` above `2^b` leaves: `2^b - 2^(b - h)` nodes. -/
+theorem merkleCalls_pow (b : ℕ) : ∀ h, h ≤ b → merkleCalls (2 ^ b) h = 2 ^ b - 2 ^ (b - h)
+  | 0, _ => by simp [merkleCalls]
+  | h + 1, hh => by
+    rw [merkleCalls, merkleCalls_pow b h (by omega)]
+    have hpow : (2 : ℕ) ^ b = 2 ^ (h + 1) * 2 ^ (b - (h + 1)) := by
+      rw [← pow_add]; congr 1; omega
+    have hpow' : (2 : ℕ) ^ (b - h) = 2 * 2 ^ (b - (h + 1)) := by
+      rw [← pow_succ']; congr 1; omega
+    rw [hpow', hpow, Nat.mul_div_cancel_left _ (by positivity)]
+    have : 2 * 2 ^ (b - (h + 1)) ≤ 2 ^ (h + 1) * 2 ^ (b - (h + 1)) :=
+      Nat.mul_le_mul_right _ (by
+        calc 2 = 2 ^ 1 := rfl
+          _ ≤ 2 ^ (h + 1) := Nat.pow_le_pow_right (by norm_num) (by omega))
+    omega
+
+/-- A surrogate: one call, `N` bytes. -/
+theorem runs_surrogate {P S : Bytes} (z : ℕ) (hP : P.length = N) (hS : S.length = 32) :
+    Runs (surrogate P S z) fun v n ↦ v.length = N ∧ n = 1 :=
+  Runs.map <| (runs_secrets 1 hP hS (adrs_length _ _ _ _)).mono fun v _ h ↦ ⟨by
+    obtain ⟨x, rfl⟩ : ∃ x, v = [x] := List.length_eq_one_iff.mp h.1
+    exact h.2.1 x (List.mem_singleton_self x), by rw [h.2.2]; rfl⟩
+
+/-- The spine of `k` levels below the root: a surrogate and a node per level, `2 k` calls. -/
+theorem runs_spine {P S : Bytes} (hP : P.length = N) (hS : S.length = 32) :
+    ∀ (k z : ℕ) (top : Bytes), top.length ≤ N →
+      Runs (spine P S z top k) fun levels n ↦ (∀ lvl ∈ levels, ∀ v ∈ lvl, v.length ≤ N) ∧
+        n = 2 * k
+  | 0, _, top, ht => Runs.pure _ ⟨by simpa using ht, rfl⟩
+  | k + 1, z, top, ht => by
+    rw [spine]
+    refine (runs_surrogate z hP hS).bind fun s n hs ↦
+      (runs_treeNode (z + 1) 0 hP (by rw [List.length_append, hs.1]; omega)).bind fun up m hu ↦
+        (runs_spine hP hS k (z + 1) up hu.1.le).bind fun levels l hl ↦ Runs.pure _ ⟨?_, ?_⟩
+    · intro lvl hlvl v hv
+      rcases List.mem_cons.mp hlvl with rfl | hlvl
+      · rcases List.mem_pair.mp hv with rfl | rfl
+        · exact ht
+        · exact hs.1.le
+      · exact hl.1 lvl hlvl v hv
+    · rw [hs.2, hu.2, hl.2]
+      ring
+
 /-- A climb along a path of siblings of at most `N` bytes: one call per sibling. -/
 theorem runs_climb {P value : Bytes} (e : ℕ) (path : List Bytes) (hP : P.length = N)
     (hv : value.length = N) (hpath : ∀ s ∈ path, s.length ≤ N) :

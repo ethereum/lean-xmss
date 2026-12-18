@@ -20,8 +20,9 @@ open OracleComp OracleSpec ENNReal
 /-!
 ## leanXMSS
 
-The scheme of `Scheme/Spec.lean`: one Merkle tree of height 32 over the `2^32` WOTS+C
-one-time keys. A leaf index `idx < 2^32` signs with key `idx`.
+The scheme of `Scheme/Spec.lean`: one Merkle tree of height 32 over WOTS+C one-time keys, pruned to
+the leaf indices below `2^b` (`Pruning`, `b = keptHeight ≤ 32`). A leaf index `idx < 2^b` signs with
+key `idx`; node `1` of each level `z ≥ b` is a surrogate, read from the seed.
 
 * WOTS+C: 80 chains of 4 positions. A 20-byte digest is read as 80 base-4 digits, each byte's most
   significant digit first (FIPS 205's `base_2b`), one per chain; it is a codeword when they sum to
@@ -34,8 +35,9 @@ one-time keys. A leaf index `idx < 2^32` signs with key `idx`.
   derive with SHAKE256 over the same `π` (`xofHash`).
 * The secret key is the 32-byte seed `S` with what key generation derives from it.
   `P || SK.prf = SHAKE256(T || A_keys || S)` read to `20 + 32` bytes, `T` the scheme's name and the
-  key's first and last leaf index, `0` and `2^32 - 1` (`keysTag`); the starts of key `e`'s chains
-  are `SHAKE256(P || A_prf(e) || S)` read to `20 · 80` bytes.
+  key's first and last leaf index, `0` and `2^b - 1` (`keysTag`); the starts of key `e`'s chains
+  are `SHAKE256(P || A_prf(e) || S)` read to `20 · 80` bytes, and the surrogate of level `z` is
+  `SHAKE256(P || A_surrogate(z) || S)` read to `20` bytes.
 * The digest of `M` at leaf index `e` under the randomizer `R` is the first 20 bytes of
   `H(R || P || root || M' || BE_32(e))`, 124 bytes, `M'` FIPS 205's pure framing of `M` under the
   18-byte context (`frame`). Signing: `R0 = Truncate_20(H(SK.prf || P || M' || BE_32(e)))`, then
@@ -56,6 +58,14 @@ def targetSum : Nat := 160
 /-- `h`, the height of the tree. -/
 def logLifetime : Nat := 32
 def lifetime : Nat := 2 ^ logLifetime
+
+/-- The pruning of a key: it signs at the leaf indices below `2^keptHeight`, and the subtree at node
+`1` of each level `z ≥ keptHeight` is a surrogate. `keptHeight = logLifetime` is the whole tree. -/
+class Pruning where
+  keptHeight : Nat
+  keptHeight_le : keptHeight ≤ logLifetime
+
+export Pruning (keptHeight keptHeight_le)
 /-- Randomizer trials per one-time signature, `A_max`. -/
 def randomizerAttemptLimit : Nat := 2 ^ 32
 
@@ -68,7 +78,7 @@ abbrev Encoding := ChainIndex → WinternitzDigit
 
 /-- The secret key: the seed `S`, from which every secret derives, and what key generation derived
 from it, the public parameter `P`, the randomizer's secret `SK.prf` and the root. The deployed key
-also holds levels 10 to 32 of the tree, hashes that this signer computes again. -/
+also holds levels from `min 10 b` up of the tree, hashes that this signer computes again. -/
 structure SecretKey where
   seed : MasterSeed
   parameter : PublicParameter
@@ -129,30 +139,37 @@ def hashDomainFields : HashDomain → AddressFields
 
 /-- `"leanXMSS" || 0^4 || BE_32(first) || BE_32(last)`, the 20 bytes that sit where `P` sits in
 the keys' derivation: the scheme's name and the key's first and last leaf index, `0` and
-`2^32 - 1`. -/
-def keysTag : HashInput :=
+`2^b - 1`. -/
+def keysTag [Pruning] : HashInput :=
   [0x6c, 0x65, 0x61, 0x6e, 0x58, 0x4d, 0x53, 0x53, 0, 0, 0, 0] ++ bigEndianBytes 4 (BitVec.ofNat 32 0) ++
-    bigEndianBytes 4 (BitVec.ofNat 32 (lifetime - 1))
+    bigEndianBytes 4 (BitVec.ofNat 32 (2 ^ keptHeight - 1))
 
-/-- The secret seed's derivations: the keys `P || SK.prf`, and the chain starts of a one-time
-key. -/
+/-- The secret seed's derivations: the keys `P || SK.prf`, the chain starts of a one-time key, and
+the surrogate of node `1` of a level. -/
 inductive KeygenDomain where
   | keys
   | oneTimeKey (key : LeafIndex)
+  | surrogate (level : Nat)
 deriving DecidableEq
 
-/-- Type `9` is the keys'; type `5` is FIPS 205's chain start. -/
+/-- Type `9` is the keys'; type `5` is FIPS 205's chain start; type `8` a surrogate's, with its level
+and node `1` in the two words. -/
 def keygenDomainFields : KeygenDomain → AddressFields
   | .keys => addressFields 9 0 0 0
   | .oneTimeKey key => addressFields 5 key 0 0
+  | .surrogate level => addressFields 8 0 level 1
 
 /-- `keysTag || A_keys || S`, 74 bytes: the input of the keys' derivation. -/
-def keysInput (seed : MasterSeed) : HashInput :=
+def keysInput [Pruning] (seed : MasterSeed) : HashInput :=
   keysTag ++ addressBytes (keygenDomainFields .keys) ++ littleEndianBytes 32 seed
 
 /-- `P || A_prf(e) || S`, 74 bytes: the input of the chain starts of key `e`. -/
 def secretsInput (parameter : PublicParameter) (key : LeafIndex) (seed : MasterSeed) : HashInput :=
   thInput parameter (keygenDomainFields (.oneTimeKey key)) (littleEndianBytes 32 seed)
+
+/-- `P || A_surrogate(z) || S`, 74 bytes: the input of the surrogate of level `z`. -/
+def surrogateInput (parameter : PublicParameter) (level : Nat) (seed : MasterSeed) : HashInput :=
+  thInput parameter (keygenDomainFields (.surrogate level)) (littleEndianBytes 32 seed)
 
 /-- `P`, the first 20 bytes of the keys' derivation. -/
 def keyParameter (keys : XofOutput) : PublicParameter := keys.extractLsb' 0 digestBits
@@ -196,7 +213,7 @@ def th (parameter : PublicParameter) (fields : AddressFields) (payload : HashInp
   return truncateHash (← keccakHash π (thInput parameter fields payload))
 
 /-- `P || SK.prf = SHAKE256(keysTag || A_keys || S)`, read to `20 + 32` bytes. -/
-def deriveKeys (seed : MasterSeed) : m (PublicParameter × PrfKey) := do
+def deriveKeys [Pruning] (seed : MasterSeed) : m (PublicParameter × PrfKey) := do
   let keys ← xofHash π (keysInput seed) .keys
   return (keyParameter keys, keyPrf keys)
 
@@ -336,30 +353,39 @@ def otsSign (parameter : PublicParameter) (prfKey : PrfKey) (root : Digest) (key
   let randomizerBase ← randomizerBaseOf π prfKey parameter message key
   otsSignFrom π parameter root key seed message randomizerBase randomizerAttemptLimit 0
 
-/-- Node `nodeIndex` at level `level` of the tree, from the one-time keys below it: node `j` of
-level `level` is above the leaf indices `idx` with `idx / 2^level = j`. -/
-def treeNode (parameter : PublicParameter) (seed : MasterSeed) : Nat → Nat → m Digest :=
-  buildTree (fun nodeIndex ↦ do
+/-- The surrogate of node `1` of level `z`, `SHAKE256(P || A_surrogate(z) || S)` read to `20`
+bytes. -/
+def surrogate (parameter : PublicParameter) (seed : MasterSeed) (level : Nat) : m Digest := do
+  let output ← xofHash π (surrogateInput parameter level seed) .surrogate
+  return secretOf 0 output
+
+/-- Node `nodeIndex` at level `level` of the pruned tree: the surrogate at node `1` of a level from
+`b` up, and otherwise the node from the one-time keys below it: node `j` of level `level` is above
+the leaf indices `idx` with `idx / 2^level = j`. -/
+def treeNode [Pruning] (parameter : PublicParameter) (seed : MasterSeed) : Nat → Nat → m Digest :=
+  buildTree keptHeight (surrogate π parameter seed) (fun nodeIndex ↦ do
       let key : LeafIndex := ⟨nodeIndex % lifetime, Nat.mod_lt _ (by decide)⟩
       leafHash π parameter key (← oneTimePublicKey π parameter key seed))
     fun level nodeIndex ↦ tweakableHash π parameter (.node (level + 1) nodeIndex)
 
 /-- The path of key `e`: at each level, the sibling of the node above `e`. -/
-def treePath (parameter : PublicParameter) (seed : MasterSeed) (key : LeafIndex) :
+def treePath [Pruning] (parameter : PublicParameter) (seed : MasterSeed) (key : LeafIndex) :
     m (Fin logLifetime → Digest) :=
   sequenceFin fun level =>
     treeNode π parameter seed level.val (Nat.xor (key.val / 2 ^ level.val) 1)
 
 /-- `Gen`: derive `P` and `SK.prf` from the seed `S` and build the tree; the secret key keeps `S`,
 `P`, `SK.prf` and the root. -/
-def keygenFromSeed (seed : MasterSeed) : m (PublicKey × SecretKey) := do
+def keygenFromSeed [Pruning] (seed : MasterSeed) : m (PublicKey × SecretKey) := do
   let (parameter, prfKey) ← deriveKeys π seed
   let root ← treeNode π parameter seed logLifetime 0
   return (⟨root, parameter⟩, ⟨seed, parameter, prfKey, root⟩)
 
-/-- `Sign` at leaf index `idx`: key `idx` signs `m`, and the signature carries the key's path. -/
-def sign (secretKey : SecretKey) (leafIndex : LeafIndex) (message : Message) :
+/-- `Sign` at leaf index `idx < 2^b`: key `idx` signs `m`, and the signature carries the key's path.
+At a leaf index from `2^b` on it returns nothing. -/
+def sign [Pruning] (secretKey : SecretKey) (leafIndex : LeafIndex) (message : Message) :
     m (Option Signature) := do
+  if 2 ^ keptHeight ≤ leafIndex.val then return none
   let some (randomizer, values) ← otsSign π secretKey.parameter secretKey.prfKey secretKey.root
       leafIndex secretKey.seed message | return none
   let path ← treePath π secretKey.parameter secretKey.seed leafIndex
@@ -398,7 +424,7 @@ open leanXMSS.Model leanXMSS.Transfer leanXMSS.Transfer.SufCma
 /-- leanXMSS in the generic SUF-CMA game, over `π` (`queryPermutation`): the seed, key generation,
 the signer of a request, the verifier, and the winning condition: a valid transcript without the
 forgery (`SignerReturnedForgery`). -/
-noncomputable def sufCmaScheme :
+noncomputable def sufCmaScheme [Pruning] :
     Scheme MasterSeed PublicKey SecretKey SigningRequest (Option Signature) Forgery where
   sampleSeed := sampleMasterSeed
   generateKeys := KeyGenerationAndSigning.keygenFromSeed queryPermutation

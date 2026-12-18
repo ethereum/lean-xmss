@@ -308,6 +308,16 @@ theorem keyPrf_xofPrefix_keys (y : XofOutput) :
     simp [xofBytes, digestBits] at hk ⊢; omega
   simp [hlt2, Nat.testBit_mod_two_pow, hlt, BitVec.getElem_eq_testBit_toNat]
 
+theorem secretOf_xofPrefix_surrogate (y : XofOutput) :
+    secretOf 0 (xofPrefix .surrogate y) = secretOf 0 y := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro k hk
+  simp only [secretOf, xofPrefix, BitVec.getLsbD_extractLsb', hk, decide_true, Bool.true_and,
+    Nat.mul_zero, Nat.zero_add, BitVec.getLsbD_ofNat]
+  have hlt : k < 8 * XofRead.surrogate.bytes := by simp [XofRead.bytes, digestBits] at hk ⊢; omega
+  have hlt2 : k < 8 * xofBytes := by simp [xofBytes, digestBits] at hk ⊢; omega
+  simp [hlt2, Nat.testBit_mod_two_pow, hlt, BitVec.getElem_eq_testBit_toNat]
+
 theorem xofPrefix_chains (y : XofOutput) : xofPrefix .chains y = y := by
   apply BitVec.eq_of_toNat_eq
   simp only [xofPrefix, XofRead.bytes, BitVec.toNat_ofNat]

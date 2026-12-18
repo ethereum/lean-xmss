@@ -1,8 +1,9 @@
 """leanXMSS in Python, reference signer used to produce the EVM test vectors. It is not the specification: that is
 formal/Scheme/Spec.lean, which this file follows definition by definition. `keygen_range` makes a pruned
 key, over a range of leaf indices, the subtrees outside it replaced by surrogate nodes; it is outside the
-specification, whose key, over every leaf index, hashes 2^32 one-time keys. `python3 evm/xmss.py` signs
-and verifies one message with a key over 2^10 leaf indices, in a few minutes."""
+specification, whose key, over every leaf index, hashes 2^32 one-time keys. A seed makes one key: never call
+`keygen_range` twice with one seed, not even with another range. `python3 evm/xmss.py` signs and verifies one
+message with a key over 2^10 leaf indices, in a few minutes."""
 
 N = 20                  # bytes of a hash value, of the public parameter and of the randomizer
 V, W, T = 80, 4, 160    # WOTS+C: V chains of W positions (2-bit digits), digits of sum T
@@ -169,7 +170,8 @@ def merkle(P, first, leaves, height, other=None):
 
 def keygen_range(S, first, last):
     """A key over the leaf indices first..last: the subtrees outside are surrogates, read from SHAKE256 of the seed,
-    and P binds the range. Over every leaf index it is the specification's key, which hashes 2^32 one-time keys."""
+    and P binds the range. Over every leaf index it is the specification's key, which hashes 2^32 one-time keys.
+    S must be fresh: one seed, one key, whatever the range."""
     assert len(S) == 32 and 0 <= first <= last < 2**H
     P, prf = keys(S, first, last)
 

@@ -23,6 +23,8 @@ generation and verification unchanged.
 
 open OracleComp OracleSpec
 
+attribute [local instance] leanXMSS.Generic.fullTree
+
 namespace leanXMSS.Security.Seeded
 
 noncomputable def signRequestEquiv : SignRequest ≃ (LeafIndex × Message) where

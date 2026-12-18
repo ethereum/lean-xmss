@@ -25,6 +25,8 @@ open leanXMSS.HashSig leanXMSS.Generic leanXMSS.Generic.Verification
   leanXMSS.HashSig.OverPermutation leanXMSS.MultiUser leanXMSS.MultiUser.Sim
   leanXMSS.MultiUser.Hidden leanXMSS.MultiUser.Cover RandomOracleModel
 
+variable [leanXMSS.Generic.Pruning]
+
 attribute [local irreducible] Codeword.decode sequenceFin walkChain foldPath buildTree
   chainCount logLifetime lifetime randomizerAttemptLimit otsSignFromWithHash
 
@@ -32,10 +34,12 @@ variable {N : ℕ}
 
 /-! ## Multi-user ROM forgery bound -/
 
-/-- Multi-user ROM forgery bound for `N` users and `qH` total hash calls (adversary + verifier). -/
+/-- Multi-user ROM forgery bound for `N` users and `qH` total hash calls (adversary + verifier): a
+hash call claims or aims at digests (`2 / 2^160`, and `2 / 2^320` for each pair of users with one
+public parameter) or claims one of the `N` seeds or randomizer secrets (`N / 2^256`), not both. -/
 noncomputable def forgeryBound (N qH : ℕ) : ℝ≥0∞ :=
   ((N * (N - 1) / 2 : ℕ) : ℝ≥0∞) * (1 / 2 ^ 256 + (1 + (322 * 2 ^ 32 : ℕ)) / 2 ^ 320) +
-    (2 / 2 ^ 160 + 2 * ((N * (N - 1) / 2 : ℕ) : ℝ≥0∞) / 2 ^ 320 + (N : ℝ≥0∞) / 2 ^ 256) * qH
+    (max (2 / 2 ^ 160) ((N : ℝ≥0∞) / 2 ^ 256) + 2 * ((N * (N - 1) / 2 : ℕ) : ℝ≥0∞) / 2 ^ 320) * qH
 
 /-! ## Helpers -/
 
@@ -62,7 +66,7 @@ theorem expectedValue_mul_const {α : Type} (c : ProbComp α) (f : α → ℝ≥
 theorem two_div_digestBits_le_stepBound (pk : Fin N → PublicKey) :
     (2 : ℝ≥0∞) / 2 ^ digestBits ≤ stepBound pk := by
   unfold stepBound
-  refine le_trans ?_ le_self_add
+  refine le_trans ?_ (le_max_left _ _)
   refine ENNReal.div_le_div_right ?_ _
   have h1 : (1 : ℝ≥0∞) ≤ ((1 + sharedPairs pk : ℕ) : ℝ≥0∞) := by
     exact_mod_cast Nat.le_add_right 1 (sharedPairs pk)
@@ -175,19 +179,24 @@ theorem expectedValue_stepBound_lazy_le :
     expectedValue ((simulateQ (lazySim (builder N).graph)
         (sequenceFin fun u : Fin N => revealPublicKey u)).run (State.init, Hidden.State.init ∅))
         (fun w => stepBound w.1) ≤
-      2 / 2 ^ 160 + 2 * ((N * (N - 1) / 2 : ℕ) : ℝ≥0∞) / 2 ^ 320 + (N : ℝ≥0∞) / 2 ^ 256 := by
+      max (2 / 2 ^ 160) ((N : ℝ≥0∞) / 2 ^ 256) + 2 * ((N * (N - 1) / 2 : ℕ) : ℝ≥0∞) / 2 ^ 320 := by
   set P := (simulateQ (lazySim (builder N).graph)
     (sequenceFin fun u : Fin N => revealPublicKey u)).run (State.init, Hidden.State.init ∅)
-  have hrewrite : ∀ w : (Fin N → PublicKey) × SimState N,
-      stepBound w.1 =
-        (2 / 2 ^ 160 + (N : ℝ≥0∞) / 2 ^ 256) + (2 / 2 ^ 160) * (sharedPairs w.1 : ℝ≥0∞) := by
+  have hpoint : ∀ w : (Fin N → PublicKey) × SimState N,
+      stepBound w.1 ≤
+        max (2 / 2 ^ 160) ((N : ℝ≥0∞) / 2 ^ 256) + (2 / 2 ^ 160) * (sharedPairs w.1 : ℝ≥0∞) := by
     intro w
+    have hsplit : 2 * ((1 + sharedPairs w.1 : ℕ) : ℝ≥0∞) / 2 ^ 160 =
+        2 / 2 ^ 160 + (2 / 2 ^ 160) * (sharedPairs w.1 : ℝ≥0∞) := by
+      push_cast
+      simp only [div_eq_mul_inv]
+      ring
     unfold stepBound
-    change 2 * ((1 + sharedPairs w.1 : ℕ) : ℝ≥0∞) / 2 ^ 160 + (N : ℝ≥0∞) / 2 ^ 256 = _
-    push_cast
-    simp only [div_eq_mul_inv]
-    ring
-  simp_rw [hrewrite]
+    change max (2 * ((1 + sharedPairs w.1 : ℕ) : ℝ≥0∞) / 2 ^ 160) ((N : ℝ≥0∞) / 2 ^ 256) ≤ _
+    refine max_le ?_ ((le_max_right _ _).trans le_self_add)
+    rw [hsplit]
+    exact add_le_add (le_max_left _ _) le_rfl
+  refine (expectedValue_mono _ hpoint).trans ?_
   rw [expectedValue_add, expectedValue_const, expectedValue_const_mul]
   have hprod : (2 : ℝ≥0∞) / 2 ^ 160 * (((N * (N - 1) / 2 : ℕ) : ℝ≥0∞) * (1 / 2 ^ 160)) =
       2 * ((N * (N - 1) / 2 : ℕ) : ℝ≥0∞) / 2 ^ 320 := by
@@ -196,13 +205,13 @@ theorem expectedValue_stepBound_lazy_le :
     rw [← hpow, ENNReal.mul_inv (Or.inl (pow_ne_zero _ two_ne_zero))
       (Or.inl (pow_ne_top ofNat_ne_top))]
     ring
-  calc (2 / 2 ^ 160 + (N : ℝ≥0∞) / 2 ^ 256) +
+  calc max (2 / 2 ^ 160) ((N : ℝ≥0∞) / 2 ^ 256) +
         (2 / 2 ^ 160) * expectedValue P (fun w => (sharedPairs w.1 : ℝ≥0∞))
-      ≤ (2 / 2 ^ 160 + (N : ℝ≥0∞) / 2 ^ 256) +
+      ≤ max (2 / 2 ^ 160) ((N : ℝ≥0∞) / 2 ^ 256) +
         (2 / 2 ^ 160) * (((N * (N - 1) / 2 : ℕ) : ℝ≥0∞) * (1 / 2 ^ 160)) :=
         add_le_add le_rfl (mul_le_mul' le_rfl expectedValue_sharedPairs_lazy_le)
-    _ = 2 / 2 ^ 160 + 2 * ((N * (N - 1) / 2 : ℕ) : ℝ≥0∞) / 2 ^ 320 + (N : ℝ≥0∞) / 2 ^ 256 := by
-        rw [hprod]; ring
+    _ = max (2 / 2 ^ 160) ((N : ℝ≥0∞) / 2 ^ 256) + 2 * ((N * (N - 1) / 2 : ℕ) : ℝ≥0∞) / 2 ^ 320 := by
+        rw [hprod]
 
 /-! ## Combining across `tableGame`, `seededGame`, and `romExperiment` -/
 
@@ -211,7 +220,7 @@ theorem expectedValue_event_tableGame_le {qH : ℕ} (hqH : qH < 2 ^ 159) (A : Ma
     expectedValue ((simulateQ (lazySim (builder N).graph) (tableGame qH A)).run
         (State.init, Hidden.State.init ∅))
         (fun w => (if Event ((w.1, w.2.1), w.2.2) then (1 : ℝ≥0∞) else 0) + w.2.2.cost) ≤
-      (2 / 2 ^ 160 + 2 * ((N * (N - 1) / 2 : ℕ) : ℝ≥0∞) / 2 ^ 320 + (N : ℝ≥0∞) / 2 ^ 256) *
+      (max (2 / 2 ^ 160) ((N : ℝ≥0∞) / 2 ^ 256) + 2 * ((N * (N - 1) / 2 : ℕ) : ℝ≥0∞) / 2 ^ 320) *
         qH := by
   unfold tableGame
   rw [simulateQ_bind, StateT.run_bind, expectedValue_bind]
@@ -272,7 +281,7 @@ theorem average_seededGame_le_forgeryBound (N qH : ℕ) (A : Main N) :
         _ = (2 / 2 ^ 160) * (2 ^ 159 : ℝ≥0∞) := by
             rw [h2, div_eq_mul_inv, div_eq_mul_inv]; ring
         _ ≤ (2 / 2 ^ 160) * (qH : ℝ≥0∞) := mul_le_mul' le_rfl hq
-    exact h1.trans (mul_le_mul' (le_trans le_self_add le_self_add) le_rfl)
+    exact h1.trans (mul_le_mul' ((le_max_left _ _).trans le_self_add) le_rfl)
 
 /-- **The multi-user random-oracle bound for `N` users of `schemeWithHash`.** -/
 theorem muRomBound (N : ℕ) :

@@ -169,13 +169,13 @@ theorem Concrete.precomputedSignBoundedAttempts_preserves_later_valid_other_enco
       (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput) = none := by
   induction attempts generalizing trial initialCache resultCache result with
   | zero =>
-      simp only [Concrete.precomputedSignBoundedAttempts, simulateQ_pure, StateT.run_pure,
+      simp only [Concrete.precomputedSignBoundedAttempts_zero_eq, simulateQ_pure, StateT.run_pure,
         support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hmem
       obtain ⟨_, hcache⟩ := hmem
       subst resultCache
       exact hnone
   | succ attempts ih =>
-      rw [Concrete.precomputedSignBoundedAttempts] at hmem
+      rw [Concrete.precomputedSignBoundedAttempts_succ_eq] at hmem
       rw [simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hmem
       obtain ⟨⟨attemptResult, attemptCache⟩, hattempt, hcontinue⟩ := hmem
       set randomness := base + BitVec.ofNat randomnessBits trial
@@ -262,13 +262,13 @@ theorem Concrete.precomputedSignBoundedAttempts_preserves_other_leafIndex_encodi
       (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root targetLeafIndex targetInput) = none := by
   induction attempts generalizing trial initialCache finalCache result with
   | zero =>
-      simp only [Concrete.precomputedSignBoundedAttempts, simulateQ_pure, StateT.run_pure,
+      simp only [Concrete.precomputedSignBoundedAttempts_zero_eq, simulateQ_pure, StateT.run_pure,
         support_pure, Set.mem_singleton_iff, Prod.mk.injEq] at hmem
       obtain ⟨_, hcache⟩ := hmem
       subst finalCache
       exact hnone
   | succ attempts ih =>
-      rw [Concrete.precomputedSignBoundedAttempts] at hmem
+      rw [Concrete.precomputedSignBoundedAttempts_succ_eq] at hmem
       rw [simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hmem
       obtain ⟨⟨attemptResult, attemptCache⟩, hattempt, hcontinue⟩ := hmem
       set randomness := base + BitVec.ofNat randomnessBits trial

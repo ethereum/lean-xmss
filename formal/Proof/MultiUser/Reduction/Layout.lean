@@ -27,7 +27,7 @@ namespace leanXMSS.MultiUser.Core
 
 open leanXMSS.HashSig leanXMSS.Generic leanXMSS.MultiUser.Sim
 
-variable {N : ℕ}
+variable [Pruning] {N : ℕ}
 
 /-! ## Coordinates and values -/
 
@@ -133,17 +133,36 @@ def build (T : Table N) : Node N → D
   | (u, .inl _) => .inr (keysInput (seed T u))
   | (u, .inr (.inl (.secrets e))) => .inr (secretsInput (param T u) e (seed T u))
   | (u, .inr (.inl i)) =>
+    if i.isSurrogate then .inr (surrogateInput (param T u) i.level (seed T u)) else
     match i.domain with
     | some dom => .inl (thInput (param T u) (hashDomainFields dom) (i.payload (lab T u)))
-    | none => .inr [] -- unreachable (only `.secrets` has `domain = none`)
+    | none => .inr [] -- unreachable (only `.secrets` and the surrogates have `domain = none`)
   | (u, .inr (.inr (e, m))) => .inl (randomizerInput (prf T u) (param T u) m e)
 
 /-- The coordinates that the input of a node is made of. -/
 def insOf : Node N → List (Coord N)
   | (u, .inl _) => [seedC u]
   | (u, .inr (.inl (.secrets _))) => [paramC u, seedC u]
-  | (u, .inr (.inl i)) => paramC u :: i.reads.map fun jt => partC (ixNode u jt.1) jt.2
+  | (u, .inr (.inl i)) =>
+    if i.isSurrogate then [paramC u, seedC u] else
+    paramC u :: i.reads.map fun jt => partC (ixNode u jt.1) jt.2
   | (u, .inr (.inr _)) => [paramC u, prfC u]
+
+theorem build_surrogate (T : Table N) (u : Fin N) {i : Ix} (hs : i.isSurrogate = true) :
+    build T (ixNode u i) = .inr (surrogateInput (param T u) i.level (seed T u)) := by
+  cases i with
+  | secrets _ => simp [Ix.isSurrogate_secrets] at hs
+  | chain _ _ _ => simp [Ix.isSurrogate_chain] at hs
+  | leaf e => simp only [build, hs, ↓reduceIte]
+  | node l j => simp only [build, hs, ↓reduceIte]
+
+theorem insOf_surrogate (u : Fin N) {i : Ix} (hs : i.isSurrogate = true) :
+    insOf (ixNode u i) = [paramC u, seedC u] := by
+  cases i with
+  | secrets _ => rfl
+  | chain _ _ _ => simp [Ix.isSurrogate_chain] at hs
+  | leaf e => simp only [insOf, hs, ↓reduceIte]
+  | node l j => simp only [insOf, hs, ↓reduceIte]
 
 theorem build_keys (T : Table N) (u : Fin N) :
     build T (keysNode u) = .inr (keysInput (seed T u)) := rfl
@@ -154,54 +173,114 @@ theorem build_secrets (T : Table N) (u : Fin N) (e : LeafIndex) :
 theorem build_tweak (T : Table N) (u : Fin N) {i : Ix} {dom : HashDomain}
     (hd : i.domain = some dom) :
     build T (ixNode u i) = .inl (thInput (param T u) (hashDomainFields dom) (i.payload (lab T u))) := by
-  cases i <;> simp [build, Ix.domain] at hd ⊢ <;> subst hd <;> rfl
+  have hs := Ix.not_surrogate_of_domain hd
+  cases i with
+  | secrets _ => simp [Ix.domain, Ix.address] at hd
+  | chain _ _ _ => simp only [build, Ix.isSurrogate_chain, Bool.false_eq_true, ↓reduceIte, hd]
+  | leaf _ => simp only [build, hs, Bool.false_eq_true, ↓reduceIte, hd]
+  | node _ _ => simp only [build, hs, Bool.false_eq_true, ↓reduceIte, hd]
 
 theorem build_rand (T : Table N) (u : Fin N) (e : LeafIndex) (m : Message) :
     build T (randNode u e m) = .inl (randomizerInput (prf T u) (param T u) m e) := rfl
 
 theorem insOf_tweak (u : Fin N) {i : Ix} {dom : HashDomain} (hd : i.domain = some dom) :
     insOf (ixNode u i) = paramC u :: i.reads.map fun jt => partC (ixNode u jt.1) jt.2 := by
-  cases i <;> simp [insOf, Ix.domain] at hd ⊢
+  have hs := Ix.not_surrogate_of_domain hd
+  cases i with
+  | secrets _ => simp [Ix.domain, Ix.address] at hd
+  | chain _ _ _ => simp only [insOf, Ix.isSurrogate_chain, Bool.false_eq_true, ↓reduceIte]
+  | leaf _ => simp only [insOf, hs, Bool.false_eq_true, ↓reduceIte]
+  | node _ _ => simp only [insOf, hs, Bool.false_eq_true, ↓reduceIte]
+
+omit [Pruning] in
+/-- A key node at node `1` of a level `z ≤ 32`: its level is below `2^32`. -/
+theorem Ix.level_lt {i : Ix} [Pruning] (hs : i.isSurrogate = true) : i.level < 2 ^ 32 := by
+  cases i with
+  | secrets _ => simp [Ix.isSurrogate_secrets] at hs
+  | chain _ _ _ => simp [Ix.isSurrogate_chain] at hs
+  | leaf e =>
+    simp only [Ix.level, Ix.oneLevel]
+    split_ifs <;> simp
+  | node l j =>
+    simp only [Ix.level, Ix.oneLevel]
+    have := l.isLt
+    have hl : logLifetime = 32 := rfl
+    split_ifs <;> simp
+    omega
+
+/-- Two surrogates at one level are one node. -/
+theorem Ix.eq_of_level {i i' : Ix} (hs : i.isSurrogate = true) (hs' : i'.isSurrogate = true)
+    (h : i.level = i'.level) : i = i' := by
+  have key : ∀ {k : Ix}, k.isSurrogate = true →
+      (k.level = 0 ∧ k = .leaf ⟨1, by unfold lifetime logLifetime; norm_num⟩) ∨
+        ∃ (l : Fin logLifetime) (j : Fin (2 ^ (logLifetime - (l.val + 1)))), j.val = 1 ∧
+          k = .node l j ∧ k.level = l.val + 1 := by
+    intro k hk
+    cases k with
+    | secrets _ => simp [Ix.isSurrogate_secrets] at hk
+    | chain _ _ _ => simp [Ix.isSurrogate_chain] at hk
+    | leaf e =>
+      obtain ⟨he, -⟩ := (Ix.isSurrogate_leaf_iff e).mp hk
+      left
+      exact ⟨by simp [Ix.level, Ix.oneLevel, he], congrArg Ix.leaf (Fin.ext he)⟩
+    | node l j =>
+      obtain ⟨hj, -⟩ := (Ix.isSurrogate_node_iff l j).mp hk
+      exact Or.inr ⟨l, j, hj, rfl, by simp [Ix.level, Ix.oneLevel, hj]⟩
+  rcases key hs with ⟨h0, rfl⟩ | ⟨l, j, hj, rfl, hl⟩ <;>
+    rcases key hs' with ⟨h0', rfl⟩ | ⟨l', j', hj', rfl, hl'⟩
+  · rfl
+  · omega
+  · omega
+  · have hll : l = l' := Fin.ext (by omega)
+    subst hll
+    rw [show j = j' from Fin.ext (hj.trans hj'.symm)]
+
+/-- The input of a key node: the chain starts' derivation of `secrets`, a surrogate's derivation,
+or a tweakable hash input at the node's domain. -/
+theorem build_ix (T : Table N) (u : Fin N) (i : Ix) :
+    (∃ e, i = .secrets e ∧ build T (ixNode u i) = .inr (secretsInput (param T u) e (seed T u)) ∧
+        insOf (ixNode u i) = [paramC u, seedC u]) ∨
+      (i.isSurrogate = true ∧
+        build T (ixNode u i) = .inr (surrogateInput (param T u) i.level (seed T u)) ∧
+        insOf (ixNode u i) = [paramC u, seedC u]) ∨
+      (∃ dom, i.domain = some dom ∧
+        build T (ixNode u i) = .inl (thInput (param T u) (hashDomainFields dom) (i.payload (lab T u))) ∧
+        insOf (ixNode u i) = paramC u :: i.reads.map fun jt => partC (ixNode u jt.1) jt.2) := by
+  cases hs : i.isSurrogate
+  · cases hdom : i.domain with
+    | none =>
+      cases i with
+      | secrets e => exact Or.inl ⟨e, rfl, rfl, rfl⟩
+      | chain _ _ _ | leaf _ | node _ _ =>
+        rw [Ix.domain_of_not hs] at hdom; simp [Ix.address] at hdom
+    | some dom => exact Or.inr (Or.inr ⟨dom, rfl, build_tweak T u hdom, insOf_tweak u hdom⟩)
+  · exact Or.inr (Or.inl ⟨rfl, build_surrogate T u hs, insOf_surrogate u hs⟩)
 
 theorem build_congr (T T' : Table N) (b : Node N) (h : ∀ c ∈ insOf b, T c = T' c) :
     build T b = build T' b := by
   rcases b with ⟨u, ⟨⟩ | i | ⟨e, m⟩⟩
   · have hs : seed T u = seed T' u := h _ (by simp [insOf])
     simp only [build, hs]
-  · cases i with
-    | secrets e =>
-      have hP : param T u = param T' u := h _ (by simp [insOf])
-      have hs : seed T u = seed T' u := h _ (by simp [insOf])
-      simp only [build, hP, hs]
-    | chain e c s =>
-      have hd : (Ix.chain e c s).domain = some (.chain e c s) := rfl
-      rw [build_tweak T u hd, build_tweak T' u hd]
-      have hP : param T u = param T' u := h _ (by simp [insOf])
+  · rcases build_ix T u i with ⟨e, rfl, hb, hins⟩ | ⟨hsur, hb, hins⟩ | ⟨dom, hd, hb, hins⟩
+    · rw [hins] at h
+      have hP : param T u = param T' u := h _ (by simp)
+      have hs : seed T u = seed T' u := h _ (by simp)
+      have hb' : build T' (ixNode u (.secrets e)) =
+          .inr (secretsInput (param T' u) e (seed T' u)) := rfl
+      rw [hb, hb', hP, hs]
+    · rw [hins] at h
+      have hP : param T u = param T' u := h _ (by simp)
+      have hs : seed T u = seed T' u := h _ (by simp)
+      rw [hb, build_surrogate T' u hsur, hP, hs]
+    · rw [hins] at h
+      rw [hb, build_tweak T' u hd]
+      have hP : param T u = param T' u := h _ List.mem_cons_self
       rw [hP]
       congr 2
       refine Ix.payload_congr fun p hp => ?_
-      have hc : partC (ixNode u p.1) p.2 ∈ insOf (ixNode u (.chain e c s)) := by
-        rw [insOf_tweak u hd]; exact List.mem_cons_of_mem _ (List.mem_map.mpr ⟨p, hp, rfl⟩)
-      simp only [lab, part, h _ hc]
-    | leaf e =>
-      have hd : (Ix.leaf e).domain = some (.leaf e) := rfl
-      rw [build_tweak T u hd, build_tweak T' u hd]
-      have hP : param T u = param T' u := h _ (by simp [insOf])
-      rw [hP]
-      congr 2
-      refine Ix.payload_congr fun p hp => ?_
-      have hc : partC (ixNode u p.1) p.2 ∈ insOf (ixNode u (.leaf e)) := by
-        rw [insOf_tweak u hd]; exact List.mem_cons_of_mem _ (List.mem_map.mpr ⟨p, hp, rfl⟩)
-      simp only [lab, part, h _ hc]
-    | node l j =>
-      have hd : (Ix.node l j).domain = some (.node (l.val + 1) j.val) := rfl
-      rw [build_tweak T u hd, build_tweak T' u hd]
-      have hP : param T u = param T' u := h _ (by simp [insOf])
-      rw [hP]
-      congr 2
-      refine Ix.payload_congr fun p hp => ?_
-      have hc : partC (ixNode u p.1) p.2 ∈ insOf (ixNode u (.node l j)) := by
-        rw [insOf_tweak u hd]; exact List.mem_cons_of_mem _ (List.mem_map.mpr ⟨p, hp, rfl⟩)
+      have hc : partC (ixNode u p.1) p.2 ∈
+          paramC u :: i.reads.map fun jt => partC (ixNode u jt.1) jt.2 :=
+        List.mem_cons_of_mem _ (List.mem_map.mpr ⟨p, hp, rfl⟩)
       simp only [lab, part, h _ hc]
   · have hP : param T u = param T' u := h _ (by simp [insOf])
     have hf : prf T u = prf T' u := h _ (by simp [insOf])
@@ -213,20 +292,25 @@ theorem build_inj (T T' : Table N) (b : Node N) (h : build T b = build T' b) :
   · intro c hc
     simp only [insOf, List.mem_singleton] at hc; subst hc
     exact keysInput_inj (Sum.inr.inj h)
-  · cases hdom : i.domain with
-    | none =>
-      cases i with
-      | secrets e =>
-        obtain ⟨hP, -, hs⟩ := secretsInput_inj (Sum.inr.inj h)
-        intro c hc
-        simp only [insOf, List.mem_cons, List.not_mem_nil, or_false] at hc
-        rcases hc with rfl | rfl <;> assumption
-      | chain _ _ _ | leaf _ | node _ _ => simp [Ix.domain] at hdom
-    | some dom =>
-      rw [build_tweak T u hdom, build_tweak T' u hdom] at h
+  · rcases build_ix T u i with ⟨e, rfl, hb, hins⟩ | ⟨hsur, hb, hins⟩ | ⟨dom, hd, hb, hins⟩
+    · have hb' : build T' (ixNode u (.secrets e)) = .inr (secretsInput (param T' u) e (seed T' u)) :=
+        rfl
+      rw [hb, hb'] at h
+      obtain ⟨hP, -, hs⟩ := secretsInput_inj (Sum.inr.inj h)
+      intro c hc
+      rw [hins] at hc
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+      rcases hc with rfl | rfl <;> assumption
+    · rw [hb, build_surrogate T' u hsur] at h
+      obtain ⟨hP, -, hs⟩ := surrogateInput_inj (Ix.level_lt hsur) (Ix.level_lt hsur) (Sum.inr.inj h)
+      intro c hc
+      rw [hins] at hc
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
+      rcases hc with rfl | rfl <;> assumption
+    · rw [hb, build_tweak T' u hd] at h
       obtain ⟨hP, -, hpay⟩ := thInput_inj (Sum.inl.inj h)
       intro c hc
-      rw [insOf_tweak u hdom] at hc
+      rw [hins] at hc
       simp only [List.mem_cons, List.mem_map] at hc
       rcases hc with rfl | ⟨p, hp, rfl⟩
       · exact hP
@@ -326,58 +410,51 @@ theorem injective_pkOf {T : Table N} (hT : Good T) : Function.Injective (pkOf T)
 theorem injective_build {T : Table N} (hT : Good T) : Function.Injective (build T) := by
   rintro ⟨u, ⟨⟩ | i | ⟨e, m⟩⟩ ⟨u', ⟨⟩ | i' | ⟨e', m'⟩⟩ h
   · rw [hT.1 (keysInput_inj (Sum.inr.inj h))]
-  · cases i' with
-    | secrets e' => exact absurd (Sum.inr.inj h) (keysInput_ne_secretsInput _ _ _ _)
-    | chain _ _ _ | leaf _ | node _ _ => simp [build, Ix.domain] at h
+  · rcases build_ix T u' i' with ⟨e', rfl, hb, -⟩ | ⟨hsur, hb, -⟩ | ⟨dom, hd, hb, -⟩ <;>
+      rw [build_keys, hb] at h
+    · exact absurd (Sum.inr.inj h) (keysInput_ne_secretsInput _ _ _ _)
+    · exact absurd (Sum.inr.inj h) (keysInput_ne_surrogateInput _ _ _ _)
+    · simp at h
   · simp [build] at h
-  · cases i with
-    | secrets e => exact absurd (Sum.inr.inj h).symm (keysInput_ne_secretsInput _ _ _ _)
-    | chain _ _ _ | leaf _ | node _ _ => simp [build, Ix.domain] at h
-  · cases hdom : i.domain <;> cases hdom' : i'.domain
-    · cases i with
-      | secrets e =>
-        cases i' with
-        | secrets e' =>
-          obtain ⟨-, rfl, hseed⟩ := secretsInput_inj (Sum.inr.inj h)
-          rw [hT.1 hseed]
-        | chain _ _ _ | leaf _ | node _ _ => simp [Ix.domain] at hdom'
-      | chain _ _ _ | leaf _ | node _ _ => simp [Ix.domain] at hdom
-    · cases i with
-      | secrets e =>
-        rw [build_secrets, build_tweak T u' hdom'] at h; simp at h
-      | chain _ _ _ | leaf _ | node _ _ => simp [Ix.domain] at hdom
-    · cases i' with
-      | secrets e' =>
-        rw [build_tweak T u hdom, build_secrets] at h; simp at h
-      | chain _ _ _ | leaf _ | node _ _ => simp [Ix.domain] at hdom'
-    · rename_i dom dom'
-      rw [build_tweak T u hdom, build_tweak T u' hdom'] at h
-      obtain ⟨hP, hf, hpay⟩ := thInput_inj (Sum.inl.inj h)
-      obtain rfl : i = i' := Ix.eq_of_fields hdom hdom' hf
+  · rcases build_ix T u i with ⟨e, rfl, hb, -⟩ | ⟨hsur, hb, -⟩ | ⟨dom, hd, hb, -⟩ <;>
+      rw [build_keys, hb] at h
+    · exact absurd (Sum.inr.inj h).symm (keysInput_ne_secretsInput _ _ _ _)
+    · exact absurd (Sum.inr.inj h).symm (keysInput_ne_surrogateInput _ _ _ _)
+    · simp at h
+  · rcases build_ix T u i with ⟨e, rfl, hb, -⟩ | ⟨hsur, hb, -⟩ | ⟨dom, hd, hb, -⟩ <;>
+      rcases build_ix T u' i' with ⟨e', rfl, hb', -⟩ | ⟨hsur', hb', -⟩ | ⟨dom', hd', hb', -⟩ <;>
+      rw [hb, hb'] at h
+    · obtain ⟨-, rfl, hseed⟩ := secretsInput_inj (Sum.inr.inj h)
+      rw [hT.1 hseed]
+    · exact absurd (Sum.inr.inj h) (secretsInput_ne_surrogateInput _ _ _ _ _ _)
+    · simp at h
+    · exact absurd (Sum.inr.inj h).symm (secretsInput_ne_surrogateInput _ _ _ _ _ _)
+    · obtain ⟨-, hz, hseed⟩ :=
+        surrogateInput_inj (Ix.level_lt hsur) (Ix.level_lt hsur') (Sum.inr.inj h)
+      rw [hT.1 hseed, Ix.eq_of_level hsur hsur' hz]
+    · simp at h
+    · simp at h
+    · simp at h
+    · obtain ⟨hP, hf, hpay⟩ := thInput_inj (Sum.inl.inj h)
+      obtain rfl : i = i' := Ix.eq_of_fields hd hd' hf
       by_cases hu : u = u'
       · rw [hu]
       · exfalso
-        obtain ⟨p, hp, hsep⟩ := Ix.exists_sep i (Ix.kind_of_domain hdom)
+        obtain ⟨p, hp, hsep⟩ := Ix.exists_sep i (Ix.kind_of_domain hd)
         exact (hT.2 u u' hu hP).2 p hsep (Ix.payload_inj hpay p hp)
-  · cases hdom : i.domain with
-    | none =>
-      cases i with
-      | secrets e => simp [build] at h
-      | chain _ _ _ | leaf _ | node _ _ => simp [Ix.domain] at hdom
-    | some dom =>
-      rw [build_tweak T u hdom, build_rand] at h
-      exact absurd (Sum.inl.inj h).symm
-        (randomizer_ne_tweakable_honest _ _ _ _ _ _ _ (Ix.payload_length _ hdom))
+  · rcases build_ix T u i with ⟨e, rfl, hb, -⟩ | ⟨hsur, hb, -⟩ | ⟨dom, hd, hb, -⟩ <;>
+      rw [hb, build_rand] at h
+    · simp at h
+    · simp at h
+    · exact absurd (Sum.inl.inj h).symm
+        (randomizer_ne_tweakable_honest _ _ _ _ _ _ _ (Ix.payload_length _ hd))
   · simp [build] at h
-  · cases hdom' : i'.domain with
-    | none =>
-      cases i' with
-      | secrets e' => simp [build] at h
-      | chain _ _ _ | leaf _ | node _ _ => simp [Ix.domain] at hdom'
-    | some dom' =>
-      rw [build_rand, build_tweak T u' hdom'] at h
-      exact absurd (Sum.inl.inj h)
-        (randomizer_ne_tweakable_honest _ _ _ _ _ _ _ (Ix.payload_length _ hdom'))
+  · rcases build_ix T u' i' with ⟨e', rfl, hb, -⟩ | ⟨hsur, hb, -⟩ | ⟨dom, hd, hb, -⟩ <;>
+      rw [build_rand, hb] at h
+    · simp at h
+    · simp at h
+    · exact absurd (Sum.inl.inj h)
+        (randomizer_ne_tweakable_honest _ _ _ _ _ _ _ (Ix.payload_length _ hd))
   · obtain ⟨hf, hP, rfl, rfl⟩ := randomizerInput_inj (Sum.inl.inj h)
     by_cases hu : u = u'
     · rw [hu]
@@ -389,15 +466,11 @@ theorem build_ne_digestInput (T : Table N) (b : Node N) (r : Randomizer) (P : Pu
     build T b ≠ .inl (digestInput r P root m e) := by
   rcases b with ⟨u, ⟨⟩ | i | ⟨e', m'⟩⟩
   · simp [build]
-  · cases hdom : i.domain with
-    | none =>
-      cases i with
-      | secrets _ => simp [build]
-      | chain _ _ _ | leaf _ | node _ _ => simp [Ix.domain] at hdom
-    | some dom =>
-      rw [build_tweak T u hdom]
-      intro h
-      exact digest_ne_tweakable_honest _ _ _ _ _ _ _ _ (Ix.payload_length _ hdom) (Sum.inl.inj h).symm
+  · rcases build_ix T u i with ⟨e, rfl, hb, -⟩ | ⟨hsur, hb, -⟩ | ⟨dom, hd, hb, -⟩ <;> rw [hb]
+    · simp
+    · simp
+    · intro h
+      exact digest_ne_tweakable_honest _ _ _ _ _ _ _ _ (Ix.payload_length _ hd) (Sum.inl.inj h).symm
   · intro h
     exact randomizer_ne_digest _ _ _ _ _ _ _ _ _ (Sum.inl.inj h)
 
@@ -414,18 +487,17 @@ theorem nodeRank_ins {b b' : Node N} {t : Tag} (h : partC b' t ∈ insOf b) :
     nodeRank b' < nodeRank b := by
   rcases b with ⟨u, ⟨⟩ | i | ⟨e, m⟩⟩
   · simp [insOf, partC, seedC] at h
-  · cases hdom : i.domain with
-    | none =>
-      cases i with
-      | secrets _ =>
-        simp only [insOf, paramC, partC, seedC, keysNode, List.mem_cons, Sum.inr.injEq,
-          Prod.mk.injEq, reduceCtorEq, List.not_mem_nil, or_false] at h
-        obtain ⟨rfl, -⟩ := h
-        simp [nodeRank]
-      | chain _ _ _ | leaf _ | node _ _ => simp [Ix.domain] at hdom
-    | some dom =>
-      rw [insOf_tweak u hdom] at h
-      simp only [paramC, partC, keysNode, List.mem_cons, Sum.inr.injEq, Prod.mk.injEq,
+  · rcases build_ix (fun _ ↦ default) u i with ⟨e, rfl, -, hins⟩ | ⟨-, -, hins⟩ | ⟨dom, -, -, hins⟩ <;>
+      rw [hins] at h
+    · simp only [paramC, partC, seedC, keysNode, List.mem_cons, Sum.inr.injEq,
+        Prod.mk.injEq, reduceCtorEq, List.not_mem_nil, or_false] at h
+      obtain ⟨rfl, -⟩ := h
+      simp [nodeRank]
+    · simp only [paramC, partC, seedC, keysNode, List.mem_cons, Sum.inr.injEq,
+        Prod.mk.injEq, reduceCtorEq, List.not_mem_nil, or_false] at h
+      obtain ⟨rfl, -⟩ := h
+      simp [nodeRank]
+    · simp only [paramC, partC, keysNode, List.mem_cons, Sum.inr.injEq, Prod.mk.injEq,
         List.mem_map] at h
       rcases h with ⟨rfl, -⟩ | ⟨p, hp, hEq⟩
       · simp [nodeRank]

@@ -41,6 +41,8 @@ open leanXMSS.Security (keccakTag expectedFinal expectedSimulatedCost
   expectedSimulatedCost_add expectedSimulatedCost_mono expectedSimulatedCost_const_mul)
 open leanXMSS.Transfer.LoopWalk (reach)
 
+variable [leanXMSS.Generic.Pruning]
+
 attribute [local irreducible] Codeword.decode sequenceFin walkChain foldPath buildTree
   chainCount logLifetime lifetime randomizerAttemptLimit otsSignFromWithHash
   cachedValidDigests
@@ -550,6 +552,13 @@ theorem lazyImpl_sign_support {qH : ℕ} {pk : Fin N → PublicKey} (_hinj : Fun
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj h1
     dsimp only
     unfold signVia at hsign
+    split at hsign
+    · simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hsign
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj hsign
+      exact ⟨rfl, fun u' hu' => by split_ifs <;> simp [hu'],
+        fun hlu => by simp [hlu],
+        fun _ _ h => h, fun _ _ h1 h2 => absurd h2 (by rw [h1]; simp),
+        fun _ => ⟨rfl, fun _ h => by simp at h⟩, fun h => absurd rfl h⟩
     rw [simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hsign
     obtain ⟨⟨base, z1⟩, hbase, hsign⟩ := hsign
     rw [simulateQ_gameLazy_askBase] at hbase
@@ -604,13 +613,15 @@ theorem lazyImpl_sign_support {qH : ℕ} {pk : Fin N → PublicKey} (_hinj : Fun
         exact ⟨o, by rw [hlog_z3]; exact ho, hv⟩
 
 /-- When `g.answer (u, rq) = none`, running `lazyImpl qH pk (.inr (u, rq))` and testing any predicate
-of `(optSig.map Signature.randomizer, z'.1.log)` reduces to running `askBase` + `otsScan`. -/
-theorem prEvent_lazyImpl_sign_eq_otsScan {qH : ℕ} {pk : Fin N → PublicKey}
+of `(optSig.map Signature.randomizer, z'.1.log)` that fails on no signature is bounded by running
+`askBase` + `otsScan` (with equality below the kept range). -/
+theorem prEvent_lazyImpl_sign_le_otsScan {qH : ℕ} {pk : Fin N → PublicKey}
     {u : Fin N} {rq : SigningRequest} {g : GameState N} {z : SimState N}
     (hans : g.answer (u, rq) = none)
-    (P : Option Randomizer → (D → Option Rng) → Prop) [DecidablePred (fun p : Option Randomizer × (D → Option Rng) => P p.1 p.2)] :
+    (P : Option Randomizer → (D → Option Rng) → Prop) [DecidablePred (fun p : Option Randomizer × (D → Option Rng) => P p.1 p.2)]
+    (hP : ∀ l, ¬ P none l) :
     Pr{let r ← (lazyImpl qH pk (.inr (u, rq))).run (g, z)}[
-        P (r.1.map Signature.randomizer) r.2.2.1.log] =
+        P (r.1.map Signature.randomizer) r.2.2.1.log] ≤
       Pr{let r ← (simulateQ (gameLazy (N := N)) (do
           let base ← askBase u rq.leafIndex rq.message
           liftWorld (simulateQ uHash
@@ -620,6 +631,11 @@ theorem prEvent_lazyImpl_sign_eq_otsScan {qH : ℕ} {pk : Fin N → PublicKey}
   dsimp only [lazyImpl, stack, QueryImpl.add_apply, signHandler, StateT.run_mk]
   rw [hans, simulateQ_map, StateT.run_map, Functor.map_map, prEvent_map]
   unfold signVia
+  by_cases hlt : 2 ^ keptHeight ≤ rq.leafIndex.val
+  · rw [ite_eq_left hlt]
+    simp [hP]
+  rw [ite_eq_right hlt]
+  refine le_of_eq ?_
   classical
   rw [simulateQ_bind, StateT.run_bind, simulateQ_bind, StateT.run_bind]
   rw [← expectedValue_ite_one, ← expectedValue_ite_one,
@@ -1677,12 +1693,13 @@ theorem muF1_step {qH : ℕ} {pk : Fin N → PublicKey} (hinj : Function.Injecti
               IsPartnered (toHashCache z.1.log) (toSecParam (pk u₀).parameter)
                 (toSecDigest (pk u₀).root) (toSecLeaf rq₀.leafIndex) (toSecMsg rq₀.message, toSecRand rho)] ≤
             U * N₂⁻¹ := by
-          rw [prEvent_lazyImpl_sign_eq_otsScan hans_none
+          refine (prEvent_lazyImpl_sign_le_otsScan hans_none
             (fun opt _ => ∃ rho, opt = some rho ∧
               IsPartnered (toHashCache z.1.log) (toSecParam (pk u₀).parameter)
-                (toSecDigest (pk u₀).root) (toSecLeaf rq₀.leafIndex) (toSecMsg rq₀.message, toSecRand rho))]
-          refine (prEvent_mono_of_support _ _ _ fun r _ hr => ?_).trans
-            (prEvent_askBase_otsScan_partnered_le hrand_none h.linv.fresh)
+                (toSecDigest (pk u₀).root) (toSecLeaf rq₀.leafIndex) (toSecMsg rq₀.message, toSecRand rho))
+            (by simp)).trans
+            ((prEvent_mono_of_support _ _ _ fun r _ hr => ?_).trans
+              (prEvent_askBase_otsScan_partnered_le hrand_none h.linv.fresh))
           obtain ⟨rho, hopt, hp⟩ := hr
           cases hr1 : r.1 with
           | none => rw [hr1] at hopt; simp at hopt
@@ -3077,14 +3094,15 @@ theorem muFFresh_step {qH : ℕ} {pk : Fin N → PublicKey} (hinj : Function.Inj
               toSecDigest (truncateHash o.1) ∈ cachedValidDigests (toHashCache z.1.log)
                 (pk u₀).parameter (pk u₀).root rq₀.leafIndex] ≤
             (V0 : ℝ≥0∞) / (Security.TargetSum.validDigests.card : ℝ≥0∞) := by
-          rw [prEvent_lazyImpl_sign_eq_otsScan hans_none
+          refine (prEvent_lazyImpl_sign_le_otsScan hans_none
             (fun opt log' => ∃ rho o, opt = some rho ∧
               z.1.log (.inl (digestInput rho (pk u₀).parameter (pk u₀).root rq₀.message rq₀.leafIndex)) = none ∧
               log' (.inl (digestInput rho (pk u₀).parameter (pk u₀).root rq₀.message rq₀.leafIndex)) = some o ∧
               toSecDigest (truncateHash o.1) ∈ cachedValidDigests (toHashCache z.1.log)
-                (pk u₀).parameter (pk u₀).root rq₀.leafIndex)]
-          refine (prEvent_mono_of_support _ _ _ fun r _ hr => ?_).trans
-            (prEvent_askBase_otsScan_fresh_coll_le hrand_none h.linv.fresh)
+                (pk u₀).parameter (pk u₀).root rq₀.leafIndex)
+            (by simp)).trans
+            ((prEvent_mono_of_support _ _ _ fun r _ hr => ?_).trans
+              (prEvent_askBase_otsScan_fresh_coll_le hrand_none h.linv.fresh))
           obtain ⟨rho, o, hopt, h1, h2, h3⟩ := hr
           cases hr1 : r.1 with
           | none => rw [hr1] at hopt; simp at hopt

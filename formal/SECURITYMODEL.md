@@ -26,13 +26,24 @@ index of each signing request to the adversary and checks this obligation only f
 forgery for a user to which the adversary requested one leaf index twice does not win. The adversary may repeat
 leaf indices for the other users, and a forgery for a user whose leaf indices it never repeated still wins.
 
-A key has `2^32` leaf indices, so a winning run makes at most `2^32` signing requests for the user of the forgery.
-The theorems set the cap `maxSignings` on these requests to `2^32`, which restricts nothing further.
+A key pruned to the leaf indices below `2^b` (`Spec.scheme b`, `b ≤ 32`; `b = 32` is the whole tree) has `2^b`
+leaf indices, so a winning run makes at most `2^b ≤ 2^32` signing requests for the user of the forgery. The theorems
+set the cap `maxSignings` on these requests to `2^32`, which restricts nothing further.
 
 `signTarget` counts every signing request for the user of the forgery, including requests that return no
 signature. It does not count distinct messages or returned signatures. The reference signer and verifier do not
 enforce the signing limits or the obligation on leaf indices. The theorems are for a classical adversary in the
 random permutation model: they give no bound for a quantum adversary or for Keccak-f[1600] itself.
+
+### One key per seed
+
+The application must also generate every key from its own uniformly random seed, and never two keys from one seed,
+whatever their prunings: a key pruned at `b` and a key pruned at `b' ≠ b` (for example `b = 20`, then `b = 21` to
+extend the key) must come from two independent seeds. The game samples an independent seed for each user, so the
+theorems say nothing about two keys of one seed. Different prunings give different `P` (it binds `2^b − 1`), and
+every hash of a key is under its `P`, so we know of no attack on such keys; but this is not proven, and the
+reduction of *Users with different prunings* below does not apply to them: it generates the keys of the other
+prunings itself, which it cannot do for a key whose seed is the challenge user's secret.
 
 ## Defining bits of security
 
@@ -60,13 +71,34 @@ issue: the proof replaces the hash function with random oracles, and this step l
 number of `π` calls of all parties. If we did not count the signing requests, the adversary could use them to bloat
 up that term and reduce security.
 
-There is one parameter set, so all users use the same scheme.
+The theorems hold for every pruning `b`, with all users pruned at the same `b`.
+
+### Users with different prunings
+
+If the users choose different prunings, security would follow from the theorems for each `b` by one reduction for
+every pruning, as in leanSPHINCS's
+[Why one profile suffices](https://github.com/ethereum/lean-sphincs/blob/34833cf9c75a5b9c8ee385e7a776ac05d3387583/formal/SECURITYMODEL.md#why-one-profile-suffices).
+The reduction for `b` plays the game for `b` alone: it forwards the public keys and signing requests of the users
+pruned at `b`, and simulates the users of the other prunings honestly, generating their keys from their own
+independent seeds and answering their
+signing requests with the shared permutation. When the adversary forges for a user pruned at `b`, the reduction for
+`b` outputs that forgery. So the adversary's advantage is at most the sum, over the prunings, of the advantages of
+these reductions.
+
+This holds only if the mixed game charges the adversary for that simulation, i.e. if its counting mode also counts
+the calls of `π` of key generation and of the signer (`{direct, sign, keygen, signer, verifier}`). Then each
+reduction does at most the adversary's work, and users of `m` prunings, up to `2^40` users of each, get
+`158 − ⌈log₂ m⌉` bits. In the mode of the multi-user theorem, `{direct, sign, verifier}`, the reductions do more
+work than the adversary (a key pruned at `b` takes up to `266 · 2^b + 2 · (32 − b)` calls of `π` to generate, a
+signature up to 9,627,535 except with negligible probability), and the bound loses accordingly. This is a sketch:
+the composition lemma is not formalized.
 
 ## Not covered
 
-The theorems do not cover: pruned keys (a range of leaf indices, the subtrees outside it replaced by surrogates);
-quantum adversaries; messages of other than 40 bytes; a signer other than the deterministic one of
-`Scheme/Spec.lean`; a seed that is not uniformly random; the link between this model and an implementation.
+The theorems do not cover: several keys generated from one seed, at one or at different prunings (the application
+must not do this, see *One key per seed*); users with different prunings (a sketch above); keys pruned to a range of leaf indices
+other than `0..2^b - 1`; quantum adversaries; messages of other than 40 bytes; a signer other than the deterministic
+one of `Scheme/Spec.lean`; a seed that is not uniformly random; the link between this model and an implementation.
 
 ### BUFF properties
 

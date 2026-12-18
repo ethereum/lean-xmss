@@ -20,6 +20,8 @@ namespace leanXMSS.Rpm
 
 open Model Transfer Generic HashSig
 
+variable [Pruning]
+
 /-- The proofs' leanXMSS over `π`, as a scheme of the statement. -/
 noncomputable def xmssScheme :
     SignatureScheme MasterSeed PublicKey Generic.SecretKey LeafIndex Message Generic.Signature where
