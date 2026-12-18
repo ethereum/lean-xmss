@@ -91,6 +91,10 @@ jobs:
         run: |
           python3 scripts/diff_fuzz.py --count 32 --seed "0x${SEED_SHA}" --out-artifact diff-fuzz-artifacts
 
+      - name: Compare all 333 vectors and 20 Hedgehog examples in Lean, Python and EELS
+        working-directory: tests/verifier
+        run: lake exe verifier 20
+
       - name: Upload differential fuzz failure artifacts
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

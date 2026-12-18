@@ -1,5 +1,5 @@
 name: Setup Lean 4 verify-vectors oracle, Python, and Foundry
-description: Installs pinned Python 3.12 + pycryptodome, Foundry v1.9.0, SHA-256-verified elan v4.5.0, caches formal/.lake, and builds verify-vectors.
+description: Installs pinned Python 3.12, EELS, Foundry v1.9.0, SHA-256-verified elan v4.5.0, caches formal/.lake, and builds verify-vectors.
 
 runs:
   using: composite
@@ -8,9 +8,11 @@ runs:
       with:
         python-version: "3.12"
 
-    - name: Install pinned pycryptodome
+    - name: Install the hash library and Ethereum execution specs
       shell: bash
-      run: pip install --no-cache-dir "pycryptodome==3.23.0"
+      run: |
+        python3 -m pip install --only-binary=:all: pycryptodome==3.23.0 ethereum-execution==2.20.0
+        python3 -m pip check
 
     - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
       with:
