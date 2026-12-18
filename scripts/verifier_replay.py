@@ -8,7 +8,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections import Counter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -25,6 +24,10 @@ N, V, W, T, H = xmss.N, xmss.V, xmss.W, xmss.T, xmss.H
 def check(cond, msg="diff_fuzz invariant failed"):
     if not cond:
         raise RuntimeError(msg)
+
+
+def inputs(case):
+    return tuple(gv.unhex(case[k]) for k in ("public_key", "message", "signature"))
 
 
 def build_cases(seed, leaf, message, param, target, root_bit, sig_bit,
@@ -72,16 +75,39 @@ def build_cases(seed, leaf, message, param, target, root_bit, sig_bit,
     add("root_only", param + changed, message, invalid,
         expected_root_xor=gv.h_hex(flip(bytes(N), root_bit)))
 
-    add("perturbed", pk, message, flip(sig, sig_bit))
+    # Chain and sibling edits leave the digest input intact.
+    add("signature_bit", pk, message, flip(sig, sig_bit),
+        full_path=sig_bit >= 8 * gv.OFF_CHAINS)
     pos = gv.OFF_CHAINS + chain * N
     value = chains[chain][(digits[chain] + 1) % W]
-    add("perturbed", pk, message, sig[:pos] + value + sig[pos + N:])
+    add("chain_step", pk, message, sig[:pos] + value + sig[pos + N:])
     second = (first + offset) % (1 + V + H)
-    swapped = gv.swap_chunks(sig, first, second)
-    check(swapped != sig, "identical chunks in swap")
-    add("perturbed", pk, message, swapped)
-    add("perturbed", flip(pk, key_bit), message, sig)
-    add("perturbed", pk, flip(message, msg_bit), sig)
+    add("swap", pk, message, gv.swap_chunks(sig, first, second),
+        full_path=first != 0 and second != 0)
+    add("key_bit", flip(pk, key_bit), message, sig)
+    add("message_bit", pk, flip(message, msg_bit), sig)
+
+    # Check the emitted changes independently of the edit helpers.
+    def toggled(data, bit):
+        n = int.from_bytes(data, "little") ^ (1 << bit)
+        return n.to_bytes(len(data), "little")
+
+    parts = xmss.chunks(sig[gv.OFF_R:], N)
+    parts[first], parts[second] = parts[second], parts[first]
+    stepped = bytearray(sig)
+    stepped[pos:pos + N] = value
+    edits = {c["family"]: inputs(c) for c in cases}
+    check({"pruned_valid", "built_valid", "codeword_only", "root_only"} <= edits.keys(),
+          "missing differential family")
+    check(edits["signature_bit"] == (pk, message, toggled(sig, sig_bit)),
+          "wrong signature bit")
+    check(edits["key_bit"] == (toggled(pk, key_bit), message, sig),
+          "wrong key bit")
+    check(edits["message_bit"] == (pk, toggled(message, msg_bit), sig),
+          "wrong message bit")
+    check(edits["swap"] == (pk, message, sig[:gv.OFF_R] + b"".join(parts)),
+          "wrong chunk swap")
+    check(edits["chain_step"] == (pk, message, stepped), "wrong chain edit")
 
     for bad in (b"", sig[:-1], sig + seed[:1], sig + blocks[:256]):
         add("boundary_invalid", pk, message, bad)
@@ -90,10 +116,13 @@ def build_cases(seed, leaf, message, param, target, root_bit, sig_bit,
     for bad in (message[:32], message + b"\x00"):
         add("boundary_invalid", pk, bad, sig)
     add("boundary_invalid", b"", b"", b"")
-    counts = Counter(case["family"] for case in cases)
-    check(counts == dict(pruned_valid=1, built_valid=1, codeword_only=1,
-                         root_only=1, perturbed=5, boundary_invalid=9),
-          f"unexpected differential coverage: {counts}")
+    widths = {tuple(map(len, inputs(c))) for c in cases
+              if c["family"] == "boundary_invalid"}
+    k, m, n = 2 * N, xmss.MSG_LEN, xmss.SIG
+    check(widths == {
+        (k, m, 0), (k, m, n - 1), (k, m, n + 1), (k, m, n + 256),
+        (k - 1, m, n), (k + 1, m, n), (k, 32, n), (k, m + 1, n), (0, 0, 0),
+    }, "missing length boundary")
     return cases
 
 
@@ -146,10 +175,10 @@ def check_family_obligation(case_obj, ok, fails):
         return None if (ok is True and fails == []) else f"{cid}: valid family {fam} rejected ({ok}, {fails})"
     if fam == "codeword_only":
         return None if (ok is False and fails == ["codeword"]) else f"{cid}: expected codeword-only ({ok}, {fails})"
-    if fam == "root_only":
+    if fam in ("root_only", "chain_step") or case_obj.get("full_path"):
         return None if (ok is False and fails == ["root"]) else f"{cid}: expected root-only ({ok}, {fails})"
-    if fam == "perturbed":
-        return None if (ok is False and len(fails) >= 1) else f"{cid}: perturbed case verified ({ok}, {fails})"
+    if fam in ("signature_bit", "key_bit", "message_bit", "swap"):
+        return None if (ok is False and fails and "size" not in fails) else f"{cid}: perturbed case verified ({ok}, {fails})"
     if fam == "boundary_invalid":
         return None if (ok is False and fails == ["size"]) else f"{cid}: expected size fail ({ok}, {fails})"
     return f"{cid}: unknown family {fam}"
@@ -200,7 +229,7 @@ def replay(cases, request, out_dir):
                 if lr["id"] != c["id"]:
                     raise StageError("lean_id_order", f"Lean id order mismatch: {lr['id']} vs {c['id']}",
                                      expected_id=c["id"], observed_id=lr["id"])
-                pk, m, sig = gv.unhex(c["public_key"]), gv.unhex(c["message"]), gv.unhex(c["signature"])
+                pk, m, sig = inputs(c)
                 py_ok, py_fails, py_sum, py_reached = gv.evaluate_python(pk, m, sig)
                 lean_ok, lean_fails, lean_sum = lr["expected"], lr["fails"], lr.get("digit_sum")
                 lean_reached = gv.unhex(lr["reached_root"]) if "reached_root" in lr else None
