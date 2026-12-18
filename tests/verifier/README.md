@@ -41,9 +41,10 @@ bit positions, chain and chunk indices. Each draw produces 18 cases.
 - Change a signature bit, chain value, chunk order, key bit or message bit.
 - Try nine malformed lengths, including three empty arguments together.
 
-The Python [replay helper](../../scripts/verifier_replay.py) constructs
-these cases deterministically. It compares the native Lean oracle with
-Python on the verdict, failure reasons, digit sum and reconstructed root.
+The [replay helper](../../scripts/verifier_replay.py) checks the exact
+edits and all nine length triples. Changes confined to chains or siblings
+must reach the root comparison. It compares Lean and Python on the
+verdict, failure reasons, digit sum and reconstructed root.
 Foundry checks the return word, gas bounds and replay count. Lean and
 EELS then check the permutation inputs as above. Shrinking repeats these
 checks, including Foundry, for each candidate.
@@ -53,19 +54,27 @@ boundaries near zero, 2^16, 2^31 and 2^32. It runs the same checks.
 
 ## Run
 
-From the repository root with elan, Foundry and Python 3.12 installed:
+Start at the repository root with elan, Foundry and Python 3.12 installed.
 
 ```sh
-(cd formal && lake exe cache get && lake build verify-vectors)
-cd tests/verifier
-python3.12 -m venv .venv
-. .venv/bin/activate
+python3.12 -m venv tests/verifier/.venv
+. tests/verifier/.venv/bin/activate
 python3 -m pip install pycryptodome==3.23.0 ethereum-execution==2.20.0
-lake exe verifier 20 6
+(cd formal && lake exe cache get && lake build verify-vectors)
+formal/.lake/build/bin/verify-vectors vectors/verify/
+(cd tests/verifier && lake exe verifier 20 6)
 ```
 
 Only this test package depends on Hedgehog. It shares the formal
-dependency cache. No node or RPC endpoint is needed.
+dependency cache. The Python oracle runs EELS locally and uses accelerated
+Keccak and SHAKE. The following commands check the reference sponges,
+two Anvil traces and 69 mutation controls separately.
+
+```sh
+python3 -S scripts/gen_vectors.py --check-pure-python
+python3 scripts/trace_check.py
+python3 evm/scripts/semantic_mutants.py
+```
 
 ## CI and replay
 
@@ -77,10 +86,12 @@ counts differential batches. Each run also checks the corpus and windows.
 | PR | 333 | 20 | 6 | 32 | 533 |
 | Nightly | 333 | 100 | 43 | 32 | 1,439 |
 
-At 100 generated triples or more, at least 10% each must have even
-indices, odd indices and indices in the upper half of the tree.
+Each triple covers three cases and each batch covers 18. Only the nightly
+job reaches the 100 triples needed to enforce coverage. At least 10% each
+must have even indices, odd indices and indices in the upper half.
 
-Set `LEANXMSS_SEED` to the exact seed string from CI to repeat a run.
+Run the following examples from `tests/verifier` with the environment
+active. Set `LEANXMSS_SEED` to the exact string printed by CI.
 The PR job uses the commit SHA prefixed with `0x`. Nightly uses the
 same seed string as Foundry. Each property derives its own seed from
 the string and property name. Use `HEDGEHOG_ONLY` to select `vectors`,
@@ -92,8 +103,11 @@ LEANXMSS_SEED=0xdeadbeef lake exe verifier 100 43
 
 On failure Hedgehog tries smaller inputs. To replay a generated case,
 copy the size and two seed numbers from its `recheck` line in that order.
-For example:
 
 ```sh
 HEDGEHOG_ONLY=generated HEDGEHOG_RECHECK="10 42 17" lake exe verifier
 ```
+
+CI saves the log and the first failing replay batch per property under
+`differential/` or `windows/`. Set `LEANXMSS_ARTIFACTS` to a fresh directory
+to do the same locally. A tool failure without a case stops the run.

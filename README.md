@@ -44,17 +44,14 @@ with typed Solidity wrappers in [evm/src/](evm/src/) and Foundry suites in [evm/
 
 ## Verify
 
-```sh
-(cd evm && make test)
-(cd formal && lake exe cache get && lake build && lake build verify-vectors)
-formal/.lake/build/bin/verify-vectors vectors/verify/
-python3 scripts/check.py
-python3 scripts/trace_check.py
-python3 evm/scripts/semantic_mutants.py
-(cd tests/verifier && LEANXMSS_SEED=0x12345678 lake exe verifier 20 6)
-```
+See [the verifier guide](tests/verifier/) for Python setup, differential
+tests and replay. The standard checks need no pip packages.
 
-See [the verifier tests](tests/verifier/) for Python dependencies and replay.
+```sh
+(cd evm && make test)                            # check Geas assembly/bytecode and run Foundry tests
+(cd formal && lake exe cache get && lake build)  # Lean 4 proofs, axioms, and statement checks
+python3 scripts/check.py                         # bytecode, wrapper, and formal/StatementsCheck.lean
+```
 
 ## License
 

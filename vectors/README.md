@@ -66,16 +66,22 @@ Each line of `verify/<suite>.jsonl` is a compact JSON object:
 
 ## Verification Commands
 
+The Python check requires all 320 chain and digit pairs among valid
+signatures and at least one with different digits at positions 3 and 4.
+Use `--regenerate-check` in place of `--verify` to rebuild and compare
+all files. Add `--from-scratch` to search without the pinned counters.
+See the [verifier guide](../tests/verifier/) for setup.
+
 ```sh
-# 1. Integrity and Python reference checks
+# Check integrity and the Python reference.
 (cd vectors && sha256sum -c SHA256SUMS)
 python3 scripts/gen_vectors.py --verify
-python3 scripts/gen_vectors.py --check-pure-python
+python3 -S scripts/gen_vectors.py --check-pure-python
 
-# 2. Authoritative Lean 4 spec oracle (formal/Scheme/Spec.lean)
-(cd formal && lake build verify-vectors && lake exe verify-vectors ../vectors/verify/)
+# Check against the Lean specification.
+(cd formal && lake exe verify-vectors ../vectors/verify/)
 
-# 3. EVM verifier replay, assembled slices, wire/ABI, deployer, and trace checks
+# Check replay, assembly slices, ABI, deployment and traces.
 (cd evm && make test)
 python3 scripts/trace_check.py
 ```
