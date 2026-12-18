@@ -12,9 +12,7 @@ section
 
 `directHashActionCost` charges one per adversary hash query and nothing for a uniform or signing
 query: the number of hash inputs the query adds to the action trace
-(`attackerActionFragment_hashInputs_length`). The first lane's hazard counts use it
-(`Proof/FirstLane/Transport.lean`, `Proof/FirstLane/Bound.lean`); the verifier's queries are charged
-by their inputs (`firstLaneHazardCost`, `Proof/FirstLane/Experiment.lean`).
+(`attackerActionFragment_hashInputs_length`).
 -/
 
 open OracleComp OracleSpec

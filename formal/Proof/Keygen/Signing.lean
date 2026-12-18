@@ -13,8 +13,7 @@ Over any cache extending key generation's, an honest signature's chain values an
 path make no fresh query and return their replayed values
 (`Concrete.keygen_signWithEncoding_run_eq_pure`). So capped signing from the precomputation
 materialized from that cache equals capped signing in distribution
-(`Concrete.evalDist_precomputedCappedSign_materialized_eq_cappedSign`), which
-`Proof/Causal/Setup.lean` uses to couple the signer.
+(`Concrete.evalDist_precomputedCappedSign_materialized_eq_cappedSign`).
 -/
 
 open OracleComp OracleSpec

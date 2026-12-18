@@ -15,7 +15,7 @@ hash outputs over the chain edges: the starts are the material's
 (`globalChainRandomnessOfMaterial_secret`) and each edge's output is what the material's cache holds
 at its input (`globalChainRandomnessOfMaterial_output_cached`). Over
 `outputGlobalChainTrajectoryMaterial` it is distributed as `uniformGlobalChainKeygenRandomness`
-(`evalDist_outputGlobalChainRandomness_eq_uniform`), which `Proof/Causal/Setup.lean` uses.
+(`evalDist_outputGlobalChainRandomness_eq_uniform`).
 -/
 
 open OracleComp OracleSpec

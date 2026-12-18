@@ -17,7 +17,7 @@ query by query while sampling, the unrevealed table values left for the end
 `2^-digestBits` each, plus the capped encoding monitor's pending risk, and the experiment hits from
 any valid state with probability at most its potential (`structuralExperiment_true_probability_le`).
 From the empty monitors the bound is `fuel / 2^digestBits`
-(`structuralExperiment_empty_true_probability_le`), which `Proof/FirstLane/Bound.lean` uses.
+(`structuralExperiment_empty_true_probability_le`).
 -/
 
 open OracleComp OracleSpec ENNReal

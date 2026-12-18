@@ -12,7 +12,7 @@ section
 `WinningOutcomeChainValueHasKeygenOrigin` is a winning chain bad event whose forged value has its
 origin in key generation (`OutcomeChainValueHasKeygenOrigin`). Such a value is the honest value
 `keygenChainValueTable` at the forged leaf index's coordinate under the forgery's decoded encoding
-(`winningOutcomeChainValueHasKeygenOrigin_eq_table`); `Proof/Causal/Coverage.lean` uses it.
+(`winningOutcomeChainValueHasKeygenOrigin_eq_table`).
 -/
 
 open OracleSpec

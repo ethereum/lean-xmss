@@ -16,7 +16,7 @@ on a hit: it fails exactly when `runObserved` hits
 (`advanceObserved_append`). Over a trace the eager simulation emits (one that agrees with the table,
 `simulate_eagerTrace_support_traceAgrees`), the monitor's revealed values stay the table's and
 follow the trace's causal reveals (`advanceObserved_preserves_stateAgrees`,
-`advanceObserved_preserves_replayed_reveals`). `Proof/Causal/Stream.lean` uses it.
+`advanceObserved_preserves_replayed_reveals`).
 -/
 
 open OracleComp OracleSpec

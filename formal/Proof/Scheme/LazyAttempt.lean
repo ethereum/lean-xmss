@@ -12,8 +12,7 @@ section
 
 Under the lazy random oracle, `attempts + 1` signing attempts run one `Concrete.signAttempt`, then
 `Concrete.signBoundedAttemptsContinuation`, which keeps a signature found and otherwise runs the
-remaining attempts (`Concrete.signBoundedAttempts_run_succ_eq`). `Proof/Keygen/Signing.lean` and
-`Proof/Causal/Setup.lean` use this unfolding to couple the signer.
+remaining attempts (`Concrete.signBoundedAttempts_run_succ_eq`). `Proof/Keygen/Signing.lean` uses this unfolding to couple the signer.
 -/
 
 open OracleComp OracleSpec ENNReal

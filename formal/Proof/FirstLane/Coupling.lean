@@ -15,8 +15,7 @@ that each step consumes. From a step coupling that keeps a state relation and th
 within the budget used, or else produces a combined hit, and a matching coupling of the final steps,
 it couples the whole runs: outputs equal, states related and at most `countLimit` hazards, or a
 combined hit on the trace cut at `hitLimit` hazards. A hit, once reached, persists through the rest
-of the run (`relTriple_enforcedHit_append`). `Proof/FirstLane/Bound.lean` and
-`Proof/Own/FirstLane.lean` apply it.
+of the run (`relTriple_enforcedHit_append`).
 -/
 
 open OracleComp OracleSpec

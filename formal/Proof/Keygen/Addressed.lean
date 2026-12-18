@@ -12,8 +12,7 @@ section
 
 `KeygenAddressedHashInput parameter` holds the inputs at some hash address of the public parameter.
 Honest key generation queries no other input (`Concrete.honestKeygen_queryBound_zero_unaddressed`),
-so key generation's cache holds none of them (`Concrete.keygen_cache_none_unaddressed`);
-`Proof/Causal/Stream.lean` uses it.
+so key generation's cache holds none of them (`Concrete.keygen_cache_none_unaddressed`).
 -/
 
 open OracleComp OracleSpec

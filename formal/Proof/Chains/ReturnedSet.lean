@@ -14,8 +14,7 @@ section
 `returnedChainValueIndices` (`returnedChainValueCovered_iff_mem_indices`). It is closed forward
 along each chain key (`ChainValueIndicesForwardClosed`, `returnedChainValueCovered_forwardClosed`)
 and holds the coordinates every returned signature sends
-(`returnedChainValueCovered_contains_returned`);
-`Proof/Causal/Coverage.lean` uses these facts.
+(`returnedChainValueCovered_contains_returned`).
 -/
 
 open OracleComp OracleSpec

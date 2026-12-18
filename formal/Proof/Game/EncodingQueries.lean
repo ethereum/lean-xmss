@@ -13,8 +13,8 @@ section
 (`encodingInputLeafIndex?`). The capped adversary's implementation
 `cappedUnloggedMappedAdversaryImpl` is `romImpl` composed with
 `cappedSourceUnloggedMappedAdversaryImpl` (`cappedUnloggedMappedAdversaryImpl_eq_source_compose`,
-`cappedUnloggedMappedAdversary_simulateQ_run_eq_source`). `Proof/SecondLane/StructuralBound.lean`,
-`Proof/Own/SecondLane.lean` and the `Proof/ScanSigner/` modules use them.
+`cappedUnloggedMappedAdversary_simulateQ_run_eq_source`). `Proof/SecondLane/StructuralBound.lean` and
+the `Proof/ScanSigner/` modules use them.
 -/
 
 open OracleComp OracleSpec ENNReal

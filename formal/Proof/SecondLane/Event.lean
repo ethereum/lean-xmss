@@ -11,7 +11,7 @@ section
 
 `WinningSecondLaneBadEventOccurs` is a cached selection or a structural collision in the capped game
 with the encoding trace. `Proof/Classification/Lanes.lean` splits a win into it and the exact first
-lane, and `Proof/Own/SecondLane.lean` bounds its probability (`secondLane_add_extra_le`).
+lane.
 -/
 
 open OracleComp OracleSpec ENNReal

@@ -13,8 +13,7 @@ section
 or a winning encoding event that is not a cached selection.
 Every win of the capped game with the encoding trace is that or a second-lane event
 (`capped_winning_implies_exactFirstLane_or_secondLane`), so the forging advantage is at most the sum
-of their probabilities (`capped_forgeAdvantage_le_exactFirstLane_add_secondLane`), which
-`Proof/Own/Model.lean` bounds lane by lane.
+of their probabilities (`capped_forgeAdvantage_le_exactFirstLane_add_secondLane`).
 -/
 
 open OracleComp OracleSpec ENNReal
