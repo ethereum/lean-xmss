@@ -25,3 +25,13 @@ jobs:
           build: "true"
           test: "false"
           lint: "false"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compare the Lean, Python and EVM verifiers
+        working-directory: tests/verifier
+        run: |
+          python3 -m pip install ethereum-execution==2.20.0
+          lake exe verifier
