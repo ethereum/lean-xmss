@@ -113,6 +113,8 @@ if __name__ == "__main__":
     for line in sys.stdin:
         try:
             print(*answer(line), flush=True)
+        except (OSError, verifier_replay.ToolError):
+            raise
         except Exception as error:
             traceback.print_exc()
             print("error", type(error).__name__, flush=True)

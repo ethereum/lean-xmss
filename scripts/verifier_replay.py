@@ -159,7 +159,13 @@ def _tool_meta(forge):
 def write_failure_artifact(out_dir, info, forge="forge", extra_files=None):
     if not out_dir:
         return
-    os.makedirs(out_dir, exist_ok=True)
+    group = "windows" if info["request"].startswith("windows ") else "differential"
+    out_dir = os.path.join(out_dir, group)
+    try:
+        os.makedirs(out_dir)
+    except FileExistsError:
+        # Keep the original batch when Hedgehog tries smaller inputs.
+        return
     path = os.path.join(out_dir, "diff_fuzz_failure.json")
     with open(path, "w") as f:
         json.dump(dict(_tool_meta(forge), **info), f, indent=2)
@@ -191,6 +197,10 @@ class StageError(RuntimeError):
         self.details = details
 
 
+class ToolError(StageError):
+    """The runner failed without identifying a failing case."""
+
+
 def replay(cases, request, out_dir):
     """Check witness details and gas bounds for each shrink candidate."""
     lean_bin = os.path.join(ROOT, "formal", ".lake", "build", "bin",
@@ -211,7 +221,7 @@ def replay(cases, request, out_dir):
             lean_cmd = [lean_bin, "--eval", in_jsonl, lean_out_jsonl]
             run_lean = subprocess.run(lean_cmd, capture_output=True, text=True)
             if run_lean.returncode != 0:
-                raise StageError("lean_oracle", f"Lean oracle failed:\n{run_lean.stdout}{run_lean.stderr}",
+                raise ToolError("lean_oracle", f"Lean oracle failed:\n{run_lean.stdout}{run_lean.stderr}",
                                  command=lean_cmd, returncode=run_lean.returncode,
                                  stdout=run_lean.stdout[-4000:], stderr=run_lean.stderr[-4000:])
             extra_files["lean_out.jsonl"] = lean_out_jsonl
@@ -222,7 +232,7 @@ def replay(cases, request, out_dir):
                 raise StageError("lean_row_count", f"Lean row count {len(lean_rows)} != {len(cases)}",
                                  expected_count=len(cases), observed_count=len(lean_rows))
 
-            # 2. Cross-check Lean 4 == Python xmss.py, verify family obligations, and pack EVM batch.
+            # Compare the witnesses before packing the EVM batch.
             ctx["stage"] = "lean_vs_python"
             evm_records, evm_meta = [], {}
             for c, lr in zip(cases, lean_rows):
@@ -258,7 +268,6 @@ def replay(cases, request, out_dir):
                 evm_records.append(rec)
                 evm_meta[c["id"]] = (c, lr, rec)
 
-            # 3. Replay all cases against live `evm/bytecode/leanxmss.hex` via Forge.
             ctx["stage"] = "evm_replay"
             os.makedirs(os.path.join(EVM_DIR, "cache"), exist_ok=True)
             rel_bin = f"cache/diff_fuzz_{os.getpid()}.bin"
@@ -280,14 +289,15 @@ def replay(cases, request, out_dir):
                     fc, flr, frec = evm_meta[fail_id]
                     details.update(case=fc, lean_and_python=flr, raw_calldata="0x" + frec[4].hex(),
                                    expected_evm_outcome=frec[1])
-                raise StageError(
+                error = StageError if fail_id else ToolError
+                raise error(
                     "evm_replay",
                     f"EVM diff_fuzz replay failed:\n{run_forge.stdout[-3000:]}{run_forge.stderr[-3000:]}",
                     **details,
                 )
             m_log = re.search(r"diff_fuzz_replayed:\s*(\d+)", run_forge.stdout)
             if m_log is None or int(m_log.group(1)) != len(evm_records):
-                raise StageError(
+                raise ToolError(
                     "evm_replay_count",
                     f"Forge diff_fuzz_replayed count missing/mismatch (want {len(evm_records)}):\n{run_forge.stdout[-2000:]}",
                     expected_replayed=len(evm_records),

@@ -31,15 +31,17 @@ structure Oracle where
   stdin : IO.FS.Handle
   stdout : IO.FS.Handle
 
-def Oracle.ask (o : Oracle) (request : String) : TestT IO (List String) :=
-  evalIO do
+def Oracle.ask (o : Oracle) (request : String) : TestT IO (List String) := do
+  -- Propagate process failures without shrinking the input.
+  let response ← liftM (m := IO) do
     o.stdin.putStrLn request
     o.stdin.flush
     let response ← o.stdout.getLine
     if response.isEmpty then throw (IO.userError "oracle closed its output")
-    let fields := response.trimAscii.toString.splitOn " "
-    if fields.head? == some "error" then throw (IO.userError response)
-    return fields
+    return response.trimAscii.toString
+  let fields := response.splitOn " "
+  if fields.head? == some "error" then failWith response
+  return fields
 
 def compareCase (o : Oracle) (pk msg sig : Bytes) (expected : Bool)
     (hashes : Nat) : TestT IO Unit := do
@@ -67,7 +69,6 @@ def checkRows (o : Oracle) (rows : List String) (count : Nat) : TestT IO Unit :=
     let name :: expected :: depth :: pk :: msg :: sig :: tail := rest
       | failWith "incomplete verifier case"
     rest := tail
-    annotate name
     let hashes ← match depth with
       | "size" => pure 0
       | "digest" => pure 1
@@ -75,7 +76,10 @@ def checkRows (o : Oracle) (rows : List String) (count : Nat) : TestT IO Unit :=
       | _ => failWith s!"unknown depth for {name}"
     let decode := fun (s : String) => Tests.hex (s.drop 2).toString
     ensure (expected == "true" || expected == "false") "invalid verdict"
-    compareCase o (decode pk) (decode msg) (decode sig) (expected == "true") hashes
+    try
+      compareCase o (decode pk) (decode msg) (decode sig) (expected == "true") hashes
+    catch err =>
+      failWith s!"{name}: {err.message}"
   rest === []
 
 def corpus (o : Oracle) : Property IO := propertyM do
@@ -171,6 +175,7 @@ def main (args : List String) : IO UInt32 := do
   unless properties.any (fun p => selection.selects p.1) do
     throw (IO.userError "HEDGEHOG_ONLY matches no property")
   let runSeed ← IO.getEnv "LEANXMSS_SEED"
+  if let some seed := runSeed then IO.println s!"LEANXMSS_SEED={seed}"
   let mut ok := true
   for (name, p) in properties do
     unless selection.selects name do continue
