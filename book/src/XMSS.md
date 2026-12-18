@@ -41,3 +41,23 @@ $$
 $$
 
 > [`Spec.wotsSecrets` and `Spec.wotsPk`](https://github.com/ethereum/lean-xmss/blob/82b7ec6d37acbf8984e09b7b8d57dd1cf517ea44/formal/Scheme/Spec.lean#L128-L134)
+
+
+<a id="def-tree"></a>
+**Definition 3 (Tree).** The node at height $0$ and index $j$ is $X_{0,j}=\mathit{leaf}_j$. For $1\le z\le32$,
+
+$$
+X_{z,j}=\mathsf{node}_{z,j}(X_{z-1,2j}\mathbin{\Vert} X_{z-1,2j+1}),\qquad \mathsf{node}_{z,j}(y)=\mathrm{Th}\bigl(P,\mathrm{ADRS}(2,0,z,j),y\bigr)\quad(\text{\texttt{Spec.treeNode}}),
+$$
+
+the left child first; the address carries the height $z$ and index $j$ of the node being computed. The root is
+$\mathit{root}=X_{32,0}$.
+
+> Lean: `Spec.treeNode` (`Scheme/Spec.lean`:148–149)
+
+<a id="def-merkle"></a>
+**Definition 4 (Building levels).** $\mathsf{merkle}(\mathit{first},\mathit{height},\mathit{leaves})$ (`Spec.merkle`) takes the leaves from
+index $\mathit{first}$ on (a multiple of $2^{\mathit{height}}$) and returns the levels $0..\mathit{height}$ of the
+subtree above them, level $z$ holding the nodes from index $\mathit{first}/2^z$ on. It builds them bottom-up, one
+whole level at a time, node $\mathit{first}/2^{z}+j$ of level $z$ hashed from entries $2j$ and $2j+1$ of level $z-1$
+of the list.
