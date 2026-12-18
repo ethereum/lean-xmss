@@ -31,6 +31,8 @@ CHAINS, CHAIN_LENGTH, TARGET_SUM = 80, 4, 160   # WOTS+C: V chains of W position
 MESSAGE = 40      # bytes of a message
 ATTEMPTS = 2**H   # the signer's search for a randomizer stops after this many
 SEED, TAG = 32, 8  # bytes of the key's seed S and of the tag hashed before it ("leanXMSS")
+KEY_TAG = b"leanXMSS"  # the tag hashed before the seed in key derivation
+ADRS_TYPES = {"CHAIN": 0, "WOTS_PK": 1, "TREE": 2, "WOTS_PRF": 5, "SURROGATE": 8, "KEYS": 9}
 FRAME = 2 + 18    # 0x00, the length of the context, the context: FIPS 205's framing of the message
 def _check(cond, msg="scheme invariant failed"):
     if not cond:
@@ -39,6 +41,11 @@ def _check(cond, msg="scheme invariant failed"):
 
 # the digits are the first 160 bits of the digest, all of its N bytes
 _check(CHAINS * (CHAIN_LENGTH.bit_length() - 1) == 8 * N)
+_check(type(KEY_TAG) is bytes and len(KEY_TAG) == TAG and TAG + 4 + 4 + 4 == N
+       and all(0x20 <= b < 0x7f and b not in (0x22, 0x5c) for b in KEY_TAG))
+_check(set(ADRS_TYPES) == {"CHAIN", "WOTS_PK", "TREE", "WOTS_PRF", "SURROGATE", "KEYS"})
+_check(all(type(v) is int and 0 <= v < 256 for v in ADRS_TYPES.values())
+       and len(set(ADRS_TYPES.values())) == len(ADRS_TYPES))
 
 SIZE = 4 + N + CHAINS * N + H * N   # bytes of a signature: leaf index, randomizer, chain values, path
 PUBLIC_KEY = 2 * N                  # P || root

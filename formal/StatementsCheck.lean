@@ -135,9 +135,7 @@ example (P S : leanXMSS.Spec.Bytes) (z : ℕ) (top : leanXMSS.Spec.Bytes) (k : �
       let up ← leanXMSS.Spec.treeNode P (z + 1) 0 (top ++ s)
       return [top, s] :: (← leanXMSS.Spec.spine P S (z + 1) up k)) := rfl
 
-example : leanXMSS.Spec.TAG = "leanXMSS".toUTF8.toList := rfl
 example : leanXMSS.Spec.TAG.length + 4 + 4 + 4 = leanXMSS.Spec.N := by decide +kernel
-example : leanXMSS.Spec.SURROGATE = 8 := rfl
 
 /-! The signer refuses the leaf indices of a pruned key from `2^b` up. -/
 
@@ -156,10 +154,17 @@ example : leanXMSS.Spec.CACHED = 10 := rfl
 example : leanXMSS.Spec.MSG_LEN = 40 := rfl
 example : leanXMSS.Spec.SIG = 2264 := rfl
 example : leanXMSS.Spec.ATTEMPTS = 4294967296 := rfl
+example : leanXMSS.Spec.TAG = "leanXMSS".toUTF8.toList := rfl
 example : leanXMSS.Spec.CONTEXT = "leanXMSS:160-v1".toUTF8.toList ++ List.replicate 3 0 := rfl
 example : leanXMSS.Spec.FRAME =
     [0x00, 0x12, 0x6c, 0x65, 0x61, 0x6e, 0x58, 0x4d, 0x53, 0x53, 0x3a, 0x31, 0x36, 0x30, 0x2d, 0x76, 0x31, 0x00, 0x00, 0x00] := by
   decide +kernel
+example : leanXMSS.Spec.CHAIN = 0 := rfl
+example : leanXMSS.Spec.WOTS_PK = 1 := rfl
+example : leanXMSS.Spec.TREE = 2 := rfl
+example : leanXMSS.Spec.WOTS_PRF = 5 := rfl
+example : leanXMSS.Spec.SURROGATE = 8 := rfl
+example : leanXMSS.Spec.KEYS = 9 := rfl
 
 
 /-! ## The model
