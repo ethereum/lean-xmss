@@ -33,6 +33,7 @@ A cold call from another contract adds 2,500 gas on Prague. On Glamsterdam,
 | Check the security claims  | [formal/README.md](formal/README.md)                           |
 | Verify signatures on chain | [evm/README.md](evm/README.md) (reference verifier)            |
 | Produce signatures         | [evm/xmss.py](evm/xmss.py) (Python reference signer)           |
+| Compare the verifiers      | [tests/verifier](tests/verifier/) (Lean, Python and EVM)       |
 
 The Lean specification is authoritative; the Python signer and EVM verifier are
 reference implementations. The standalone Geas verifier ([evm/asm/main.eas](evm/asm/main.eas))
