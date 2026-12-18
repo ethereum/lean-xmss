@@ -5,7 +5,8 @@
     python3 scripts/check.py --write    writes formal/StatementsCheck.lean
 
 Checks:
-- the message context is the same in formal/Scheme/Spec.lean, evm/xmss.py, and scripts/scheme.py;
+- the message context and tag are the same in formal/Scheme/Spec.lean, evm/xmss.py, and scripts/scheme.py;
+- the address types are the same in formal/Scheme/Spec.lean, evm/xmss.py, and scripts/scheme.py;
 - formal/StatementsCheck.lean matches scripts/scheme.py;
 - evm/xmss.py, evm/asm/main.eas, and evm/src/LeanXmss.sol parameters match scripts/scheme.py;
 - evm/xmss.py verifies the shared KAT vector in evm/test/LeanXmss.t.sol;
@@ -49,6 +50,20 @@ spec_context = (context.group(1).encode() + bytes(int(context.group(2) or 0))) i
 check(spec_context is not None and xmss.CONTEXT == spec_context
       and xmss.FRAME == bytes([0, len(xmss.CONTEXT)]) + xmss.CONTEXT and len(xmss.FRAME) == S.FRAME,
       "the context of formal/Scheme/Spec.lean, evm/xmss.py and scripts/scheme.py differ")
+
+# ---------------------------------------------------------------- the tag and address types
+
+spec_lean = read("formal", "Scheme", "Spec.lean")
+tag = re.search(r'^def TAG : Bytes := "([^"]*)"\.toUTF8\.toList$', spec_lean, re.M)
+spec_tag = tag.group(1).encode() if tag else None
+check(spec_tag is not None and xmss.TAG == spec_tag == S.KEY_TAG and len(xmss.TAG) == S.TAG,
+      "the tag of formal/Scheme/Spec.lean, evm/xmss.py and scripts/scheme.py differ")
+
+for name, want in S.ADRS_TYPES.items():
+    m = re.search(rf"^def {name} : ℕ := (\d+)$", spec_lean, re.M)
+    spec_value = int(m.group(1)) if m else None
+    check(spec_value == want and getattr(xmss, name) == want,
+          f"address type {name} of formal/Scheme/Spec.lean, evm/xmss.py and scripts/scheme.py differ")
 
 # ---------------------------------------------------------------- formal/StatementsCheck.lean
 
@@ -138,4 +153,4 @@ check(m_hash is not None and m_hash.group(1).lower() == runtime_codehash,
 if errors:
     print("\n".join("DIFFERS: " + e for e in errors))
     sys.exit(1)
-print("ok: evm/ bytecode and wrapper match asm/, and formal/StatementsCheck.lean matches scripts/scheme.py")
+print("ok: evm/ parameters, key derivation constants, bytecode and wrapper match, and formal/StatementsCheck.lean matches scripts/scheme.py")

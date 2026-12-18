@@ -29,6 +29,8 @@ CHAINS, CHAIN_LENGTH, TARGET_SUM = 80, 4, 160   # WOTS+C: V chains of W position
 MESSAGE = 40      # bytes of a message
 ATTEMPTS = 2**H   # the signer's search for a randomizer stops after this many
 SEED, TAG = 32, 8  # bytes of the key's seed S and of the tag hashed before it ("leanXMSS")
+KEY_TAG = b"leanXMSS"  # the tag hashed before the seed in key derivation
+ADRS_TYPES = {"CHAIN": 0, "WOTS_PK": 1, "TREE": 2, "WOTS_PRF": 5, "SURROGATE": 8, "KEYS": 9}
 FRAME = 2 + 18    # 0x00, the length of the context, the context: FIPS 205's framing of the message
 def _check(cond, msg="scheme invariant failed"):
     if not cond:
