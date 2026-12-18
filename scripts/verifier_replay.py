@@ -93,9 +93,11 @@ def build_cases(seed, leaf, message, param, target, root_bit, sig_bit,
         return n.to_bytes(len(data), "little")
 
     parts = xmss.chunks(sig[gv.OFF_R:], N)
-    parts[first], parts[second] = parts[second], parts[first]
-    stepped = bytearray(sig)
-    stepped[pos:pos + N] = value
+    stepped = parts.copy()
+    stepped[1 + chain] = xmss.chain(
+        param, leaf, chain, starts[chain], 0, (digits[chain] + 1) % W)
+    other = (first + offset) % len(parts)
+    parts[first], parts[other] = parts[other], parts[first]
     edits = {c["family"]: inputs(c) for c in cases}
     check({"pruned_valid", "built_valid", "codeword_only", "root_only"} <= edits.keys(),
           "missing differential family")
@@ -107,7 +109,8 @@ def build_cases(seed, leaf, message, param, target, root_bit, sig_bit,
           "wrong message bit")
     check(edits["swap"] == (pk, message, sig[:gv.OFF_R] + b"".join(parts)),
           "wrong chunk swap")
-    check(edits["chain_step"] == (pk, message, stepped), "wrong chain edit")
+    check(edits["chain_step"] == (pk, message, sig[:gv.OFF_R] + b"".join(stepped)),
+          "wrong chain edit")
 
     for bad in (b"", sig[:-1], sig + seed[:1], sig + blocks[:256]):
         add("boundary_invalid", pk, message, bad)
