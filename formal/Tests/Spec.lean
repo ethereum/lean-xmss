@@ -9,9 +9,11 @@ The scheme of `Scheme/Spec.lean`, run over Keccak-f[1600], on vectors of the Pyt
 `235` stops after 85 attempts (the fewest over the leaf indices `0..=1023`). `xmss.py` signs with
 pruned keys (`keygen_range`), keys over a range of leaf indices whose `P` and randomizer's secret
 bind the range and whose tree holds surrogate nodes outside it; the specification's verifier takes
-them as any other key. Its keys over the leaf indices `0..=2^b - 1` are the specification's keys of
-`keygen seed b`. The vectors derive several keys from one seed, for testing only: an application
-must never generate two keys from one seed. The vectors: signatures of pruned keys over the leaf indices `0..=1023`,
+them as any other key. Over other ranges they are not leanXMSS keys: they serve here to test the
+verifier at leaf indices that a key of `keygen` reaches only by hashing every one-time key. Its keys
+over the leaf indices `0..=2^b - 1` are the specification's keys of `keygen seed b`. The vectors
+derive several keys from one seed, for testing only: an application must never generate two keys
+from one seed. The vectors: signatures of pruned keys over the leaf indices `0..=1023`,
 `2^32 - 3..=2^32 - 1` and `0x04030200..=0x04030202`, signatures that only the sum check or only the root comparison rejects, parts
 of the specification's key generation, a signature of `sign` with the key of `b = 10`, and the keys of
 `b = 0, 1, 2` with a signature of the last, whose path is rebuilt below level `b < CACHED`.
