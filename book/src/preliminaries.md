@@ -20,7 +20,7 @@ $b-1$ (counting from zero), and $\lfloor x\rfloor _n$ for the first $n$ bytes.
 $\mathsf{chunks}(x,s)$ cuts $x$ into consecutive pieces of $s$ bytes.
 The last piece may be shorter.
 
-> [`Spec.be`, `Spec.toNat` and `Spec.chunks`](https://github.com/ethereum/lean-xmss/blob/82b7ec6d37acbf8984e09b7b8d57dd1cf517ea44/formal/Scheme/Spec.lean#L77-L83)
+> [`Spec.be`, `Spec.toNat` and `Spec.chunks`](https://github.com/ethereum/lean-xmss/blob/a9649307fe945d12f7afed23147a68f681dd03fd/formal/Scheme/Spec.lean#L82-L88)
 
 <a id="def-adrs"></a>
 **Definition 2 (Address).** For a type $t$ and words $k,w _2,w _3$, the 22-byte address is
@@ -29,7 +29,7 @@ $$
 \mathrm{ADRS}(t,k,w _2,w _3)= \mathrm{BE} _{1}(0) \mathbin{\Vert} \mathrm{BE} _{8}(0) \mathbin{\Vert} \mathrm{BE} _{1}(t)\mathbin{\Vert}\mathrm{BE} _{4}(k)\mathbin{\Vert}\mathrm{BE} _{4}(w _2)\mathbin{\Vert}\mathrm{BE} _{4}(w _3).
 $$
 
-Omitted trailing arguments default to zero in [`Spec.adrs`](https://github.com/ethereum/lean-xmss/blob/82b7ec6d37acbf8984e09b7b8d57dd1cf517ea44/formal/Scheme/Spec.lean#L87-L88).
+Omitted trailing arguments default to zero in [`Spec.adrs`](https://github.com/ethereum/lean-xmss/blob/a9649307fe945d12f7afed23147a68f681dd03fd/formal/Scheme/Spec.lean#L92-L93).
 
 | Use | type | key pair $k$ | $w _2$ | $w _3$ | Lean |
 |---|---|---|---|---|---|
@@ -37,6 +37,7 @@ Omitted trailing arguments default to zero in [`Spec.adrs`](https://github.com/e
 | leaf of key $e$ (WOTS public key) | $1$ | $e$ | $0$ | $0$ | `WOTS_PK` |
 | tree node $j$ at height $z$ | $2$ | $0$ | $z$ | $j$ | `TREE` |
 | chain starts of key $e$ | $5$ | $e$ | $0$ | $0$ | `WOTS_PRF` |
+| surrogate at height $z$ of a pruned key | $8$ | $0$ | $z$ | $1$ | `SURROGATE` |
 | key derivation | $9$ | $0$ | $0$ | $0$ | `KEYS` |
 
 <a id="def-digits"></a>
@@ -63,13 +64,13 @@ Byte $d _{19}$ supplies $x _{76},\ldots,x _{79}$. Bytes $d _{20},\ldots,d _{31}$
 <a id="ex-digits"></a>
 **Example.** If $d _0=\texttt{b4}=10\,11\,01\,00 _2$, then $(x _0,x _1,x _2,x _3)=(2,3,1,0)$.
 
-> [`Spec.digits`](https://github.com/ethereum/lean-xmss/blob/82b7ec6d37acbf8984e09b7b8d57dd1cf517ea44/formal/Scheme/Spec.lean#L124-L126)
+> [`Spec.digits`](https://github.com/ethereum/lean-xmss/blob/a9649307fe945d12f7afed23147a68f681dd03fd/formal/Scheme/Spec.lean#L129-L131)
 
 ## Hash functions
 
 <a id="def-th"></a>
 **Definition 4 (Tweakable hash).** For a 20-byte public parameter $P$, a
-22-byte address $a$ and a payload $x$, [`Spec.th`](https://github.com/ethereum/lean-xmss/blob/82b7ec6d37acbf8984e09b7b8d57dd1cf517ea44/formal/Scheme/Spec.lean#L90-L91) returns a 20-byte hash.
+22-byte address $a$ and a payload $x$, [`Spec.th`](https://github.com/ethereum/lean-xmss/blob/a9649307fe945d12f7afed23147a68f681dd03fd/formal/Scheme/Spec.lean#L95-L96) returns a 20-byte hash.
 
 $$
 \mathrm{Th}(P,a,x)=\lfloor \mathrm{Keccak256}(P\mathbin{\Vert}a\mathbin{\Vert}x)\rfloor _{20}.
