@@ -31,34 +31,64 @@ The test also feeds the EVM hash inputs through Lean's Keccak sponge and
 compares every permutation input with the trace of `Spec.verify`. This
 assumes the verifier hashes in specification order.
 
+## Differential checks
+
+Hedgehog chooses the leaf, message, seed, public parameter, digit sum,
+bit positions, chain and chunk indices. Each draw produces 18 cases.
+
+- Sign with a pruned key and construct a second valid signature.
+- Violate only the digit sum or only the claimed root.
+- Change a signature bit, chain value, chunk order, key bit or message bit.
+- Try nine malformed lengths, including three empty arguments together.
+
+The Python [replay helper](../../scripts/verifier_replay.py) constructs
+these cases deterministically. It compares the native Lean oracle with
+Python on the verdict, failure reasons, digit sum and reconstructed root.
+Foundry checks the return word, gas bounds and replay count. Lean and
+EELS then check the permutation inputs as above. Shrinking repeats these
+checks, including Foundry, for each candidate.
+
+The windows property signs eight consecutive leaves at each of four
+boundaries near zero, 2^16, 2^31 and 2^32. It runs the same checks.
+
 ## Run
 
-From the repository root with elan and Python 3.12 installed:
+From the repository root with elan, Foundry and Python 3.12 installed:
 
 ```sh
-(cd formal && lake exe cache get && lake build Scheme.Spec)
+(cd formal && lake exe cache get && lake build verify-vectors)
 cd tests/verifier
 python3.12 -m venv .venv
 . .venv/bin/activate
 python3 -m pip install pycryptodome==3.23.0 ethereum-execution==2.20.0
-lake exe verifier
+lake exe verifier 20 6
 ```
 
-This Lake package shares the formal dependency cache. Only the test
-package depends on Hedgehog. No node or RPC endpoint is needed.
+Only this test package depends on Hedgehog. It shares the formal
+dependency cache. No node or RPC endpoint is needed.
 
 ## CI and replay
 
-The EVM workflow runs all vectors and 20 generated examples on each PR.
-The nightly workflow runs all vectors and 100 examples. Both share the
-Lean build with the three-way Foundry tests. At 100 examples or more,
-at least 10% each must have even indices, odd indices and indices in
-the upper half of the tree.
+The first argument counts generated signature triples. The second
+counts differential batches. Each run also checks the corpus and windows.
 
-To run just one group, set `HEDGEHOG_ONLY=vectors` or
-`HEDGEHOG_ONLY=generated`. For the nightly count use `lake exe verifier 100`.
-The nightly workflow seed controls Foundry and the Python generator.
-Hedgehog prints its own replay values.
+| Run | Vectors | Triples | Batches | Windows | Total cases |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| PR | 333 | 20 | 6 | 32 | 533 |
+| Nightly | 333 | 100 | 43 | 32 | 1,439 |
+
+At 100 generated triples or more, at least 10% each must have even
+indices, odd indices and indices in the upper half of the tree.
+
+Set `LEANXMSS_SEED` to the exact seed string from CI to repeat a run.
+The PR job uses the commit SHA prefixed with `0x`. Nightly uses the
+same seed string as Foundry. Each property derives its own seed from
+the string and property name. Use `HEDGEHOG_ONLY` to select `vectors`,
+`generated`, `differential` or `windows`.
+
+```sh
+LEANXMSS_SEED=0xdeadbeef lake exe verifier 100 43
+```
 
 On failure Hedgehog tries smaller inputs. To replay a generated case,
 copy the size and two seed numbers from its `recheck` line in that order.

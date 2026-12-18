@@ -51,10 +51,10 @@ formal/.lake/build/bin/verify-vectors vectors/verify/
 python3 scripts/check.py
 python3 scripts/trace_check.py
 python3 evm/scripts/semantic_mutants.py
-python3 scripts/diff_fuzz.py --seed 0x12345678 --count 32
+(cd tests/verifier && LEANXMSS_SEED=0x12345678 lake exe verifier 20 6)
 ```
 
-See [the verifier tests](tests/verifier/) for the generated comparisons.
+See [the verifier tests](tests/verifier/) for Python dependencies and replay.
 
 ## License
 
