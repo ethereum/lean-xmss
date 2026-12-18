@@ -35,6 +35,14 @@ $$
 \mathit{FRAME}=\texttt{00}\mathbin{\Vert}\texttt{12}\mathbin{\Vert}\mathit{CONTEXT}.
 $$
 
+Byte by byte, in hexadecimal:
+
+| Constant | Bytes | Value |
+|---|---:|---|
+| $\mathit{TAG}$ | 8 | `6c 65 61 6e 58 4d 53 53` |
+| $\mathit{CONTEXT}$ | 18 | `6c 65 61 6e 58 4d 53 53 3a 31 36 30 2d 76 31 00 00 00` |
+| $\mathit{FRAME}$ | 20 | `00 12 6c 65 61 6e 58 4d 53 53 3a 31 36 30 2d 76 31 00 00 00` |
+
 <a id="def-vars"></a>
 **Variables.**
 
