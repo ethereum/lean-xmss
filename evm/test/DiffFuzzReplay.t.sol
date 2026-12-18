@@ -5,7 +5,7 @@ import {ILeanXmss} from "../src/ILeanXmss.sol";
 import {ReplayRunner} from "./helpers/ReplayRunner.sol";
 import {VmLib} from "./helpers/Vm.sol";
 
-/// @notice Batch replay harness invoked by `scripts/diff_fuzz.py` via `LEANXMSS_DIFF_BATCH`.
+/// @notice Batch replay harness invoked by `scripts/verifier_replay.py` via `LEANXMSS_DIFF_BATCH`.
 contract DiffFuzzReplayTest is ReplayRunner {
     event log_named_uint(string key, uint256 val);
 

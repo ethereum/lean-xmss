@@ -87,15 +87,15 @@ jobs:
 
       - uses: ./.github/actions/setup-lean-oracle
 
-      - name: Run 256-case + boundary-window 3-way differential fuzzing
-        env:
-          SEED: ${{ needs.init-seed.outputs.seed }}
-        run: |
-          python3 scripts/diff_fuzz.py --count 256 --include-windows --seed "$SEED" --out-artifact diff-fuzz-artifacts
-
-      - name: Compare all 333 vectors and 100 Hedgehog examples in Lean, Python and EELS
+      - name: Check verifier agreement, rejection depth and gas with Hedgehog
         working-directory: tests/verifier
-        run: lake exe verifier 100
+        env:
+          LEANXMSS_SEED: "${{ needs.init-seed.outputs.seed }}"
+          LEANXMSS_ARTIFACTS: ${{ github.workspace }}/diff-fuzz-artifacts
+        run: |
+          set -o pipefail
+          mkdir -p "$LEANXMSS_ARTIFACTS"
+          lake exe verifier 100 43 2>&1 | tee "$LEANXMSS_ARTIFACTS/verifier.log"
 
       - name: Upload differential fuzz failure artifacts
         if: failure()

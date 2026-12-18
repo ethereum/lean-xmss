@@ -74,7 +74,7 @@ jobs:
           python3 -O evm/scripts/semantic_mutants.py
 
   lean-oracle:
-    name: Lean 4 vector oracle and 3-way diff fuzz
+    name: Lean vector oracle and Hedgehog verifier tests
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -85,15 +85,15 @@ jobs:
       - name: Verify canonical vector corpus against authoritative Lean 4 Spec
         run: formal/.lake/build/bin/verify-vectors vectors/verify/
 
-      - name: Run 3-way Lean 4 / Python / EVM differential fuzzing
-        env:
-          SEED_SHA: ${{ github.sha }}
-        run: |
-          python3 scripts/diff_fuzz.py --count 32 --seed "0x${SEED_SHA}" --out-artifact diff-fuzz-artifacts
-
-      - name: Compare all 333 vectors and 20 Hedgehog examples in Lean, Python and EELS
+      - name: Check verifier agreement, rejection depth and gas with Hedgehog
         working-directory: tests/verifier
-        run: lake exe verifier 20
+        env:
+          LEANXMSS_SEED: "0x${{ github.sha }}"
+          LEANXMSS_ARTIFACTS: ${{ github.workspace }}/diff-fuzz-artifacts
+        run: |
+          set -o pipefail
+          mkdir -p "$LEANXMSS_ARTIFACTS"
+          lake exe verifier 20 6 2>&1 | tee "$LEANXMSS_ARTIFACTS/verifier.log"
 
       - name: Upload differential fuzz failure artifacts
         if: failure()

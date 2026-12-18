@@ -1,7 +1,9 @@
 """Run the repository's signer and verifier and the deployed EVM runtime."""
 
 import hashlib
+import os
 import sys
+import traceback
 from pathlib import Path
 from unittest.mock import patch
 
@@ -15,6 +17,8 @@ from ethereum_types.numeric import U64, U256, Uint
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "evm")]
+import gen_vectors
+import verifier_replay
 import replay_encode
 import xmss
 
@@ -67,21 +71,30 @@ def sign(index, message):
     return pk.hex(), sig.hex()
 
 
+def fields(row):
+    failures = row["fails"]
+    if "size" in failures:
+        depth = "size"
+    elif "codeword" in failures:
+        depth = "digest"
+    else:
+        depth = "root"
+    return [row["id"], str(row["expected"]).lower(), depth,
+            row["public_key"], row["message"], row["signature"]]
+
+
 def answer(line):
     match line.split():
         case ["count"]:
             return [len(VECTORS)]
         case ["vector", index]:
-            row = VECTORS[int(index)]
-            failures = row["fails"]
-            if "size" in failures:
-                depth = "size"
-            elif "codeword" in failures:
-                depth = "digest"
-            else:
-                depth = "root"
-            return [row["id"], str(row["expected"]).lower(), depth,
-                    row["public_key"], row["message"], row["signature"]]
+            return fields(VECTORS[int(index)])
+        case ["batch", seed, leaf, message, param, *choices]:
+            cases = verifier_replay.build_cases(
+                bytes.fromhex(seed), int(leaf), bytes.fromhex(message),
+                bytes.fromhex(param), *map(int, choices))
+        case ["windows", seed]:
+            cases = verifier_replay.build_window_cases(int(seed, 16))
         case ["sign", index, message]:
             return sign(int(index), bytes.fromhex(message))
         case ["verify", key, message, signature]:
@@ -91,8 +104,15 @@ def answer(line):
             return [str(verdict).lower(), output, *inputs]
         case _:
             raise ValueError("unknown verifier test request")
+    verifier_replay.replay(cases, line.strip(), os.getenv("LEANXMSS_ARTIFACTS"))
+    return [field for row in cases for field in fields(row)]
 
 
 if __name__ == "__main__":
+    gen_vectors.enable_fast_hashes()
     for line in sys.stdin:
-        print(*answer(line), flush=True)
+        try:
+            print(*answer(line), flush=True)
+        except Exception as error:
+            traceback.print_exc()
+            print("error", type(error).__name__, flush=True)
