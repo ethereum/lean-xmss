@@ -208,9 +208,10 @@ def load_verified_runtime():
 
 def build_mutants(runtime):
     """Returns `[("__baseline__", "", runtime), (id, witness_id, mutated_bytes), ...]`."""
+    check(len(SEMANTIC_MUTANTS) == 69, "expected 69 mutation controls")
     opcode_pcs, push_spans, jumpdests = parse_instructions(runtime)
     out = [("__baseline__", "", runtime)]
-    seen = set()
+    seen = {"__baseline__"}
     for m in SEMANTIC_MUTANTS:
         check(m.id not in seen, f"duplicate mutant id: {m.id}")
         seen.add(m.id)
@@ -235,6 +236,8 @@ def build_mutants(runtime):
         patched = bytearray(runtime)
         patched[m.pc:m.pc + len(mut)] = mut
         out.append((m.id, m.witness, bytes(patched)))
+    check(len({code for _, _, code in out}) == len(out),
+          "duplicate mutation bytecode")
     return out
 
 
