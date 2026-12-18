@@ -5,8 +5,7 @@ import {ReplayRunner} from "./helpers/ReplayRunner.sol";
 import {VmLib} from "./helpers/Vm.sol";
 
 /// @notice Replays semantic bytecode mutation controls emitted by `evm/scripts/semantic_mutants.py`.
-/// @dev Evaluates `__baseline__` first across all cases, then tests each mutant's explicit witness
-///      case first before scanning the remaining corpus as a survivor fallback.
+/// @dev Check the baseline on every case and each mutant on its witness.
 contract SemanticMutantsReplayTest is ReplayRunner {
     event log_string(string s);
 
@@ -61,80 +60,22 @@ contract SemanticMutantsReplayTest is ReplayRunner {
         revert("SemanticMutants: missing witness case in batch");
     }
 
-    function _checkOneCase(string memory mutId, ReplayRecord memory r, uint256 baseGas, bool gasDiff)
-        internal
-        returns (bool killed, bool newGasDiff, uint256 gasGot)
-    {
-        CallObs memory obs = _runCase(r);
-        if (obs.outcome != r.expectedOutcome) {
-            string memory kind = obs.outcome == OUTCOME_HALT_OOG ? "HALT_KILL" : "SEMANTIC_KILL";
-            emit log_string(string.concat(
-                    "mutant_result: ",
-                    mutId,
-                    " ",
-                    kind,
-                    " case=",
-                    r.id,
-                    " got=",
-                    VmLib.vm.toString(obs.outcome),
-                    " want=",
-                    VmLib.vm.toString(r.expectedOutcome)
-                ));
-            return (true, gasDiff, 0);
-        }
-        if (!gasDiff && obs.warmGas != baseGas) {
-            return (false, true, obs.warmGas);
-        }
-        return (false, gasDiff, 0);
-    }
-
-    function _evalOneMutant(MutantEntry memory mut, ReplayRecord[] memory recs, uint256[] memory baselineGas) internal {
-        require(mut.witnessHash != bytes32(0), "SemanticMutants: mutant missing witness id");
-        uint256 wIdx = _findWitnessIndex(recs, mut.witnessHash);
+    function _checkWitness(MutantEntry memory mut, ReplayRecord[] memory recs) internal {
+        ReplayRecord memory r = recs[_findWitnessIndex(recs, mut.witnessHash)];
         VmLib.vm.etch(TARGET, mut.code);
-
-        bool killed;
-        bool gasDiff;
-        string memory gasCase = "";
-        uint256 gasGot;
-        uint256 gasWant;
-
-        // Evaluate the declared witness first so mutant obligations never depend on batch ordering.
-        (killed, gasDiff, gasGot) = _checkOneCase(mut.id, recs[wIdx], baselineGas[wIdx], false);
-        if (killed) return;
-        if (gasDiff) {
-            gasCase = recs[wIdx].id;
-            gasWant = baselineGas[wIdx];
-        }
-
-        for (uint256 i = 0; i < recs.length; i++) {
-            if (i == wIdx) continue;
-            bool nextGasDiff;
-            uint256 got;
-            (killed, nextGasDiff, got) = _checkOneCase(mut.id, recs[i], baselineGas[i], gasDiff);
-            if (killed) return;
-            if (!gasDiff && nextGasDiff) {
-                gasDiff = true;
-                gasCase = recs[i].id;
-                gasGot = got;
-                gasWant = baselineGas[i];
-            }
-        }
-
-        if (gasDiff) {
-            emit log_string(string.concat(
-                    "mutant_result: ",
-                    mut.id,
-                    " GAS_ONLY_DIFF case=",
-                    gasCase,
-                    " got=",
-                    VmLib.vm.toString(gasGot),
-                    " want=",
-                    VmLib.vm.toString(gasWant)
-                ));
-        } else {
-            emit log_string(string.concat("mutant_result: ", mut.id, " SURVIVED all_cases_matched"));
-        }
+        CallObs memory obs = _runCase(r);
+        require(obs.outcome != OUTCOME_HALT_OOG, string.concat(mut.id, " halted on ", r.id));
+        require(obs.outcome != r.expectedOutcome, string.concat(mut.id, " survived ", r.id));
+        emit log_string(string.concat(
+                "mutant_result: ",
+                mut.id,
+                " case=",
+                r.id,
+                " got=",
+                VmLib.vm.toString(obs.outcome),
+                " want=",
+                VmLib.vm.toString(r.expectedOutcome)
+            ));
     }
 
     function test_evaluateSemanticMutants() public {
@@ -153,7 +94,6 @@ contract SemanticMutantsReplayTest is ReplayRunner {
         );
 
         VmLib.vm.etch(TARGET, mutants[0].code);
-        uint256[] memory baselineGas = new uint256[](recs.length);
         for (uint256 i = 0; i < recs.length; i++) {
             CallObs memory obs = _runCase(recs[i]);
             require(
@@ -167,12 +107,11 @@ contract SemanticMutantsReplayTest is ReplayRunner {
                     VmLib.vm.toString(recs[i].expectedOutcome)
                 )
             );
-            baselineGas[i] = obs.warmGas;
         }
-        emit log_string(string.concat("mutant_result: __baseline__ BASELINE_OK cases=", VmLib.vm.toString(recs.length)));
+        emit log_string(string.concat("mutant_result: __baseline__ cases=", VmLib.vm.toString(recs.length)));
 
         for (uint256 m = 1; m < mutants.length; m++) {
-            _evalOneMutant(mutants[m], recs, baselineGas);
+            _checkWitness(mutants[m], recs);
         }
     }
 }

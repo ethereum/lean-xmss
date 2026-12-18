@@ -3,16 +3,13 @@
 
     python3 evm/scripts/semantic_mutants.py
 
-Pins `evm/bytecode/leanxmss.hex` by its raw binary SHA-256 and `LeanXmss.sol` `RUNTIME_CODEHASH`,
-validates instruction boundaries & stack-arity preservation for every mutant, verifies the
-unmodified baseline runtime across the full case suite first, then evaluates each mutant's
-explicit witness case first (falling back to the remaining corpus for survivors).
+Check the pinned runtime on the full batch. Each patched runtime must
+change the result on its declared witness to one of the allowed outcomes.
 """
 
 from dataclasses import dataclass
 import hashlib
 import os
-import re
 import struct
 import subprocess
 import sys
@@ -340,59 +337,24 @@ def main():
 
     results = {}
     for line in run.stdout.splitlines():
-        match = re.search(r"mutant_result:\s*(\S+)\s+(\S+)\s+(.*)", line)
-        if match:
-            key = match.group(1)
-            check(key not in results, f"duplicate mutant_result log for {key}")
-            results[key] = (match.group(2), match.group(3).strip())
+        line = line.strip()
+        if line.startswith("mutant_result: "):
+            _, mid, detail = line.split(maxsplit=2)
+            check(mid not in results, f"duplicate result for {mid}")
+            results[mid] = detail
 
-    base_res = results.get("__baseline__")
-    check(base_res == ("BASELINE_OK", f"cases={len(cases)}"), f"baseline check mismatch: {base_res}")
-
-    semantic_kills, obl_mismatches, halt_kills, gas_only, survivors, runner_errors = [], [], [], [], [], []
+    check(set(results) == {mid for mid, _, _ in mutants},
+          "missing or unexpected mutation results")
+    check(results["__baseline__"] == f"cases={len(cases)}",
+          "incomplete baseline replay")
     for m in SEMANTIC_MUTANTS:
-        if m.id not in results:
-            runner_errors.append((m.id, "missing result log"))
-            continue
-        status, detail = results[m.id]
-        if status == "SEMANTIC_KILL":
-            m_det = re.match(r"case=(\S+)\s+got=(\d+)\s+want=(\d+)", detail)
-            if not m_det:
-                runner_errors.append((m.id, f"malformed kill detail: {detail}"))
-                continue
-            k_case, k_got, k_want = m_det.group(1), int(m_det.group(2)), int(m_det.group(3))
-            if k_case == m.witness and k_got in m.allowed_got and k_want == m.want:
-                semantic_kills.append((m, detail))
-            else:
-                obl_mismatches.append((m, detail, f"expected witness={m.witness!r} got in {m.allowed_got} want={m.want}"))
-        elif status == "HALT_KILL":
-            halt_kills.append((m, detail))
-        elif status == "GAS_ONLY_DIFF":
-            gas_only.append((m, detail))
-        elif status == "SURVIVED":
-            survivors.append((m, detail))
-        else:
-            runner_errors.append((m.id, f"{status} {detail}"))
-
-    total = len(SEMANTIC_MUTANTS)
-    print(f"Semantic mutation controls against pinned runtime {PINNED_RUNTIME_SHA256[:16]}... "
-          f"({len(cases)} replay cases, {total} mutants):")
-    for m, detail in semantic_kills:
-        print(f"  [KILL] {m.id:36s} ({m.stage:6s} @0x{m.pc:03x}) -> {detail}")
-    for m, detail, reason in obl_mismatches:
-        print(f"  [OBL!] {m.id:36s} ({m.stage:6s} @0x{m.pc:03x}) -> {detail} ({reason})")
-    for tag, bucket in (("HALT", halt_kills), ("GAS!", gas_only), ("SURV", survivors)):
-        for m, detail in bucket:
-            print(f"  [{tag}] {m.id:36s} ({m.stage:6s} @0x{m.pc:03x}) -> {detail} ({m.desc})")
-    for mid, detail in runner_errors:
-        print(f"  [ERR!] {mid:36s} -> {detail}")
-
-    print(f"Summary: semantic_kills={len(semantic_kills)}/{total}, obligation_mismatches={len(obl_mismatches)}, "
-          f"halt_kills={len(halt_kills)}, gas_only_diffs={len(gas_only)}, survivors={len(survivors)}, "
-          f"runner_errors={len(runner_errors)}")
-    check(len(semantic_kills) == total and not (obl_mismatches or halt_kills or gas_only or survivors or runner_errors),
-          f"mutation control gate failed: {len(semantic_kills)}/{total} obligation-matched semantic kills")
-    print(f"ok: 100% obligation-matched semantic kill rate ({total}/{total}) verified against unmodified baseline")
+        expected = [f"case={m.witness} got={got} want={m.want}"
+                    for got in m.allowed_got]
+        check(results[m.id] in expected,
+              f"{m.id} ({m.stage}, {m.desc}): {results[m.id]}, "
+              f"expected one of {expected}")
+    print(f"ok: {len(cases)} baseline cases, "
+          f"{len(SEMANTIC_MUTANTS)} distinct mutations detected on their witnesses")
 
 
 if __name__ == "__main__":
