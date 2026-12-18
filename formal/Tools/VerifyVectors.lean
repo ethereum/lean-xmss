@@ -1,6 +1,6 @@
 module
 
-import Scheme.Spec
+import Tests.Root
 import Lean.Data.Json
 import Std.Data.HashSet
 
@@ -28,17 +28,6 @@ private def keccakF : QueryImpl RandomPermutationOracles (Except String)
 
 private def runPerm {α : Type} (x : Perm α) : Except String α :=
   simulateQ keccakF x
-
-/-- Counterfactual evaluation on well-shaped inputs (`40 / 40 / 2264 B`), returning `(digitSum, reachedRoot)`. -/
-private def diagnoseWellShaped (pk m sig : Bytes) : Perm (ℕ × Bytes) := do
-  let P := pk.take N
-  let e := toNat (sig.take 4)
-  let x ← digits P (pk.drop N) e m ((sig.drop 4).take N)
-  let values := chunks ((sig.drop (4 + N)).take (V * N)) N
-  let ends ← values.zipIdx.mapM fun (value, i) ↦ chain P e i value (x.getD i 0) (W - 1)
-  let leaf ← th P (adrs WOTS_PK e) ends.flatten
-  let top ← climb (treeNode P) leaf e (chunks (sig.drop (4 + N + V * N)) N)
-  pure (x.sum, top)
 
 private structure CaseInput where
   id : String
@@ -81,7 +70,7 @@ private def evaluateCase (inp : CaseInput) : Except String EvalResult := do
     if inp.pk.length ≠ 2 * N || inp.msg.length ≠ MSG_LEN || inp.sig.length ≠ SIG then
       pure { expected := ok, fails := #["size"], digitSum := none, reachedRoot := none }
     else
-      let (dSum, top) ← runPerm (diagnoseWellShaped inp.pk inp.msg inp.sig)
+      let (dSum, top) ← runPerm (Tests.Spec.rootOfAnySum inp.pk inp.msg inp.sig)
       let mut fails : Array String := #[]
       if dSum ≠ T then fails := fails.push "codeword"
       if top ≠ inp.pk.drop N then fails := fails.push "root"
