@@ -149,7 +149,7 @@ theorem selection_eq_reach (secretKey : SecretKey) (leafIndex : LeafIndex) (mess
             cache)}[∃ s, result.1 = some s ∧ s.randomness = y] =
         reach nextRand landing st y A (base + BitVec.ofNat randomnessBits trial)
   | 0, trial, cache, _, _, _ => by
-      simp [Concrete.precomputedSignBoundedAttempts, reach]
+      simp [Concrete.precomputedSignBoundedAttempts_zero_eq, reach]
   | A + 1, trial, cache, hA, hy, hst => by
       set r := base + BitVec.ofNat randomnessBits trial with hr
       have hnext : nextRand r = base + BitVec.ofNat randomnessBits (trial + 1) :=

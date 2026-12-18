@@ -33,9 +33,9 @@ theorem liftM_tableSignFrom (base : Randomness) (secretKey : leanXMSS.Security.S
         OracleComp HashSpec (Option Signature)) : OracleComp OracleWorld (Option Signature)) =
       Concrete.precomputedSignBoundedAttempts secretKey leafIndex message base attempts trial := by
   induction attempts generalizing trial with
-  | zero => simp [tableSignFrom, Concrete.precomputedSignBoundedAttempts]
+  | zero => simp [tableSignFrom, Concrete.precomputedSignBoundedAttempts_zero_eq]
   | succ attempts ih =>
-      simp only [tableSignFrom, Concrete.precomputedSignBoundedAttempts, liftM_bind]
+      simp only [tableSignFrom, Concrete.precomputedSignBoundedAttempts_succ_eq, liftM_bind]
       apply bind_congr
       intro result
       cases result with

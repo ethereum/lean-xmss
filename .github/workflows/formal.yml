@@ -25,3 +25,7 @@ jobs:
           build: "true"
           test: "false"
           lint: "false"
+
+      - name: lake build Challenge
+        working-directory: formal
+        run: lake build Challenge

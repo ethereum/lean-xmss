@@ -896,13 +896,15 @@ theorem evalDist_globalFirstLaneExactCoupledProjection_eq_eagerExperiment
           exact EvalDistEq.bind_right _ fun base => .of_eq
             (globalFirstLaneExactCoupledContinuation_eq_eagerAfterBase
               adversary base)
-    _ = (FirstLaneOracleSimulation.eagerExperiment
+    _ =ᵈ (FirstLaneOracleSimulation.eagerExperiment
           (globalFirstLaneExactTracedProgram adversary)) := by
       unfold FirstLaneOracleSimulation.eagerExperiment
-
-      unfold independentGlobalChainValueTable
+        independentGlobalChainValueTable
         RevealProbeOracleSimulation.eagerTableSample
-      rfl
+      exact EvalDistEq.bind_left
+        (EvalDistEq.of_forall_prEvent_eq fun p =>
+          SampleableType.prEvent_uniformSample_inst_irrel
+            (α := GlobalChainValueIndex → Digest) _ _ p) _
 
 def liftGlobalChainTrace
     (trace : RevealProbeOracleSimulation.ActionTrace GlobalChainValueIndex) :

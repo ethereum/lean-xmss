@@ -23,7 +23,7 @@ library LeanXmss {
     uint256 internal constant SIGNATURE_BYTES = 2264;
 
     /// @notice Keccak-256 codehash of `evm/bytecode/leanxmss.hex`.
-    bytes32 internal constant RUNTIME_CODEHASH = 0x692c3c59cc964aa7a5e2d2a7844a72d80e81a016fef603489edf459d7efdb9a1;
+    bytes32 internal constant RUNTIME_CODEHASH = 0xd3ac6a26159bcd73f8cca31bc226f7d03d16c3ade23630c7f7f2073e1a85a560;
 
     /// @notice Thrown when a verifier address does not hold the exact expected runtime bytecode.
     error InvalidVerifierCodehash(address verifier, bytes32 actual, bytes32 expected);

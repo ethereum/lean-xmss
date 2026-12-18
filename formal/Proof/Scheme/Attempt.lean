@@ -43,7 +43,7 @@ theorem Concrete.precomputedSignBoundedAttempts_run_succ_eq
             OracleComp HashSpec (Option Signature))).run cache >>=
           Concrete.precomputedSignBoundedAttemptsContinuation attempts (trial + 1) secretKey
             leafIndex message base) := by
-  rw [Concrete.precomputedSignBoundedAttempts, simulateQ_bind, StateT.run_bind]
+  rw [Concrete.precomputedSignBoundedAttempts_succ_eq, simulateQ_bind, StateT.run_bind]
   have hroute :
       simulateQ romImpl
           (liftM (Concrete.precomputedSignAttempt secretKey leafIndex message

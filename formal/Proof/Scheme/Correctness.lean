@@ -225,7 +225,7 @@ theorem authenticationPath_ascends_to_root (cache : QueryCache HashSpec)
   rw [authenticationPath_ascends_to_treeNode cache secretKey leafIndex randomness encoding
     treeHeight le_rfl, pathNode_treeHeight]
 
-def publicKeyFromCache (cache : QueryCache HashSpec) (secretKey : SecretKey) : PublicKey :=
+noncomputable def publicKeyFromCache (cache : QueryCache HashSpec) (secretKey : SecretKey) : PublicKey :=
   ⟨treeNode cache secretKey.parameter secretKey.chainStart treeHeight Concrete.rootNode,
     secretKey.parameter⟩
 

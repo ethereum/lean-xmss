@@ -802,7 +802,8 @@ fun {Seed PublicKey SecretKey Index Message Signature} [DecidableEq Index] [Deci
 /-! ## The kernel checks every proof
 
 The command fails if the options of `lakefile.toml`, or the command line, turn the kernel's type checking
-off. -/
+off (`leanXMSS.lean` carries the same guard, and `lake comparator` replays every proof through the kernel
+in a sandbox independently of `lakefile.toml` or per-file options). -/
 
 run_cmd do
   if Lean.debug.skipKernelTC.get (← Lean.getOptions) then

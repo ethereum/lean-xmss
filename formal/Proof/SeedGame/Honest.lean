@@ -28,7 +28,7 @@ def Derivations.secret (d : Derivations) : LeafIndex → ChainIndex → Digest :
     leanXMSS.HashSig.secretOf chain.val (leanXMSS.HashSig.xofPrefix .chains (xofAnswer (d.ots index)))
 
 /-- The model's key generation with the table's secrets. -/
-def honestRun (d : Derivations) : OracleComp HashSpec Digest :=
+noncomputable def honestRun (d : Derivations) : OracleComp HashSpec Digest :=
   Concrete.honestKeygen d.parameter d.secret
 
 /-- The model key a logged run of `honestRun` gives. -/
