@@ -14,31 +14,87 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  evm:
-    name: EVM and Python
+  verify-artifacts:
+    name: Consistency, vectors, and sponges
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: foundry-rs/foundry-toolchain@v1
-        with:
-          version: v1.9.0
-
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version: "1.24"
 
-      - name: Build check and forge test
-        working-directory: evm
-        run: make test
+      - name: Install pinned pycryptodome
+        run: pip install --no-cache-dir "pycryptodome==3.23.0"
 
-      - name: scripts/check.py
+      - name: Check the repository and regenerate the corpus
         run: |
           python3 scripts/check.py
           python3 -O scripts/check.py
           python3 scripts/scheme.py
+          (cd vectors && sha256sum -c SHA256SUMS)
+          python3 scripts/gen_vectors.py --regenerate-check
+          python3 -S scripts/gen_vectors.py --check-pure-python
+
+  foundry-tests:
+    name: EVM suites, trace, and semantic mutants
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
+        with:
+          version: v1.9.0
+
+      - name: Check formatting and run Foundry tests
+        working-directory: evm
+        run: |
+          forge fmt --check test/helpers/ test/*Replay.t.sol \
+            test/LeanXmss{Fuzz,Slices,Vectors,Wire}.t.sol
+          forge test
+
+      - name: Compare Anvil traces and check mutation witnesses
+        run: |
+          python3 scripts/trace_check.py
+          python3 evm/scripts/semantic_mutants.py
+
+  lean-oracle:
+    name: Lean vector oracle and Hedgehog verifier tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: ./.github/actions/setup-lean-oracle
+
+      - name: Verify canonical vector corpus against authoritative Lean 4 Spec
+        run: formal/.lake/build/bin/verify-vectors vectors/verify/
+
+      - name: Check verifier agreement, rejection depth and gas with Hedgehog
+        working-directory: tests/verifier
+        env:
+          LEANXMSS_SEED: "0x${{ github.sha }}"
+          LEANXMSS_ARTIFACTS: ${{ github.workspace }}/diff-fuzz-artifacts
+        run: |
+          set -o pipefail
+          mkdir -p "$LEANXMSS_ARTIFACTS"
+          lake exe verifier 20 6 2>&1 | tee "$LEANXMSS_ARTIFACTS/verifier.log"
+
+      - name: Upload differential fuzz failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: diff-fuzz-failure-${{ github.run_id }}
+          path: diff-fuzz-artifacts/
+          if-no-files-found: ignore
+          retention-days: 30

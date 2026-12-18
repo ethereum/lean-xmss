@@ -3,16 +3,12 @@ pragma solidity 0.8.39;
 
 import {ILeanXmss} from "../src/ILeanXmss.sol";
 import {LeanXmss} from "../src/LeanXmss.sol";
-
-interface Vm {
-    function readFile(string calldata path) external view returns (string memory);
-    function parseBytes(string calldata s) external pure returns (bytes memory);
-}
+import {Vm, VmLib} from "./helpers/Vm.sol";
 
 contract LeanXmssTest {
     event log_named_uint(string key, uint256 val);
 
-    Vm constant vm = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
+    Vm constant vm = VmLib.vm;
     ILeanXmss v;
 
     constructor() {
@@ -387,13 +383,22 @@ contract LeanXmssTest {
         }
         require(det == predicted, "CREATE2 address mismatch");
         require(det.codehash == LeanXmss.RUNTIME_CODEHASH, "CREATE2 runtime codehash mismatch");
+        (bytes memory pk, bytes memory message, bytes memory sig) = pythonKey0_0();
+        require(ILeanXmss(det).verify(pk, message, sig), "CREATE2 verifier rejected signature");
 
-        // Constructor is non-payable: direct deployment with ETH must revert
-        address payableAttempt;
+        // A funded deployment must succeed with empty initcode.
+        vm.deal(address(this), 2 ether);
+        address control;
+        address oneWei;
+        address oneEther;
+        uint256 value = 1 ether;
         assembly {
-            payableAttempt := create(1, add(expectedInit, 32), mload(expectedInit))
+            control := create(1, 0, 0)
+            oneWei := create(1, add(expectedInit, 32), mload(expectedInit))
+            oneEther := create(value, add(expectedInit, 32), mload(expectedInit))
         }
-        require(payableAttempt == address(0), "non-zero value deployment did not revert");
+        require(control != address(0) && control.balance == 1, "funded control failed");
+        require(oneWei == address(0) && oneEther == address(0), "constructor accepted ETH");
     }
 
     function test_library_helpers() public view {
@@ -404,11 +409,22 @@ contract LeanXmssTest {
         try this.requireValidExternal(address(this)) {
             revert("requireValidVerifier accepted wrong contract");
         } catch (bytes memory err) {
-            require(bytes4(err) == LeanXmss.InvalidVerifierCodehash.selector, "wrong error selector");
+            bytes memory expected = abi.encodeWithSelector(
+                LeanXmss.InvalidVerifierCodehash.selector, address(this), address(this).codehash, LeanXmss.RUNTIME_CODEHASH
+            );
+            require(keccak256(err) == keccak256(expected), "wrong codehash error");
         }
 
         (bytes memory pk, bytes memory message, bytes memory sig) = pythonKey0_0();
+        // Dirty free memory so the ABI encoder must clear the padding.
+        assembly {
+            let start := mload(0x40)
+            for { let p := start } lt(p, add(start, 4096)) { p := add(p, 32) } {
+                mstore(p, not(0))
+            }
+        }
         require(v.verify(pk, message, sig), "interface verify failed on python_key0_0");
+        require(!v.verify(pk, message, new bytes(2263)), "interface verify accepted short sig");
         require(!v.verify(hex"", message, sig), "interface verify accepted empty pk");
         require(!v.verify(pk, hex"", sig), "interface verify accepted empty message");
         require(!v.verify(pk, message, hex""), "interface verify accepted empty sig");
