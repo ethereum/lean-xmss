@@ -1,4 +1,5 @@
-import Tests.Spec
+import Tests.Vectors
+import Scheme.Spec
 import Hedgehog
 
 open Hedgehog OracleComp OracleSpec
@@ -7,14 +8,15 @@ open leanXMSS leanXMSS.Model leanXMSS.Spec
 abbrev Trace := Array KeccakState
 
 /-- Record each permutation input, including continuation blocks. -/
-def recordBlock (x : KeccakState) : StateM Trace KeccakState := do
+def recordBlock {m : Type → Type} [Monad m] [MonadState Trace m]
+    (x : KeccakState) : m KeccakState := do
   modify (·.push x)
   return Keccak.keccakF1600 x
 
-def logged : QueryImpl RandomPermutationOracles (StateM Trace)
-  | .inl n => pure (0 : Fin (n + 1))
+def logged : QueryImpl RandomPermutationOracles (StateT Trace (Except String))
+  | .inl _ => throw "unexpected random draw during verification"
   | .inr (.forward x) => recordBlock x
-  | .inr (.inverse y) => pure y
+  | .inr (.inverse _) => throw "unexpected inverse permutation during verification"
 
 /-- Absorb the EVM's KECCAK256 inputs with the same padding as the spec. -/
 def replay (inputs : List String) : StateM Trace Unit := do
@@ -39,10 +41,12 @@ def Oracle.ask (o : Oracle) (request : String) : TestT IO (List String) :=
 
 def compareCase (o : Oracle) (pk msg sig : Bytes) (expected : Bool)
     (hashes : Nat) : TestT IO Unit := do
-  let (accepted, states) := (simulateQ logged (verify pk msg sig)).run #[]
+  let (accepted, states) ← match (simulateQ logged (verify pk msg sig)).run #[] with
+    | .ok result => pure result
+    | .error reason => failWith reason
   accepted === expected
   let python :: output :: inputs ←
-    o.ask s!"verify {encode pk} {encode msg} {encode sig}"
+    o.ask s!"verify 0x{encode pk} 0x{encode msg} 0x{encode sig}"
     | failWith "missing verdicts"
   python === toString accepted
   output === encode (be 32 (if accepted then 1 else 0))
@@ -55,18 +59,20 @@ def compareCase (o : Oracle) (pk msg sig : Bytes) (expected : Bool)
 -- One digest, 80 chain steps, one leaf and 32 tree nodes.
 def fullPath : Nat := 1 + V * (W - 1) - T + 1 + H
 
-open Tests.Spec in
-def vectors (o : Oracle) : Property IO := propertyM do
+def corpus (o : Oracle) : Property IO := propertyM do
   pure do
-    for (name, pk, sig, accepted, hashes) in
-        [("low", lowPublicKey, lowSignature, true, fullPath),
-         ("mid", midPublicKey, midSignature, true, fullPath),
-         ("high", highPublicKey, highSignature, true, fullPath),
-         ("sum 159", highPublicKey, sum159Signature, false, 1),
-         ("sum 161", highPublicKey, sum161Signature, false, 1),
-         ("root", rootBitPublicKey, rootBitSignature, false, fullPath)] do
+    (← o.ask "count") === ["333"]
+    for i in [:333] do
+      let [name, expected, depth, pk, msg, sig] ← o.ask s!"vector {i}"
+        | failWith "invalid vector"
+      let hashes ← match depth with
+        | "size" => pure 0
+        | "digest" => pure 1
+        | "root" => pure fullPath
+        | _ => failWith s!"unknown depth for {name}"
+      let decode := fun (s : String) => Tests.hex (s.drop 2).toString
       annotate name
-      compareCase o pk message sig accepted hashes
+      compareCase o (decode pk) (decode msg) (decode sig) (expected == "true") hashes
 
 def generated (o : Oracle) : Property IO := propertyM do
   let leaf ← forAll (Gen.choice [
@@ -107,7 +113,7 @@ def main (args : List String) : IO UInt32 := do
   let (stdin, child) ← child.takeStdin
   let o : Oracle := ⟨stdin, child.stdout⟩
   let properties := [
-    ("vectors", (vectors o).withTests 1),
+    ("333 vectors", (corpus o).withTests 1),
     ("generated", (((generated o).withTests count).withCoverFrom 100).withShrinkTries 30)
   ]
   unless properties.any (fun p => selection.selects p.1) do

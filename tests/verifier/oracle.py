@@ -13,27 +13,19 @@ from ethereum.forks.prague.vm.interpreter import process_message
 from ethereum_types.bytes import Bytes20, Bytes32
 from ethereum_types.numeric import U64, U256, Uint
 
-EVM = Path(__file__).resolve().parents[2] / "evm"
-sys.path.insert(0, str(EVM))
+ROOT = Path(__file__).resolve().parents[2]
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "evm")]
+import replay_encode
 import xmss
 
-CODE = bytes.fromhex((EVM / "bytecode/leanxmss.hex").read_text())
-SELECTOR = keccak256(b"verify(bytes,bytes,bytes)")[:4]
+CODE, _, _ = replay_encode.load_verified_runtime()
 CALLER = Bytes20(bytes(20))
 TARGET = Bytes20(bytes.fromhex("c0de" * 10))
 GAS = Uint(100_000)
 
 
-def encode(*args):
-    """Encode the three dynamic bytes arguments of verify."""
-    head = bytearray()
-    tail = bytearray()
-    for arg in args:
-        head.extend((96 + len(tail)).to_bytes(32, "big"))
-        tail.extend(len(arg).to_bytes(32, "big"))
-        tail.extend(arg)
-        tail.extend(bytes(-len(arg) % 32))
-    return SELECTOR + head + tail
+VECTORS = replay_encode.load_jsonl_cases(
+    [ROOT / "vectors" / "verify"], strict_suites=True)
 
 
 def execute(data):
@@ -77,12 +69,25 @@ def sign(index, message):
 
 def answer(line):
     match line.split():
+        case ["count"]:
+            return [len(VECTORS)]
+        case ["vector", index]:
+            row = VECTORS[int(index)]
+            failures = row["fails"]
+            if "size" in failures:
+                depth = "size"
+            elif "codeword" in failures:
+                depth = "digest"
+            else:
+                depth = "root"
+            return [row["id"], str(row["expected"]).lower(), depth,
+                    row["public_key"], row["message"], row["signature"]]
         case ["sign", index, message]:
             return sign(int(index), bytes.fromhex(message))
         case ["verify", key, message, signature]:
-            args = tuple(map(bytes.fromhex, (key, message, signature)))
+            args = tuple(map(replay_encode.unhex, (key, message, signature)))
             verdict = xmss.verify(*args)
-            output, inputs = execute(encode(*args))
+            output, inputs = execute(replay_encode.encode_calldata(*args))
             return [str(verdict).lower(), output, *inputs]
         case _:
             raise ValueError("unknown verifier test request")

@@ -5,9 +5,15 @@ Run the same public key, message and signature through Lean's
 `evm/bytecode/leanxmss.hex`. The Ethereum execution specs (Prague) run the
 bytecode locally. A revert or an unexpected return word fails the test.
 
-The executable imports six fixtures from `formal/Tests/Spec.lean`. Three
-pass, two fail the digit sum and one fails only the final root check.
-These give deterministic controls for both rejection paths.
+Replay all 333 [verification vectors](../../vectors/README.md). Check
+the expected result and the number of EVM hash calls on each path.
+
+| Path | Cases | Keccak calls per case |
+| --- | ---: | ---: |
+| Invalid length | 19 | 0 |
+| Invalid digit sum | 71 | 1 |
+| Root mismatch | 134 | 114 |
+| Accepted | 109 | 114 |
 
 [Hedgehog](https://github.com/hedgehogqa/lean-hedgehog) generates a leaf
 index, a message and a bit position. The Python signer makes a test key
@@ -30,21 +36,29 @@ assumes the verifier hashes in specification order.
 From the repository root with elan and Python 3.12 installed:
 
 ```sh
-(cd formal && lake exe cache get && lake build Tests.Spec)
+(cd formal && lake exe cache get && lake build Scheme.Spec)
 cd tests/verifier
 python3.12 -m venv .venv
 . .venv/bin/activate
-python3 -m pip install ethereum-execution==2.20.0
+python3 -m pip install pycryptodome==3.23.0 ethereum-execution==2.20.0
 lake exe verifier
 ```
 
-The formal build runs the existing known-answer tests and can take several
-minutes. The separate Lake package shares its dependency cache and adds
-Hedgehog only to the test executable. No node or RPC endpoint is needed.
+This Lake package shares the formal dependency cache. Only the test
+package depends on Hedgehog. No node or RPC endpoint is needed.
 
-CI runs the fixtures and 20 generated examples. For a longer run use
-`lake exe verifier 100`. At 100 examples or more, at least 10% each must
-have even indices, odd indices and indices in the upper half of the tree.
+## CI and replay
+
+The EVM workflow runs all vectors and 20 generated examples on each PR.
+The nightly workflow runs all vectors and 100 examples. Both share the
+Lean build with the three-way Foundry tests. At 100 examples or more,
+at least 10% each must have even indices, odd indices and indices in
+the upper half of the tree.
+
+To run just one group, set `HEDGEHOG_ONLY=vectors` or
+`HEDGEHOG_ONLY=generated`. For the nightly count use `lake exe verifier 100`.
+The nightly workflow seed controls Foundry and the Python generator.
+Hedgehog prints its own replay values.
 
 On failure Hedgehog tries smaller inputs. To replay a generated case,
 copy the size and two seed numbers from its `recheck` line in that order.
