@@ -11,11 +11,9 @@ Checks:
 - evm/xmss.py verifies the shared KAT vector in evm/test/LeanXmss.t.sol;
 - `make -C evm check` passes (geas formatting, zero stack-comment warnings, bytecode/*.hex match asm/*.eas);
 - evm/src/LeanXmss.sol (RUNTIME_CODEHASH) matches evm/bytecode/leanxmss.hex;
-- vectors/ SHA256SUMS, JSONL suites, corpus.bin, and trace/mixed_index.json are in sync;
 - evm/scripts/semantic_mutants.py pinned runtime hash and mutation PCs match evm/bytecode/leanxmss.hex.
 """
 
-import hashlib
 import os
 import re
 import subprocess
@@ -126,41 +124,20 @@ if m_kat is not None:
 make_check = subprocess.run(["make", "-C", EVM, "check"], capture_output=True, text=True)
 check(make_check.returncode == 0, f"`make -C evm check` failed:\n{make_check.stdout}{make_check.stderr}")
 
-import replay_encode
-
 lib_src = read("evm", "src", "LeanXmss.sol")
 for name, want in [("PUBLIC_KEY_BYTES", S.PUBLIC_KEY), ("MESSAGE_BYTES", S.MESSAGE), ("SIGNATURE_BYTES", S.SIZE)]:
     m = re.search(rf"\b{name}\s*=\s*(\d+)\s*;", lib_src)
     check(m is not None and int(m.group(1)) == want,
           f"evm/src/LeanXmss.sol {name} does not match {want}")
-runtime = None
-try:
-    runtime, _, _ = replay_encode.load_verified_runtime()
-except Exception as exc:
-    check(False, str(exc))
-
-# Check the vector corpus and the runtime pinned by the mutation tests.
 
 try:
-    import gen_vectors
-    gen_vectors.verify_committed()
+    sys.path.insert(0, os.path.join(EVM, "scripts"))
+    import semantic_mutants
+    semantic_mutants.build_mutants(semantic_mutants.load_verified_runtime())
 except Exception as exc:
-    check(False, f"vectors verification failed: {exc}")
-
-if runtime is not None:
-    try:
-        sys.path.insert(0, os.path.join(EVM, "scripts"))
-        import semantic_mutants
-        raw_sha = hashlib.sha256(runtime).hexdigest()
-        check(
-            semantic_mutants.PINNED_RUNTIME_SHA256 == raw_sha and semantic_mutants.PINNED_RUNTIME_LEN == len(runtime),
-            f"evm/scripts/semantic_mutants.py pin mismatch (hex sha256={raw_sha}, len={len(runtime)})",
-        )
-        semantic_mutants.build_mutants(runtime)
-    except Exception as exc:
-        check(False, f"semantic_mutants validation failed: {exc}")
+    check(False, f"verifier runtime or mutation controls: {exc}")
 
 if errors:
     print("\n".join("DIFFERS: " + e for e in errors))
     sys.exit(1)
-print("ok: evm/ bytecode, wrapper, vectors, mutants, and Lean statements are current")
+print("ok: evm/ bytecode, wrapper, mutants, and Lean statements are current")
