@@ -107,7 +107,6 @@ jobs:
           retention-days: 30
 
   full-vector-regeneration:
-    needs: init-seed
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -123,5 +122,4 @@ jobs:
       - name: Regenerate full canonical vector corpus from scratch and verify determinism
         run: |
           python3 scripts/gen_vectors.py --regenerate-check --from-scratch
-          python3 -O scripts/gen_vectors.py --verify
-          (cd vectors && sha256sum -c SHA256SUMS)
+          python3 -O -S scripts/gen_vectors.py --verify

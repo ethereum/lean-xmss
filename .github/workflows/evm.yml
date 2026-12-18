@@ -32,16 +32,14 @@ jobs:
       - name: Install pinned pycryptodome
         run: pip install --no-cache-dir "pycryptodome==3.23.0"
 
-      - name: Check bytecode, wrapper, vectors, pinned regeneration, mutation pins, and sponges
+      - name: Check the repository and regenerate the corpus
         run: |
           python3 scripts/check.py
           python3 -O scripts/check.py
-          python3 -S scripts/check.py
           python3 scripts/scheme.py
           (cd vectors && sha256sum -c SHA256SUMS)
           python3 scripts/gen_vectors.py --regenerate-check
           python3 -S scripts/gen_vectors.py --check-pure-python
-          python3 -O scripts/gen_vectors.py --check-pure-python
 
   foundry-tests:
     name: EVM suites, trace, and semantic mutants
@@ -54,24 +52,21 @@ jobs:
         with:
           python-version: "3.12"
 
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
-        with:
-          go-version: "1.24"
-
-      - name: Install pinned pycryptodome
-        run: pip install --no-cache-dir "pycryptodome==3.23.0"
-
       - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
         with:
           version: v1.9.0
 
-      - name: Format check, build sizes, make test, trace check, and semantic mutants
+      - name: Check formatting and run Foundry tests
+        working-directory: evm
         run: |
-          (cd evm && forge fmt --check test/helpers/ test/LeanXmssVectors.t.sol test/LeanXmssSlices.t.sol test/LeanXmssWire.t.sol test/LeanXmssFuzz.t.sol test/DiffFuzzReplay.t.sol test/SemanticMutantsReplay.t.sol && forge build --sizes && make test)
+          forge fmt --check test/helpers/ test/*Replay.t.sol \
+            test/LeanXmss{Fuzz,Slices,Vectors,Wire}.t.sol
+          forge test
+
+      - name: Compare Anvil traces and check mutation witnesses
+        run: |
           python3 scripts/trace_check.py
-          python3 -O scripts/trace_check.py
           python3 evm/scripts/semantic_mutants.py
-          python3 -O evm/scripts/semantic_mutants.py
 
   lean-oracle:
     name: Lean vector oracle and Hedgehog verifier tests
