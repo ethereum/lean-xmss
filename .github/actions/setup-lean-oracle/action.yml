@@ -8,6 +8,22 @@ runs:
       with:
         python-version: "3.12"
 
+    - name: Check that the two Lake projects can share packages
+      shell: bash
+      run: |
+        cmp formal/lean-toolchain tests/verifier/lean-toolchain
+        python3 - <<'PYTHON'
+        import json
+        def packages(path):
+            with open(path + "/lake-manifest.json") as f:
+                return {p["name"]: (p.get("url"), p.get("rev"))
+                        for p in json.load(f)["packages"]}
+        tests = packages("tests/verifier")
+        for name, pin in packages("formal").items():
+            if tests.get(name) != pin:
+                raise SystemExit(f"Lake dependency differs: {name}")
+        PYTHON
+
     - name: Install the hash library and Ethereum execution specs
       shell: bash
       run: |
@@ -36,7 +52,10 @@ runs:
       uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: formal/.lake
-        key: ${{ runner.os }}-${{ runner.arch }}-lake-${{ hashFiles('formal/lean-toolchain', 'formal/lake-manifest.json', 'formal/lakefile.toml') }}
+        key: >-
+          ${{ runner.os }}-${{ runner.arch }}-lake-${{ hashFiles(
+          'formal/lean-toolchain', 'formal/lake*',
+          'tests/verifier/lean-toolchain', 'tests/verifier/lake*') }}
 
     - name: Build native Lean 4 verify-vectors oracle
       shell: bash
