@@ -67,7 +67,7 @@ jobs:
 
       - name: Format check, build sizes, make test, trace check, and semantic mutants
         run: |
-          (cd evm && forge fmt --check test/helpers/ test/LeanXmssVectors.t.sol test/LeanXmssSlices.t.sol test/LeanXmssWire.t.sol test/LeanXmssDeployer.t.sol test/LeanXmssFuzz.t.sol test/DiffFuzzReplay.t.sol test/SemanticMutantsReplay.t.sol && forge build --sizes && make test)
+          (cd evm && forge fmt --check test/helpers/ test/LeanXmssVectors.t.sol test/LeanXmssSlices.t.sol test/LeanXmssWire.t.sol test/LeanXmssFuzz.t.sol test/DiffFuzzReplay.t.sol test/SemanticMutantsReplay.t.sol && forge build --sizes && make test)
           python3 scripts/trace_check.py
           python3 -O scripts/trace_check.py
           python3 evm/scripts/semantic_mutants.py
