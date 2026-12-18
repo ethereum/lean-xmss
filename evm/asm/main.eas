@@ -149,6 +149,7 @@
     %cd_nonzero_or(CD_PK + PK_BYTES, 24)    ; [bad]
     %cd_nonzero_or(CD_MSG + MSG_BYTES, 24)  ; [bad]
     %cd_nonzero_or(CD_SIG + SIG_BYTES, 8)   ; [bad]
+
     iszero                                  ; [ok]
     jumpi @verify                           ; []
     push 0                                  ; [0]
