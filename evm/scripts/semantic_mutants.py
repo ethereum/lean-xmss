@@ -13,6 +13,7 @@ import os
 import struct
 import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 EVM_DIR = os.path.dirname(HERE)
@@ -310,13 +311,12 @@ def main():
     for m in SEMANTIC_MUTANTS:
         check(m.witness in case_ids, f"{m.id}: declared witness {m.witness!r} not in case batch")
 
-    os.makedirs(os.path.join(EVM_DIR, "cache"), exist_ok=True)
-    pid = os.getpid()
-    rel_mut, rel_cases = f"cache/semantic_mutants_{pid}.bin", f"cache/semantic_cases_{pid}.bin"
-    full_mut, full_cases = os.path.join(EVM_DIR, rel_mut), os.path.join(EVM_DIR, rel_cases)
     forge = os.environ.get("FORGE", "forge")
-
-    try:
+    cache = os.path.join(EVM_DIR, "cache", "replay")
+    os.makedirs(cache, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=cache) as tmp:
+        full_mut = os.path.join(tmp, "mutants.bin")
+        full_cases = os.path.join(tmp, "cases.bin")
         with open(full_mut, "wb") as f:
             f.write(pack_mutants(mutants))
         with open(full_cases, "wb") as f:
@@ -324,13 +324,10 @@ def main():
         run = subprocess.run(
             [forge, "test", "-vv", "--match-path", "test/SemanticMutantsReplay.t.sol"],
             cwd=EVM_DIR,
-            env=dict(os.environ, LEANXMSS_MUTANTS_BIN=rel_mut, LEANXMSS_MUTANT_CASES_BIN=rel_cases),
+            env=dict(os.environ, LEANXMSS_MUTANTS_BIN=full_mut,
+                     LEANXMSS_MUTANT_CASES_BIN=full_cases),
             capture_output=True, text=True,
         )
-    finally:
-        for p in (full_mut, full_cases):
-            if os.path.exists(p):
-                os.remove(p)
 
     if run.returncode != 0:
         raise RuntimeError(f"SemanticMutantsReplay runner failed:\n{run.stdout[-4000:]}{run.stderr[-4000:]}")

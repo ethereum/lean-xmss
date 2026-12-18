@@ -9,8 +9,8 @@ evm_version = "prague"
 gas_limit = "18446744073709551615"
 fs_permissions = [
   { access = "read", path = "./bytecode" },
-  { access = "read", path = "./cache" },
-  { access = "read", path = "../vectors" },
+  { access = "read", path = "./cache/replay" },
+  { access = "read", path = "../vectors/verify/corpus.bin" },
 ]
 isolate = false   # the measured call is warm (forge 1.9 isolates calls by default, which makes it cold: 2,500 more)
 

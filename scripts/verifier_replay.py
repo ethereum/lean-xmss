@@ -208,8 +208,9 @@ def replay(cases, request, out_dir):
     forge = os.environ.get("FORGE", "forge")
     ctx = {"stage": "lean_oracle", "request": request}
     extra_files = {}
-    full_bin = None
-    with tempfile.TemporaryDirectory() as tmp:
+    cache = os.path.join(EVM_DIR, "cache", "replay")
+    os.makedirs(cache, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=cache) as tmp:
         try:
             in_jsonl = os.path.join(tmp, "batch_in.jsonl")
             lean_out_jsonl = os.path.join(tmp, "lean_out.jsonl")
@@ -269,16 +270,14 @@ def replay(cases, request, out_dir):
                 evm_meta[c["id"]] = (c, lr, rec)
 
             ctx["stage"] = "evm_replay"
-            os.makedirs(os.path.join(EVM_DIR, "cache"), exist_ok=True)
-            rel_bin = f"cache/diff_fuzz_{os.getpid()}.bin"
-            full_bin = os.path.join(EVM_DIR, rel_bin)
+            full_bin = os.path.join(tmp, "diff_fuzz.bin")
             with open(full_bin, "wb") as f:
                 f.write(replay_encode.pack_batch(evm_records))
             extra_files["diff_fuzz.bin"] = full_bin
 
             forge_cmd = [forge, "test", "-vv", "--match-path", "test/DiffFuzzReplay.t.sol"]
             run_forge = subprocess.run(forge_cmd, cwd=EVM_DIR,
-                                       env=dict(os.environ, LEANXMSS_DIFF_BATCH=rel_bin),
+                                       env=dict(os.environ, LEANXMSS_DIFF_BATCH=full_bin),
                                        capture_output=True, text=True)
             if run_forge.returncode != 0:
                 m_id = re.search(r"case=(fuzz/[^\s\]]+)", run_forge.stdout + run_forge.stderr)
@@ -311,6 +310,3 @@ def replay(cases, request, out_dir):
                 info.update(exc.details)
             write_failure_artifact(out_dir, info, forge=forge, extra_files=extra_files)
             raise
-        finally:
-            if full_bin and os.path.exists(full_bin):
-                os.remove(full_bin)
