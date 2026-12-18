@@ -1181,7 +1181,7 @@ theorem mix1R_eq_mixR_of_hwLab {m : ℕ} (W : Hw X Z) :
                       else 0)
                   rw [hd, hwView_self]
             · exact hi.elim
-            · rfl
+            · rw [mixKraus1, mixKraus2, sumKraus.eq_1, sumKraus.eq_1, sumKraus.eq_2, sumKraus.eq_2]
             · exact hwPort_eq_of_read_eq W _ _ (fun d₁ hd₁ ↦ by
                 funext f j; exact congrFun (hview (c j) d₁ hd₁) (f j)) hd
           have hkeeps : ∀ (o' : (mixSpec X Z Unit Unit m).Out i) (d' : HwReg X Z M0)
