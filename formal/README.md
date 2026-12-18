@@ -34,10 +34,10 @@ random seed. The theorems sample an independent seed for every key and prove not
 - `unforgeabilityMultiUser` (`Statements/Security.lean`): for any fixed `b`, strong unforgeability for the multi-user
   setting, at 158 bits for up to `2^40` users, all with keys pruned at `b` (see [`SECURITYMODEL.md`](SECURITYMODEL.md)
   for more details, and for users with different prunings).
-- `qrpmUnforgeability` and `multiUserQrpmUnforgeability` (`Statements/QuantumSecurity.lean`): proofs of single-user
-  and multi-user (up to `2^40` users) strong unforgeability of the full tree (`Spec.scheme (Fin.last Spec.H)`) in the
-  quantum random permutation model (QRPM) against parallel coherent `π`/`π⁻¹` adversaries, with closed-form `(P, q)`
-  bounds and a `1/2` guarantee at `q ≤ 2^40`, `P * q ≤ 2^109`. See [`SECURITYMODEL.md`](SECURITYMODEL.md).
+- `qrpmUnforgeability` and `multiUserQrpmUnforgeability` (`Statements/QuantumSecurity.lean`): for any fixed `b`,
+  proofs of single-user and multi-user (up to `2^40` users, all pruned at `b`) strong unforgeability in the quantum
+  random permutation model (QRPM) against parallel coherent `π`/`π⁻¹` adversaries, with closed-form `(P, q)` bounds and
+  a `1/2` guarantee at `q ≤ 2^40`, `P * q ≤ 2^109`. See [`SECURITYMODEL.md`](SECURITYMODEL.md).
 - `correctness` (`Statements/Correctness.lean`): for any fixed `b`, a seed, a leaf index below `2^b` and a message, the
   signer returns a valid signature, except with negligible probability.
 
@@ -59,9 +59,8 @@ random seed. The theorems sample an independent seed for every key and prove not
 The classical and quantum security games (with several users and leaf indices), the definition of bits of security, the
 multi-user theorems and what the theorems do not cover are explained in [`SECURITYMODEL.md`](SECURITYMODEL.md). The
 model follows leanSPHINCS, except that the signing oracle also takes a leaf index, and a forgery for a user to which the
-adversary requested one leaf index twice does not win. The classical theorems are for every pruning `b`, with all users
-pruned at the same `b` (for users with different prunings, see *Users with different prunings*); the quantum theorems
-are for the full tree (`b = 32`).
+adversary requested one leaf index twice does not win. Both the classical and quantum theorems hold for every pruning
+`b`, with all users pruned at the same `b` (for users with different prunings, see *Users with different prunings*).
 
 ## Check
 

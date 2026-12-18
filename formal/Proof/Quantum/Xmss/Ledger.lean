@@ -642,7 +642,7 @@ private theorem work_pieces_le (P q : ℕ) :
     _ = 12000 * workAmp P q := by ring
 
 /-- Unified `detachedWinGood` square-root amplitude bound parameterized by `(n, s)` and floor `F`. -/
-private theorem detachedWinGood_root_le {n P q s : ℕ}
+private theorem detachedWinGood_root_le (b : Fin (H + 1)) {n P q s : ℕ}
     (a : Adversary (Rpm (2 * P)) n) (ha : Bounded a q s)
     (hn : n ≤ 2 ^ 40) (hPq : P * q ≤ 2 ^ 132) (hs : s ≤ 2 ^ 75)
     {F_r1 F_r2 F_wc F_cw F_try : ℝ≥0∞}
@@ -659,7 +659,7 @@ private theorem detachedWinGood_root_le {n P q s : ℕ}
     (hF_cw : ((((n * (254 * 2 ^ H) : ℕ) : ℝ≥0∞) + ((s * Spec.Gen.triesBound : ℕ) : ℝ≥0∞)) * (Spec.Gen.codeWords : ℝ≥0∞)⁻¹ +
         (s : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹) ^ (2⁻¹ : ℝ) ≤ F_cw)
     (hF_try : (((s * Spec.Gen.triesBound : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 159)⁻¹) ^ (2⁻¹ : ℝ) ≤ F_try) :
-    detachedWinGood n (2 * P) a ^ (2⁻¹ : ℝ) ≤
+    detachedWinGood b n (2 * P) a ^ (2⁻¹ : ℝ) ≤
       (722 : ℝ≥0∞) ^ (2⁻¹ : ℝ) * depthAmp P q + 12000 * workAmp P q +
       (F_r1 + F_r2 + ((2 : ℝ≥0∞) ^ 75)⁻¹ + ((2 : ℝ≥0∞) ^ 150)⁻¹ + ((2 : ℝ≥0∞) ^ 68)⁻¹ +
         F_wc + ((2 : ℝ≥0∞) ^ 130)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ + F_cw + F_try) := by
@@ -765,7 +765,7 @@ private theorem detachedWinGood_root_le {n P q s : ℕ}
            (((2 : ℝ≥0∞) ^ 68)⁻¹ + F_wc + ((2 : ℝ≥0∞) ^ 130)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ + F_cw + F_try)) := by ring
       _ ≤ _ := by gcongr
   -- Combine Run 1 and Run 2 using `root_sq_add_sq_shift`!
-  have hdw := detachedWinGood_le a ha
+  have hdw := detachedWinGood_le b a ha
   set S1 : ℝ≥0∞ :=
     ((2 : ℝ≥0∞) ^ 777)⁻¹ + ((2 : ℝ≥0∞) ^ 1856)⁻¹ +
     (19 * (n * 2 ^ H * V * 3) ^ 2 : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹ +
@@ -786,12 +786,12 @@ private theorem detachedWinGood_root_le {n P q s : ℕ}
       (289 : ℝ≥0∞) ^ (2⁻¹ : ℝ) * depthAmp P q + (((2 : ℝ≥0∞) ^ 75)⁻¹ + ((2 : ℝ≥0∞) ^ 150)⁻¹) := by
     calc _ ≤ ((2 : ℝ≥0∞) ^ 75)⁻¹ + (289 : ℝ≥0∞) ^ (2⁻¹ : ℝ) * depthAmp P q + ((2 : ℝ≥0∞) ^ 150)⁻¹ := by gcongr
       _ = _ := by ring
-  have htot : detachedWinGood n (2 * P) a ≤
+  have htot : detachedWinGood b n (2 * P) a ≤
       (S1 + S2) +
       (((289 : ℝ≥0∞) ^ (2⁻¹ : ℝ) * depthAmp P q + (((2 : ℝ≥0∞) ^ 75)⁻¹ + ((2 : ℝ≥0∞) ^ 150)⁻¹)) ^ 2 +
        ((433 : ℝ≥0∞) ^ (2⁻¹ : ℝ) * depthAmp P q +
          (12000 * workAmp P q + (((2 : ℝ≥0∞) ^ 68)⁻¹ + F_wc + ((2 : ℝ≥0∞) ^ 130)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ + F_cw + F_try))) ^ 2) := by
-    calc detachedWinGood n (2 * P) a
+    calc detachedWinGood b n (2 * P) a
         ≤ (S1 + (((240 : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹) ^ (2⁻¹ : ℝ) +
             (4 * ((6 * q : ℕ) * ((((2 * P) * (6 * q) : ℕ) : ℝ≥0∞) *
               (((2 : ℝ≥0∞) ^ 160)⁻¹ + (18 * (n * 2 ^ H * V * 3) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹)))) ^ (2⁻¹ : ℝ) +
@@ -808,7 +808,7 @@ private theorem detachedWinGood_root_le {n P q s : ℕ}
       (722 : ℝ≥0∞) ^ (2⁻¹ : ℝ) * depthAmp P q := by
     rw [mul_pow, mul_pow, sq_rpow_inv_two, sq_rpow_inv_two, ← add_mul,
         show (289 : ℝ≥0∞) + 433 = 722 by norm_num, root_mul, rpow_inv_two_sq]
-  calc detachedWinGood n (2 * P) a ^ (2⁻¹ : ℝ)
+  calc detachedWinGood b n (2 * P) a ^ (2⁻¹ : ℝ)
       ≤ (S1 + S2) ^ (2⁻¹ : ℝ) +
         (((289 : ℝ≥0∞) ^ (2⁻¹ : ℝ) * depthAmp P q + (((2 : ℝ≥0∞) ^ 75)⁻¹ + ((2 : ℝ≥0∞) ^ 150)⁻¹)) ^ 2 +
          ((433 : ℝ≥0∞) ^ (2⁻¹ : ℝ) * depthAmp P q +
@@ -845,11 +845,11 @@ private theorem sqrt_722_add_inv_1024_le_27 :
 /-! ## Section 3: Single-user and multi-user amplitude & closed-form theorems -/
 
 /-- **Single-user sharp amplitude bound** (`n = 1`, `s = 2^32`, `P * q ≤ 2^132`). -/
-theorem rpmWin_single_amp_le {P q : ℕ} (hPq : P * q ≤ 2 ^ 132)
+theorem rpmWin_single_amp_le (b : Fin (H + 1)) {P q : ℕ} (hPq : P * q ≤ 2 ^ 132)
     (a : Adversary (Rpm (2 * P)) 1) (ha : Bounded a q (2 ^ 32)) :
-    rpmWin 1 (2 * P) a ^ (2⁻¹ : ℝ) ≤
+    rpmWin b 1 (2 * P) a ^ (2⁻¹ : ℝ) ≤
       27 * depthAmp P q + 12000 * workAmp P q + ((2 : ℝ≥0∞) ^ 42)⁻¹ := by
-  have hsw := rpmWin_le_detached ha
+  have hsw := rpmWin_le_detached b ha
   have hp1 := p1Loss_single_le P q
   have hF_r1 : (((2 : ℝ≥0∞) ^ 777)⁻¹ + ((2 : ℝ≥0∞) ^ 1856)⁻¹ +
       (19 * (((1 : ℕ) : ℝ≥0∞) * 2 ^ H * V * 3) ^ 2 : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹ +
@@ -935,9 +935,9 @@ theorem rpmWin_single_amp_le {P q : ℕ} (hPq : P * q ≤ 2 ^ 132)
       ((2 : ℝ≥0∞) ^ 51)⁻¹ := by
     refine root_nat_mul_inv_two_pow_le (by norm_num) ?_
     unfold Spec.Gen.triesBound; norm_num
-  have hdw := detachedWinGood_root_le a ha (by norm_num) hPq (by norm_num) hF_r1 hF_r2 hF_wc hF_cw hF_try
-  calc rpmWin 1 (2 * P) a ^ (2⁻¹ : ℝ)
-      ≤ detachedWinGood 1 (2 * P) a ^ (2⁻¹ : ℝ) + p1Loss 1 (2 * P) q (2 ^ 32) := hsw
+  have hdw := detachedWinGood_root_le b a ha (by norm_num) hPq (by norm_num) hF_r1 hF_r2 hF_wc hF_cw hF_try
+  calc rpmWin b 1 (2 * P) a ^ (2⁻¹ : ℝ)
+      ≤ detachedWinGood b 1 (2 * P) a ^ (2⁻¹ : ℝ) + p1Loss 1 (2 * P) q (2 ^ 32) := hsw
     _ ≤ ((722 : ℝ≥0∞) ^ (2⁻¹ : ℝ) * depthAmp P q + 12000 * workAmp P q +
           (((2 : ℝ≥0∞) ^ 60)⁻¹ + ((2 : ℝ≥0∞) ^ 58)⁻¹ + ((2 : ℝ≥0∞) ^ 75)⁻¹ + ((2 : ℝ≥0∞) ^ 150)⁻¹ +
            ((2 : ℝ≥0∞) ^ 68)⁻¹ + ((2 : ℝ≥0∞) ^ 48)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ +
@@ -964,11 +964,11 @@ theorem rpmWin_single_amp_le {P q : ℕ} (hPq : P * q ≤ 2 ^ 132)
             _ ≤ ((2 : ℝ≥0∞) ^ 42)⁻¹ := by exact_mod_cast nat_mul_inv_two_pow_le (by norm_num) (by norm_num : 2 ≤ 2 ^ (43 - 42))
 
 /-- **Multi-user sharp amplitude bound** (`n = 2^40`, `s ≤ 2^75`, `P * q ≤ 2^132`). -/
-theorem rpmWin_multi_amp_le {P q s : ℕ} (hPq : P * q ≤ 2 ^ 132) (hs : s ≤ 2 ^ 75)
+theorem rpmWin_multi_amp_le (b : Fin (H + 1)) {P q s : ℕ} (hPq : P * q ≤ 2 ^ 132) (hs : s ≤ 2 ^ 75)
     (a : Adversary (Rpm (2 * P)) (2 ^ 40)) (ha : Bounded a q s) :
-    rpmWin (2 ^ 40) (2 * P) a ^ (2⁻¹ : ℝ) ≤
+    rpmWin b (2 ^ 40) (2 * P) a ^ (2⁻¹ : ℝ) ≤
       27 * depthAmp P q + 12000 * workAmp P q + ((2 : ℝ≥0∞) ^ 20)⁻¹ := by
-  have hsw := rpmWin_le_detached ha
+  have hsw := rpmWin_le_detached b ha
   have hp1 := p1Loss_multi_le hs P q
   have hF_r1 : (((2 : ℝ≥0∞) ^ 777)⁻¹ + ((2 : ℝ≥0∞) ^ 1856)⁻¹ +
       (19 * (((2 ^ 40 : ℕ) : ℝ≥0∞) * 2 ^ H * V * 3) ^ 2 : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹ +
@@ -1063,9 +1063,9 @@ theorem rpmWin_multi_amp_le {P q s : ℕ} (hPq : P * q ≤ 2 ^ 132) (hs : s ≤ 
     refine root_nat_mul_inv_two_pow_le (by norm_num) ?_
     calc s * Spec.Gen.triesBound ≤ 2 ^ 75 * Spec.Gen.triesBound := by gcongr
       _ ≤ 2 ^ (159 - 2 * 30) := by unfold Spec.Gen.triesBound; norm_num
-  have hdw := detachedWinGood_root_le a ha le_rfl hPq hs hF_r1 hF_r2 hF_wc hF_cw hF_try
-  calc rpmWin (2 ^ 40) (2 * P) a ^ (2⁻¹ : ℝ)
-      ≤ detachedWinGood (2 ^ 40) (2 * P) a ^ (2⁻¹ : ℝ) + p1Loss (2 ^ 40) (2 * P) q s := hsw
+  have hdw := detachedWinGood_root_le b a ha le_rfl hPq hs hF_r1 hF_r2 hF_wc hF_cw hF_try
+  calc rpmWin b (2 ^ 40) (2 * P) a ^ (2⁻¹ : ℝ)
+      ≤ detachedWinGood b (2 ^ 40) (2 * P) a ^ (2⁻¹ : ℝ) + p1Loss (2 ^ 40) (2 * P) q s := hsw
     _ ≤ ((722 : ℝ≥0∞) ^ (2⁻¹ : ℝ) * depthAmp P q + 12000 * workAmp P q +
           (((2 : ℝ≥0∞) ^ 40)⁻¹ + ((2 : ℝ≥0∞) ^ 38)⁻¹ + ((2 : ℝ≥0∞) ^ 75)⁻¹ + ((2 : ℝ≥0∞) ^ 150)⁻¹ +
            ((2 : ℝ≥0∞) ^ 68)⁻¹ + ((2 : ℝ≥0∞) ^ 28)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ +
@@ -1146,17 +1146,18 @@ private theorem amp_sq_le_half {P q : ℕ} (hq : q ≤ 2 ^ 40) (hw : P * q ≤ 2
           rw [mul_comm (1 / 2 : ℝ≥0∞), mul_one_div]
           exact (ENNReal.le_div_iff_mul_le (Or.inl (by norm_num)) (Or.inl (by norm_num))).mpr (by norm_num)
 
-private theorem rpmWin_le_one {n m : ℕ} (a : Adversary (Rpm m) n) : rpmWin n m a ≤ 1 := by
+private theorem rpmWin_le_one (b : Fin (H + 1)) {n m : ℕ} (a : Adversary (Rpm m) n) :
+    rpmWin b n m a ≤ 1 := by
   unfold rpmWin
   exact (avg_mono fun w ↦ winOf_le_one _ _ a).trans_eq (avg_const 1)
 
-/-- **Single-user closed-form QRPM bound** for all widths `P` and depths `q`. -/
-theorem rpmWin_single_closed (P q : ℕ) (a : Adversary (Rpm (2 * P)) 1)
+/-- **Single-user closed-form QRPM bound** for all prunings `b`, widths `P`, and depths `q`. -/
+theorem rpmWin_single_closed (b : Fin (H + 1)) (P q : ℕ) (a : Adversary (Rpm (2 * P)) 1)
     (ha : Bounded a q (2 ^ 32)) :
-    rpmWin 1 (2 * P) a ≤ singleClosedBound P q := by
+    rpmWin b 1 (2 * P) a ≤ singleClosedBound P q := by
   by_cases hPq : P * q ≤ 2 ^ 132
-  · exact (sq_le_of_root_le (rpmWin_single_amp_le hPq a ha)).trans (amp_sq_le_closed P q 42)
-  · refine (rpmWin_le_one a).trans ?_
+  · exact (sq_le_of_root_le (rpmWin_single_amp_le b hPq a ha)).trans (amp_sq_le_closed P q 42)
+  · refine (rpmWin_le_one b a).trans ?_
     have hge : 2 ^ 160 ≤ 2187 * P * q ^ 2 + 432_000_000 * P * q := by
       have h1 : 2 ^ 132 ≤ P * q := by omega
       calc 2 ^ 160 = 2 ^ 28 * 2 ^ 132 := by norm_num
@@ -1170,21 +1171,21 @@ theorem rpmWin_single_closed (P q : ℕ) (a : Adversary (Rpm (2 * P)) 1)
     exact_mod_cast hge
 
 /-- **Single-user concrete `1/2` QRPM bound** at `q ≤ 2^40`, `P * q ≤ 2^109`. -/
-theorem rpmWin_single_half {P q : ℕ} (hq : q ≤ 2 ^ 40) (hw : P * q ≤ 2 ^ 109)
+theorem rpmWin_single_half (b : Fin (H + 1)) {P q : ℕ} (hq : q ≤ 2 ^ 40) (hw : P * q ≤ 2 ^ 109)
     (a : Adversary (Rpm (2 * P)) 1) (ha : Bounded a q (2 ^ 32)) :
-    rpmWin 1 (2 * P) a ≤ 1 / 2 := by
+    rpmWin b 1 (2 * P) a ≤ 1 / 2 := by
   have hPq : P * q ≤ 2 ^ 132 := hw.trans (by norm_num)
-  have hamp := (rpmWin_single_amp_le hPq a ha).trans
+  have hamp := (rpmWin_single_amp_le b hPq a ha).trans
     (add_le_add le_rfl (inv_two_pow_le (by norm_num : 20 ≤ 42)))
   exact (sq_le_of_root_le hamp).trans (amp_sq_le_half hq hw)
 
-/-- **Multi-user closed-form QRPM bound** for `n = 2^40`, `1 ≤ P`, and all budgets `q`. -/
-theorem rpmWin_multi_closed {P q : ℕ} (hP : 1 ≤ P) (a : Adversary (Rpm (2 * P)) (2 ^ 40))
+/-- **Multi-user closed-form QRPM bound** for all prunings `b`, `n = 2^40`, `1 ≤ P`, and all budgets `q`. -/
+theorem rpmWin_multi_closed (b : Fin (H + 1)) {P q : ℕ} (hP : 1 ≤ P) (a : Adversary (Rpm (2 * P)) (2 ^ 40))
     (ha : Bounded a q q) :
-    rpmWin (2 ^ 40) (2 * P) a ≤ multiClosedBound P q := by
+    rpmWin b (2 ^ 40) (2 * P) a ≤ multiClosedBound P q := by
   by_cases hcond : P * q ≤ 2 ^ 132 ∧ q ≤ 2 ^ 75
-  · exact (sq_le_of_root_le (rpmWin_multi_amp_le hcond.1 hcond.2 a ha)).trans (amp_sq_le_closed P q 20)
-  · refine (rpmWin_le_one a).trans ?_
+  · exact (sq_le_of_root_le (rpmWin_multi_amp_le b hcond.1 hcond.2 a ha)).trans (amp_sq_le_closed P q 20)
+  · refine (rpmWin_le_one b a).trans ?_
     have hge : 2 ^ 160 ≤ 2187 * P * q ^ 2 + 432_000_000 * P * q := by
       by_cases hPq : P * q ≤ 2 ^ 132
       · have hq : 2 ^ 75 < q := by omega
@@ -1207,12 +1208,12 @@ theorem rpmWin_multi_closed {P q : ℕ} (hP : 1 ≤ P) (a : Adversary (Rpm (2 * 
     exact_mod_cast hge
 
 /-- **Multi-user concrete `1/2` QRPM bound** for `n = 2^40` at `q ≤ 2^40`, `P * q ≤ 2^109`. -/
-theorem rpmWin_multi_half {P q : ℕ} (hq : q ≤ 2 ^ 40) (hw : P * q ≤ 2 ^ 109)
+theorem rpmWin_multi_half (b : Fin (H + 1)) {P q : ℕ} (hq : q ≤ 2 ^ 40) (hw : P * q ≤ 2 ^ 109)
     (a : Adversary (Rpm (2 * P)) (2 ^ 40)) (ha : Bounded a q q) :
-    rpmWin (2 ^ 40) (2 * P) a ≤ 1 / 2 := by
+    rpmWin b (2 ^ 40) (2 * P) a ≤ 1 / 2 := by
   have hPq : P * q ≤ 2 ^ 132 := hw.trans (by norm_num)
   have hs : q ≤ 2 ^ 75 := hq.trans (by norm_num)
-  exact (sq_le_of_root_le (rpmWin_multi_amp_le hPq hs a ha)).trans (amp_sq_le_half hq hw)
+  exact (sq_le_of_root_le (rpmWin_multi_amp_le b hPq hs a ha)).trans (amp_sq_le_half hq hw)
 
 end
 

@@ -758,50 +758,52 @@ end Pad
 
 abbrev PermWorld (n : ℕ) := Equiv.Perm KeccakState × (Fin n → Seed)
 
-/-- Honest `n`-user interface at permutation `σ` and seed vector `seeds` (full tree `b = H`). -/
-noncomputable def permHonest (n : ℕ) (w : PermWorld n) : Honest n where
-  pk u := (Spec.runFixed w.1 ((Spec.scheme (Fin.last H)).generateKeys (w.2 u))).1
+/-- Honest `n`-user interface at pruning `b`, permutation `σ`, and seed vector `seeds`. -/
+noncomputable def permHonest (b : Fin (H + 1)) (n : ℕ) (w : PermWorld n) : Honest n where
+  pk u := (Spec.runFixed w.1 ((Spec.scheme b).generateKeys (w.2 u))).1
   sign u r := Spec.runFixed w.1
-    ((Spec.scheme (Fin.last H)).sign
-      (Spec.runFixed w.1 ((Spec.scheme (Fin.last H)).generateKeys (w.2 u))).2 r.1 r.2)
+    (Spec.sign (Spec.runFixed w.1 ((Spec.scheme b).generateKeys (w.2 u))).2 r.1.val r.2.toList)
   verify u m sig := Spec.runFixed w.1
-    ((Spec.scheme (Fin.last H)).verify
-      (Spec.runFixed w.1 ((Spec.scheme (Fin.last H)).generateKeys (w.2 u))).1 m sig)
+    ((Spec.scheme b).verify
+      (Spec.runFixed w.1 ((Spec.scheme b).generateKeys (w.2 u))).1 m sig)
 
 /-- Winning mass over uniform `(σ, seeds)` against width-`P` classical-direction RPM oracles. -/
-noncomputable def rpmWin (n P : ℕ) (a : Adversary (Rpm P) n) : ℝ≥0∞ :=
-  avg fun w : PermWorld n ↦ winOf (unitaryOracle (rpmPAct P w.1)) (permHonest n w) a
+noncomputable def rpmWin (b : Fin (H + 1)) (n P : ℕ) (a : Adversary (Rpm P) n) : ℝ≥0∞ :=
+  avg fun w : PermWorld n ↦ winOf (unitaryOracle (rpmPAct P w.1)) (permHonest b n w) a
 
 /-- Winning mass over uniform `(σ, seeds)` against width-`P` coherent-direction RPM oracles,
 within `q` direct rounds and `s` signing requests. -/
-noncomputable def rpmChoiceWinWithin (n P q s : ℕ) (a : Adversary (RpmC P) n) : ℝ≥0∞ :=
-  avg fun w : PermWorld n ↦ winWithin (unitaryOracle (rpmCAct P w.1)) (permHonest n w) q s a
+noncomputable def rpmChoiceWinWithin (b : Fin (H + 1)) (n P q s : ℕ)
+    (a : Adversary (RpmC P) n) : ℝ≥0∞ :=
+  avg fun w : PermWorld n ↦ winWithin (unitaryOracle (rpmCAct P w.1)) (permHonest b n w) q s a
 
 /-- Single-user winning mass over uniform `(σ, seed)` within `q` direct rounds (no separate signing
-cap; `NoTargetIndexReused` enforces at most `2^H` signings). -/
-noncomputable def rpmChoiceWinOne (P q : ℕ) (a : Adversary (RpmC P) 1) : ℝ≥0∞ :=
+cap; `NoTargetIndexReused` enforces at most `2^b ≤ 2^H` signings). -/
+noncomputable def rpmChoiceWinOne (b : Fin (H + 1)) (P q : ℕ) (a : Adversary (RpmC P) 1) : ℝ≥0∞ :=
   avg fun w : PermWorld 1 ↦
-    countLawOf (unitaryOracle (rpmCAct P w.1)) (permHonest 1 w) a {y | Wins (permHonest 1 w) y.1 ∧ y.2.1 ≤ q}
+    countLawOf (unitaryOracle (rpmCAct P w.1)) (permHonest b 1 w) a
+      {y | Wins (permHonest b 1 w) y.1 ∧ y.2.1 ≤ q}
 
 /-- For `n` users with budget `(q, s)`, widening and stopping reduces `rpmChoiceWinWithin` to
 `rpmWin` at width `2 * P` on a `Bounded` adversary. -/
-theorem rpmChoiceWinWithin_eq_rpmWin (n P q s : ℕ) (a : Adversary (RpmC P) n) :
-    rpmChoiceWinWithin n P q s a = rpmWin n (2 * P) (widen (stop q s a)) := by
+theorem rpmChoiceWinWithin_eq_rpmWin (b : Fin (H + 1)) (n P q s : ℕ)
+    (a : Adversary (RpmC P) n) :
+    rpmChoiceWinWithin b n P q s a = rpmWin b n (2 * P) (widen (stop q s a)) := by
   unfold rpmChoiceWinWithin rpmWin
   refine avg_congr fun w ↦ ?_
   rw [winWithin_eq_stop, winOf_widen]
 
 /-- For `n = 1` with `{.direct} ≤ q`, no-reuse stopping and widening reduces `rpmChoiceWinOne` to
-`rpmWin 1 (2 * P)` on a `Bounded _ q (2^H)` adversary. -/
-theorem rpmChoiceWinOne_eq_rpmWin (P q : ℕ) (a : Adversary (RpmC P) 1) :
-    rpmChoiceWinOne P q a = rpmWin 1 (2 * P) (widen (stopNoReuse q a)) := by
+`rpmWin b 1 (2 * P)` on a `Bounded _ q (2^H)` adversary. -/
+theorem rpmChoiceWinOne_eq_rpmWin (b : Fin (H + 1)) (P q : ℕ) (a : Adversary (RpmC P) 1) :
+    rpmChoiceWinOne b P q a = rpmWin b 1 (2 * P) (widen (stopNoReuse q a)) := by
   unfold rpmChoiceWinOne rpmWin
   refine avg_congr fun w ↦ ?_
   rw [winWithin_one_eq_stopNoReuse, winOf_widen]
 
 /-- Padding `n ≤ N` users preserves `rpmWin` exactly. -/
-theorem rpmWin_pad {n N P : ℕ} (h : n ≤ N) (a : Adversary (Rpm P) n) :
-    rpmWin n P a = rpmWin N P (pad (Fin.castLEEmb h) a) := by
+theorem rpmWin_pad (b : Fin (H + 1)) {n N P : ℕ} (h : n ≤ N) (a : Adversary (Rpm P) n) :
+    rpmWin b n P a = rpmWin b N P (pad (Fin.castLEEmb h) a) := by
   let ι : Fin n ↪ Fin N := Fin.castLEEmb h
   unfold rpmWin
   rw [avg_prod, avg_prod]
@@ -820,13 +822,13 @@ theorem rpmWin_pad {n N P : ℕ} (h : n ≤ N) (a : Adversary (Rpm P) n) :
   rw [← avg_equiv split.symm, avg_prod]
   refine avg_congr fun z₁ ↦ ?_
   have hconst (z₂ : {j : Fin N // j.val ≥ n} → Seed) :
-      winOf (unitaryOracle (rpmPAct P σ)) (permHonest N (σ, split.symm (z₁, z₂))) (pad ι a) =
-        winOf (unitaryOracle (rpmPAct P σ)) (permHonest n (σ, z₁)) a := by
+      winOf (unitaryOracle (rpmPAct P σ)) (permHonest b N (σ, split.symm (z₁, z₂))) (pad ι a) =
+        winOf (unitaryOracle (rpmPAct P σ)) (permHonest b n (σ, z₁)) a := by
     rw [winOf_pad]
-    have hhon : (⟨(permHonest N (σ, split.symm (z₁, z₂))).pk ∘ ι,
-        fun u ↦ (permHonest N (σ, split.symm (z₁, z₂))).sign (ι u),
-        fun u ↦ (permHonest N (σ, split.symm (z₁, z₂))).verify (ι u)⟩ : Honest n) =
-        permHonest n (σ, z₁) := by
+    have hhon : (⟨(permHonest b N (σ, split.symm (z₁, z₂))).pk ∘ ι,
+        fun u ↦ (permHonest b N (σ, split.symm (z₁, z₂))).sign (ι u),
+        fun u ↦ (permHonest b N (σ, split.symm (z₁, z₂))).verify (ι u)⟩ : Honest n) =
+        permHonest b n (σ, z₁) := by
       have hz : ∀ u : Fin n, split.symm (z₁, z₂) (ι u) = z₁ u := fun u ↦ by simp [split, ι, u.isLt]
       simp [permHonest, Function.comp_def, hz]
     rw [hhon]

@@ -1765,18 +1765,19 @@ private theorem sum_image_avg_mul_le {α β : Type} [Fintype α] [Nonempty α] [
         rw [avg_congr hpt, avg_const]
     _ = C := one_mul C
 
-/-- **Core fixed-`(P, π, R0, v3, W)` bound on `mix1R` → `mixR` for Run 1.** -/
-theorem fixed_W_unopened_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : Bounded a q s)
+/-- **Core fixed-`(P, π, surr, R0, v3, W)` bound on `mix1R` → `mixR` for Run 1.** -/
+theorem fixed_W_unopened_bound (b : Fin (H + 1)) {n m q s : ℕ} (a : Adversary (Rpm m) n)
+    (ha : Bounded a q s)
     {π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)} (hπ : PermGood π 18) {P : Fin n → Word} (hP : GoodP P)
-    (R0 : Fin n → Idx → Msg → Word) (v3 : Fin n → Idx → Fin V → Word)
-    {W : Hw QuantumBridge.X QuantumBridge.Z} (hW : ∃ t₀, pubHw π P v3 t₀ = W) :
+    (surr : Fin n → Fin H → Word) (R0 : Fin n → Idx → Msg → Word) (v3 : Fin n → Idx → Fin V → Word)
+    {W : Hw QuantumBridge.X QuantumBridge.Z} (hW : ∃ t₀, pubHw b π P v3 surr t₀ = W) :
     letI : MeasurableSpace (Output n) := ⊤
     avg (fun v : ChainCoord n → ChainVal ↦
         flag (NoChainColl π P v ∧ DisjointHw W (chainHw π P v3 v)) *
         avg (fun t : ConsistentT QuantumBridge.X QuantumBridge.Z (unionHw W (chainHw π P v3 v)) ↦
           lawOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t.val π))))
-            (detachedHonest n (P, startsOf v, R0) (spongeViewInv (spongePerm t.val π))) a
-            {o | UnopenedChainHit (spongePerm t.val π) (P, startsOf v, R0) o})) ≤
+            (detachedHonest b n (P, startsOf v, surr, R0) (spongeViewInv (spongePerm t.val π))) a
+            {o | UnopenedChainHit b (spongePerm t.val π) (P, startsOf v, surr, R0) o})) ≤
       (((240 : ℝ≥0∞) * (2 ^ 160 : ℝ≥0∞)⁻¹) ^ (2⁻¹ : ℝ) +
         (4 * ((6 * q : ℕ) * (((m * (6 * q) : ℕ) : ℝ≥0∞) *
           ((2 ^ 160 : ℝ≥0∞)⁻¹ + (18 * (n * 2 ^ H * V * 3) : ℝ≥0∞) * (2 ^ 512 : ℝ≥0∞)⁻¹)))) ^ (2⁻¹ : ℝ) +
@@ -1785,27 +1786,20 @@ theorem fixed_W_unopened_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : B
   let _ : MeasurableSpace (Output n) := ⊤
   obtain ⟨t₀, ht₀⟩ := hW
   -- Fixed public nodes, roots, Merkle paths, and public keys determined solely by `W`:
-  let pubNodeW (u : Fin n) (z : Fin (H + 1)) (j : Fin (2 ^ (H - z.val))) : Word :=
-    pubNode (spongePerm t₀ π) (P u) (v3 u) z.val j.val
-  let rootW (u : Fin n) : Word := pubNodeW u ⟨H, by omega⟩ ⟨0, by simp⟩
+  let pubNodeW (u : Fin n) (z j : ℕ) : Word :=
+    pubNode b (spongePerm t₀ π) (P u) (v3 u) (surr u) z j
+  let rootW (u : Fin n) : Word := pubNodeW u H 0
   let pathW (u : Fin n) (e : Idx) : Fin H → Word :=
-    fun z ↦ pubNodeW u ⟨z.val, by omega⟩ ⟨(e.val / 2 ^ z.val).xor 1, by
-      have he := e.isLt
-      have hdiv : e.val / 2 ^ z.val < 2 ^ (H - z.val) := by
-        rw [Nat.div_lt_iff_lt_mul (by positivity), ← pow_add, Nat.sub_add_cancel (by omega)]
-        exact he
-      have hxor := Nat.xor_lt_two_pow (n := H - z.val) hdiv
-        (Nat.one_lt_two_pow (by have := z.isLt; omega))
-      exact hxor⟩
+    fun z ↦ pubNodeW u z.val ((e.val / 2 ^ z.val).xor 1)
   let pkW : Fin n → PK := fun u ↦ (P u).toList ++ (rootW u).toList
   have hnode_eq : ∀ {t : Triple X Z}, Consistent W t →
-      ∀ (u : Fin n) (z : Fin (H + 1)) (j : Fin (2 ^ (H - z.val))),
-        pubNode (spongePerm t π) (P u) (v3 u) z.val j.val = pubNodeW u z j := by
-    intro t ht u z j
-    have hval := HwRun.val_eq_of_consistent (pubTreeRun π P v3) (t₁ := t₀) (t₂ := t)
-      (by change Consistent (pubHw π P v3 t₀) t; rwa [ht₀])
-    have h1 := pubTreeRun_val π P v3 t (hwEmpty X Z) u z j
-    have h2 := pubTreeRun_val π P v3 t₀ (hwEmpty X Z) u z j
+      ∀ (u : Fin n) (z j : ℕ), IsActiveNode b z j ∨ IsSurrogateNode b z j →
+        pubNode b (spongePerm t π) (P u) (v3 u) (surr u) z j = pubNodeW u z j := by
+    intro t ht u z j hnode
+    have hval := HwRun.val_eq_of_consistent (pubTreeRun b π P v3 surr) (t₁ := t₀) (t₂ := t)
+      (by change Consistent (pubHw b π P v3 surr t₀) t; rwa [ht₀])
+    have h1 := pubTreeRun_val b π P v3 surr t (hwEmpty X Z) u z j hnode
+    have h2 := pubTreeRun_val b π P v3 surr t₀ (hwEmpty X Z) u z j hnode
     rw [← h1, hval, h2]
   -- Fixed components of the compiled `mixSpec` program:
   let m₀ : Finset (ChainCoord n) × Unit := (∅, ())
@@ -1813,7 +1807,8 @@ theorem fixed_W_unopened_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : B
     mixProgList (entriesOfHw W)
   let phase1 (u : Fin n) (r : Req) :
       QComp (mixSpec X Z (ChainCoord n) Unit m) U U (Option (Bytes × List ℕ)) :=
-    mixRandomizerAux π (P u) (rootW u) r.1.val r.2 (toNat (R0 u r.1 r.2).toList) ATTEMPTS 0
+    if 2 ^ b.val ≤ r.1.val then QuantumComp₂.pure none
+    else mixRandomizerAux π (P u) (rootW u) r.1.val r.2 (toNat (R0 u r.1 r.2).toList) ATTEMPTS 0
   let T₀ (u : Fin n) (r : Req) : Option (Bytes × List ℕ) → Finset (ChainCoord n)
     | none => ∅
     | some (_, x) => Finset.univ.filter fun s : ChainCoord n ↦
@@ -1954,7 +1949,10 @@ theorem fixed_W_unopened_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : B
       refine onlyPorts_bind (onlyPorts_compileMixAux π (signBlock v)
         (fun d E _ ℓ ↦ onlyPorts_allowed_layerBlock (L_ext v) π d E ℓ)
         (fun u r ↦ onlyPorts_twoPhaseBlock (phase1 u r) (T₀ u r) (entries v u r) (ans v u r)
-          (onlyPorts_allowed_mixRandomizerAux (L_ext v) π _ _ _ _ _ _ _)
+          (by
+            dsimp only [phase1]; split_ifs
+            · exact trivial
+            · exact onlyPorts_allowed_mixRandomizerAux (L_ext v) π _ _ _ _ _ _ _)
           (fun _ ↦ trivial)
           (fun y ↦ onlyPorts_mixProgList (L_ext v) (entries v u r y) fun e he ↦ by
             obtain ⟨s, _, hes⟩ := List.mem_flatMap.mp he
@@ -1967,8 +1965,8 @@ theorem fixed_W_unopened_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : B
           flag (NoChainColl π P v ∧ DisjointHw W (chainHw π P v3 v)) *
           avg (fun t : ConsistentT X Z (unionHw W (chainHw π P v3 v)) ↦
             lawOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t.val π))))
-              (detachedHonest n (P, startsOf v, R0) (spongeViewInv (spongePerm t.val π))) a
-              {o | UnopenedChainHit (spongePerm t.val π) (P, startsOf v, R0) o})) ≤
+              (detachedHonest b n (P, startsOf v, surr, R0) (spongeViewInv (spongePerm t.val π))) a
+              {o | UnopenedChainHit b (spongePerm t.val π) (P, startsOf v, surr, R0) o})) ≤
       uavg (fun v : ChainCoord n → ChainVal ↦
         (mix1R X Z m (L_ext v) m₀).evalDistMap .instruments (fullProg v) (SubState.basis ())
           (fun p ↦ (p.2.2, v)) E_win) := by
@@ -1998,25 +1996,38 @@ theorem fixed_W_unopened_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : B
         · have hW0 : W.2.2 x = none := by by_contra hne; exact hd.2.2 x ⟨hne, by simp [h]⟩
           simp [L_ext, unionHw, hW0, h]
       have hcv := chainVal_of_consistent_chainHw hP hgood.1 hconsC
-      have hnode_eq_starts (u : Fin n) (z : Fin (H + 1)) (j : Fin (2 ^ (H - z.val))) :
-          nodeVal (spongePerm t.val π) (P u) (startsOf v u) z.val j.val = pubNodeW u z j := by
-        rw [← pubNode_eq_nodeVal (fun e i ↦ (hcv u e i).2.symm) z.val j.val]
-        exact hnode_eq hconsW u z j
-      have hroot_eq (u : Fin n) : rootVal (spongePerm t.val π) (P u) (startsOf v u) = rootW u :=
-        hnode_eq_starts u ⟨H, by omega⟩ ⟨0, by simp⟩
-      have hpath_eq (u : Fin n) (e : Idx) :
-          honestPath (spongePerm t.val π) (P u) (startsOf v u) e = pathW u e := by
+      have hnode_eq_starts (u : Fin n) (z j : ℕ) (hnode : IsActiveNode b z j ∨ IsSurrogateNode b z j) :
+          nodeVal b (spongePerm t.val π) (P u) (startsOf v u) (surr u) z j = pubNodeW u z j := by
+        rw [← pubNode_eq_nodeVal b (fun e i ↦ (hcv u e i).2.symm) z j]
+        exact hnode_eq hconsW u z j hnode
+      have hroot_act : IsActiveNode b H 0 := by
+        by_cases hbH : H ≤ b.val
+        · exact Or.inl ⟨hbH, by positivity⟩
+        · exact Or.inr ⟨by omega, le_rfl, rfl⟩
+      have hroot_eq (u : Fin n) :
+          rootVal b (spongePerm t.val π) (P u) (startsOf v u) (surr u) = rootW u :=
+        hnode_eq_starts u H 0 (Or.inl hroot_act)
+      have hpath_eq (u : Fin n) (e : Idx) (he : e.val < 2 ^ b.val) :
+          honestPath b (spongePerm t.val π) (P u) (startsOf v u) (surr u) e = pathW u e := by
         funext z
-        exact hnode_eq_starts u ⟨z.val, by omega⟩ ⟨(e.val / 2 ^ z.val).xor 1, by
-          have he := e.isLt
-          have hdiv : e.val / 2 ^ z.val < 2 ^ (H - z.val) := by
-            rw [Nat.div_lt_iff_lt_mul (by positivity), ← pow_add, Nat.sub_add_cancel (by omega)]
+        refine hnode_eq_starts u z.val ((e.val / 2 ^ z.val).xor 1) ?_
+        by_cases hzb : z.val < b.val
+        · left; left
+          refine ⟨le_of_lt hzb, ?_⟩
+          have hdiv : e.val / 2 ^ z.val < 2 ^ (b.val - z.val) := by
+            rw [Nat.div_lt_iff_lt_mul (by positivity), ← pow_add, Nat.sub_add_cancel (le_of_lt hzb)]
             exact he
-          exact Nat.xor_lt_two_pow hdiv (Nat.one_lt_two_pow (by dsimp only; have := z.isLt; omega))⟩
-      have hpk_eq : (detachedHonest n (P, startsOf v, R0) (spongeViewInv (spongePerm t.val π))).pk = pkW := by
+          exact Nat.xor_lt_two_pow hdiv (Nat.one_lt_two_pow (by omega))
+        · right
+          have hbz : b.val ≤ z.val := by omega
+          have hltz : e.val < 2 ^ z.val := lt_of_lt_of_le he (Nat.pow_le_pow_right (by decide) hbz)
+          have hq0 : e.val / 2 ^ z.val = 0 := Nat.div_eq_of_lt hltz
+          exact ⟨hbz, z.isLt, by rw [hq0]; rfl⟩
+      have hpk_eq :
+          (detachedHonest b n (P, startsOf v, surr, R0) (spongeViewInv (spongePerm t.val π))).pk = pkW := by
         funext u
         simp only [detachedHonest, pkW]
-        rw [(runFixed_treeFromStarts_eq (spongeViewInv (spongePerm t.val π)) (P u) (startsOf v u)).1,
+        rw [(runFixed_treeFromStarts_eq b (spongeViewInv (spongePerm t.val π)) (P u) (startsOf v u) (surr u)).1,
           spongeView_spongeViewInv, hroot_eq u]
       -- `Δ` reconstructing `T₀ u r y` from `(u, r, resp)`:
       let Δ (u : Fin n) (r : Req) : QuantumGame.Resp → Finset (ChainCoord n)
@@ -2027,10 +2038,8 @@ theorem fixed_W_unopened_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : B
               (rootW u).toList r.2.toList r.1.val))).getD s.2.2.1.val 0 ≤ s.2.2.2.val
       have hsign_det (u : Fin n) (r : Req) :
           DetOnLabel (m := m) t.val m₀ (signBlock v u r)
-            ((detachedHonest n (P, startsOf v, R0) (spongeViewInv (spongePerm t.val π))).sign u r)
-            (Δ u r ((detachedHonest n (P, startsOf v, R0) (spongeViewInv (spongePerm t.val π))).sign u r)) := by
-        have hph := detOnLabel_mixRandomizerAux (m := m) t.val m₀ π (P u) (rootW u) r.1.val r.2
-          (toNat (R0 u r.1 r.2).toList) ATTEMPTS 0
+            ((detachedHonest b n (P, startsOf v, surr, R0) (spongeViewInv (spongePerm t.val π))).sign u r)
+            (Δ u r ((detachedHonest b n (P, startsOf v, surr, R0) (spongeViewInv (spongePerm t.val π))).sign u r)) := by
         have hent_match (y : Option (Bytes × List ℕ)) (e : HwEntry X Z)
             (he : e ∈ entries v u r y) : e.Matches t.val := by
           obtain ⟨s, _, hes⟩ := List.mem_flatMap.mp he
@@ -2040,6 +2049,24 @@ theorem fixed_W_unopened_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : B
           · exact hc.2.1 _ _ (chainHw_k_of_goodP π hP v3 v s)
           · exact hc.2.2 _ _ (chainHw_k'_of_noColl hgood.1 s)
           · exact hc.1 _ _ (chainHw_h_of_noColl hgood.1 s)
+        by_cases hge : 2 ^ b.val ≤ r.1.val
+        · have hds : (detachedHonest b n (P, startsOf v, surr, R0)
+              (spongeViewInv (spongePerm t.val π))).sign u r = none := by
+            simp only [detachedHonest, detachedSign, hge, ↓reduceIte, Spec.runFixed_pure]
+          rw [hds]
+          unfold signBlock twoPhaseBlock
+          dsimp only [phase1]
+          simp only [hge, ↓reduceIte]
+          have hunion : Δ u r none = ∅ ∪ (T₀ u r none ∪ (∅ ∪ ∅)) := by
+            simp [Δ, T₀]
+          rw [hunion]
+          refine detOnLabel_bind (detOnLabel_pure t.val m₀ none) ?_
+          refine detOnLabel_bind (detOnLabel_mixRec t.val m₀ _) ?_
+          refine detOnLabel_bind (detOnLabel_mixProgList t.val m₀ _ (hent_match none)) ?_
+          exact detOnLabel_pure t.val m₀ _
+        have hlt_b : r.1.val < 2 ^ b.val := Nat.lt_of_not_ge hge
+        have hph := detOnLabel_mixRandomizerAux (m := m) t.val m₀ π (P u) (rootW u) r.1.val r.2
+          (toNat (R0 u r.1 r.2).toList) ATTEMPTS 0
         have hblock : DetOnLabel (m := m) t.val m₀ (signBlock v u r)
             (ans v u r (Spec.runFixed (spongeViewInv (spongePerm t.val π))
               (Spec.randomizer (P u).toList (rootW u).toList r.1.val r.2.toList
@@ -2048,6 +2075,8 @@ theorem fixed_W_unopened_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : B
               (Spec.randomizer (P u).toList (rootW u).toList r.1.val r.2.toList
                 (toNat (R0 u r.1 r.2).toList) ATTEMPTS 0))) := by
           unfold signBlock twoPhaseBlock
+          dsimp only [phase1]
+          simp only [hge, ↓reduceIte]
           have hunion : T₀ u r (Spec.runFixed (spongeViewInv (spongePerm t.val π))
               (Spec.randomizer (P u).toList (rootW u).toList r.1.val r.2.toList
                 (toNat (R0 u r.1 r.2).toList) ATTEMPTS 0)) =
@@ -2061,11 +2090,11 @@ theorem fixed_W_unopened_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : B
           refine detOnLabel_bind (detOnLabel_mixProgList t.val m₀ _ (hent_match _)) ?_
           exact detOnLabel_pure t.val m₀ _
         have hsign_eq :
-            (detachedHonest n (P, startsOf v, R0) (spongeViewInv (spongePerm t.val π))).sign u r =
+            (detachedHonest b n (P, startsOf v, surr, R0) (spongeViewInv (spongePerm t.val π))).sign u r =
             ans v u r (Spec.runFixed (spongeViewInv (spongePerm t.val π))
               (Spec.randomizer (P u).toList (rootW u).toList r.1.val r.2.toList
                 (toNat (R0 u r.1 r.2).toList) ATTEMPTS 0)) ∧
-            Δ u r ((detachedHonest n (P, startsOf v, R0) (spongeViewInv (spongePerm t.val π))).sign u r) =
+            Δ u r ((detachedHonest b n (P, startsOf v, surr, R0) (spongeViewInv (spongePerm t.val π))).sign u r) =
             T₀ u r (Spec.runFixed (spongeViewInv (spongePerm t.val π))
               (Spec.randomizer (P u).toList (rootW u).toList r.1.val r.2.toList
                 (toNat (R0 u r.1 r.2).toList) ATTEMPTS 0)) := by
@@ -2073,21 +2102,24 @@ theorem fixed_W_unopened_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : B
               (Spec.randomizer (P u).toList (rootW u).toList r.1.val r.2.toList
                 (toNat (R0 u r.1 r.2).toList) ATTEMPTS 0) with
           | none =>
-              have hds : (detachedHonest n (P, startsOf v, R0) (spongeViewInv (spongePerm t.val π))).sign u r = none := by
-                simp only [detachedHonest, detachedSign, Spec.runFixed_bind]
-                rw [(runFixed_treeFromStarts_eq _ (P u) (startsOf v u)).1, spongeView_spongeViewInv,
-                  hroot_eq u, hrand, Spec.runFixed_pure]
+              have hds : (detachedHonest b n (P, startsOf v, surr, R0)
+                  (spongeViewInv (spongePerm t.val π))).sign u r = none := by
+                simp only [detachedHonest, detachedSign, hge, ↓reduceIte, Spec.runFixed_bind]
+                rw [(runFixed_treeFromStarts_eq b _ (P u) (startsOf v u) (surr u)).1,
+                  spongeView_spongeViewInv, hroot_eq u, hrand, Spec.runFixed_pure]
               rw [hds]; exact ⟨rfl, rfl⟩
           | some p =>
               rcases p with ⟨Rb, x⟩
               obtain ⟨hRlen, hx_eq, _⟩ := randomizer_eq_some (spongeViewInv (spongePerm t.val π))
                 (P u) (rootW u) r.1 r.2 (toNat (R0 u r.1 r.2).toList) ATTEMPTS 0 hrand
               rw [spongeView_spongeViewInv] at hx_eq
-              have hds : (detachedHonest n (P, startsOf v, R0) (spongeViewInv (spongePerm t.val π))).sign u r =
+              have hds : (detachedHonest b n (P, startsOf v, surr, R0)
+                  (spongeViewInv (spongePerm t.val π))).sign u r =
                   ans v u r (some (Rb, x)) := by
-                simp only [detachedHonest, detachedSign, Spec.runFixed_bind]
-                rw [(runFixed_treeFromStarts_eq _ (P u) (startsOf v u)).1, spongeView_spongeViewInv,
-                  hroot_eq u, hrand, Spec.runFixed_bind, Spec.runFixed_bind, Spec.runFixed_pure]
+                simp only [detachedHonest, detachedSign, hge, ↓reduceIte, Spec.runFixed_bind]
+                rw [(runFixed_treeFromStarts_eq b _ (P u) (startsOf v u) (surr u)).1,
+                  spongeView_spongeViewInv, hroot_eq u, hrand, Spec.runFixed_bind, Spec.runFixed_bind,
+                  Spec.runFixed_pure]
                 have hvals := runFixed_mapM_zipIdx_ofFn (spongeViewInv (spongePerm t.val π))
                   (fun i : Fin V ↦ (startsOf v u r.1 i).toList)
                   (fun start i ↦ chain (P u).toList r.1.val i start 0 (x.getD i 0))
@@ -2096,9 +2128,9 @@ theorem fixed_W_unopened_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : B
                     have h1 := runFixed_chain_eq (spongeViewInv (spongePerm t.val π)) (P u) r.1.val i.val 0
                       (x.getD i.val 0) (startsOf v u r.1 i)
                     simpa only [chainVal, spongeView_spongeViewInv, Nat.sub_zero] using h1)
-                have hpath_run := runFixed_pathFromStarts_eq (spongeViewInv (spongePerm t.val π))
-                  (P u) (startsOf v u) r.1
-                rw [spongeView_spongeViewInv, hpath_eq u r.1] at hpath_run
+                have hpath_run := runFixed_pathFromStarts_eq b (spongeViewInv (spongePerm t.val π))
+                  (P u) (startsOf v u) (surr u) r.1 hlt_b
+                rw [spongeView_spongeViewInv, hpath_eq u r.1 hlt_b] at hpath_run
                 rw [hvals, hpath_run]
                 have hends_eq :
                     (List.ofFn fun i : Fin V ↦
@@ -2125,7 +2157,7 @@ theorem fixed_W_unopened_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : B
       have hpre_det : DetOnLabel (m := m) t.val m₀ pre () ∅ :=
         detOnLabel_mixProgList t.val m₀ (entriesOfHw W) fun e he ↦ mem_entriesOfHw_matches W hconsW e he
       have hfn := evalDistMap_pre_compileMix_logged_readRec_fnMixR t.val m₀ π
-        (detachedHonest n (P, startsOf v, R0) (spongeViewInv (spongePerm t.val π))).sign
+        (detachedHonest b n (P, startsOf v, surr, R0) (spongeViewInv (spongePerm t.val π))).sign
         Δ (signBlock v) hsign_det pre hpre_det (a pkW) (SubState.basis ()) (fun p ↦ (p, v))
       have hfn_apply := congrArg (fun μ ↦ μ E_win) hfn
       refine le_trans ?_ (le_of_eq hfn_apply.symm)
@@ -2134,7 +2166,7 @@ theorem fixed_W_unopened_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : B
       refine evalDist₂_le_evalDistMap _ (logged (a pkW)) (SubState.basis ())
         (fun o ↦ ((o, m₀.1 ∪ labelOfLog Δ o.2), v))
         MeasurableSpace.measurableSet_top MeasurableSpace.measurableSet_top fun o hhit ↦ ?_
-      rcases hhit with ⟨i, d, hval, hstrict⟩
+      rcases hhit with ⟨_, i, d, hval, hstrict⟩
       refine ⟨hgood.1, hgood.2, i, d, ?_, ?_⟩
       · intro hin
         simp only [m₀, Finset.empty_union] at hin
@@ -2187,7 +2219,10 @@ theorem fixed_W_unopened_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : B
       (fun _ l σ₁ hσ₁ ↦ ?_) hinit_lazy
     rcases l with ⟨hEq, _⟩; subst hEq; dsimp only
     exact lazy_and_viewOn_compileMixAux_bind m₀ π phase1
-      (fun u r ↦ onlyPorts_readUpdMono_mixRandomizerAux π _ _ _ _ _ _ _)
+      (fun u r ↦ by
+        dsimp only [phase1]; split_ifs
+        · exact trivial
+        · exact onlyPorts_readUpdMono_mixRandomizerAux π _ _ _ _ _ _ _)
       T₀ entries hent_agree ans hans_agree (logged (a pkW))
       (leafCont readRecPost)
       (fun _ l ↦ by rcases l with ⟨hEq, o⟩; subst hEq; exact onlyPorts_readUpdMono_readRecPost o)
@@ -2227,7 +2262,10 @@ theorem fixed_W_unopened_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : B
              fun s hs ↦ by rw [hlab] at hs; exact absurd hs (Finset.notMem_empty s)⟩
         exact ⟨fun _ _ _ _ _ _ ↦ ⟨trivial, trivial⟩,
           fq_compileMixAux_twoPhase_bind m₀ π W (chainEntries v)
-            phase1 (fun u r ↦ onlyPorts_preservesHwLab_mixRandomizerAux π _ _ _ _ _ _ _)
+            phase1 (fun u r ↦ by
+              dsimp only [phase1]; split_ifs
+              · exact trivial
+              · exact onlyPorts_preservesHwLab_mixRandomizerAux π _ _ _ _ _ _ _)
             T₀ (entries v)
             (fun u r y s hs e he ↦ List.mem_flatMap.mpr ⟨s, Finset.mem_toList.mpr hs, he⟩)
             (ans v) (logged (a pkW))
@@ -2247,10 +2285,14 @@ theorem fixed_W_unopened_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : B
     have hsb (u : Fin n) (r : Req) :
         IFreeM.IsChargeBound (signBlock v u r) (portCharge (mixClock X Z (ChainCoord n) Unit m)) 0 := by
       unfold signBlock twoPhaseBlock
-      have h1 := isChargeBound_mixRandomizerAux (mixClock X Z (ChainCoord n) Unit m) (c₀ := 0)
-        (fun _ ↦ by simp only [mixClock, mixCls]; exact le_rfl) π (P u) (rootW u) r.1.val r.2
-        (toNat (R0 u r.1 r.2).toList) ATTEMPTS 0
-      simp only [mul_zero, zero_mul] at h1
+      have h1 : IFreeM.IsChargeBound (phase1 u r)
+          (portCharge (mixClock X Z (ChainCoord n) Unit m)) 0 := by
+        dsimp only [phase1]; split_ifs
+        · exact IFreeM.isChargeBound_pure _ 0
+        · have h := isChargeBound_mixRandomizerAux (mixClock X Z (ChainCoord n) Unit m) (c₀ := 0)
+            (fun _ ↦ by simp only [mixClock, mixCls]; exact le_rfl) π (P u) (rootW u) r.1.val r.2
+            (toNat (R0 u r.1 r.2).toList) ATTEMPTS 0
+          simpa only [mul_zero, zero_mul] using h
       have hrec (y : Option (Bytes × List ℕ)) :
           IFreeM.IsChargeBound (mixRec (X := X) (Z := Z) (M' := Unit) (m := m) (T₀ u r y))
             (portCharge (mixClock X Z (ChainCoord n) Unit m)) 0 := by
@@ -2291,10 +2333,13 @@ theorem fixed_W_unopened_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : B
     have hsb (u : Fin n) (r : Req) :
         IFreeM.IsChargeBound (signBlock v u r) (portCharge κr) (3 * ATTEMPTS) := by
       unfold signBlock twoPhaseBlock
-      have h1 := isChargeBound_mixRandomizerAux κr (c₀ := 1)
-        (fun _ ↦ by simp only [κr, isReadPort, ↓reduceIte]; exact le_rfl) π (P u) (rootW u) r.1.val r.2
-        (toNat (R0 u r.1 r.2).toList) ATTEMPTS 0
-      rw [mul_one] at h1
+      have h1 : IFreeM.IsChargeBound (phase1 u r) (portCharge κr) (3 * ATTEMPTS) := by
+        dsimp only [phase1]; split_ifs
+        · exact (IFreeM.isChargeBound_pure _ 0).mono (Nat.zero_le _)
+        · have h := isChargeBound_mixRandomizerAux κr (c₀ := 1)
+            (fun _ ↦ by simp only [κr, isReadPort, ↓reduceIte]; exact le_rfl) π (P u) (rootW u) r.1.val r.2
+            (toNat (R0 u r.1 r.2).toList) ATTEMPTS 0
+          rwa [mul_one] at h
       have hrec (y : Option (Bytes × List ℕ)) :
           IFreeM.IsChargeBound (mixRec (X := X) (Z := Z) (M' := Unit) (m := m) (T₀ u r y))
             (portCharge κr) 0 := by
@@ -2328,7 +2373,10 @@ theorem fixed_W_unopened_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : B
       refine onlyPorts_bind (onlyPorts_compileMixAux π (signBlock v)
         (fun d E _ ℓ ↦ onlyPorts_noScalar_layerBlock π d E ℓ)
         (fun u r ↦ onlyPorts_twoPhaseBlock (phase1 u r) (T₀ u r) (entries v u r) (ans v u r)
-          (onlyPorts_noScalar_mixRandomizerAux π _ _ _ _ _ _ _)
+          (by
+            dsimp only [phase1]; split_ifs
+            · exact trivial
+            · exact onlyPorts_noScalar_mixRandomizerAux π _ _ _ _ _ _ _)
           (fun _ ↦ trivial)
           (fun y ↦ onlyPorts_mono (fun i hi ↦ by
             rcases i with ((_ | _) | _) | _ <;> first | exact trivial | exact absurd trivial hi)
@@ -2462,7 +2510,10 @@ theorem fixed_W_unopened_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : B
           cases i with | inl _ => exact hi.elim | inr _ => exact trivial)
           (onlyPorts_isLayerPort_layerBlock π d E ℓ))
         (fun u r ↦ onlyPorts_twoPhaseBlock (phase1 u r) (T₀ u r) (entries v u r) (ans v u r)
-          (onlyPorts_readKIsDigits_mixRandomizerAux π _ _ _ _ _ _ _)
+          (by
+            dsimp only [phase1]; split_ifs
+            · exact trivial
+            · exact onlyPorts_readKIsDigits_mixRandomizerAux π _ _ _ _ _ _ _)
           (fun _ ↦ trivial)
           (fun y ↦ onlyPorts_mono (fun i hi ↦ by
             rcases i with ((_ | _) | _) | _ <;> first | exact trivial | exact absurd trivial hi)
@@ -2536,9 +2587,10 @@ theorem fixed_W_unopened_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : B
   dsimp only [κ_lane, κ_read]
   exact pow_le_pow_left' (add_le_add (add_le_add (ENNReal.rpow_le_rpow hleaf (by norm_num)) le_rfl) le_rfl) 2
 
-/-- **Run 1 Master Bound (`UnopenedChainHit`)** on the detached `GoodP` world. -/
-theorem unopenedChainHit_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : Bounded a q s) :
-    detachedEventWin n m a (fun k φ o ↦ UnopenedChainHit φ k o) ≤
+/-- **Run 1 Master Bound (`UnopenedChainHit`)** on the detached `GoodP` world at pruning `b`. -/
+theorem unopenedChainHit_bound (b : Fin (H + 1)) {n m q s : ℕ} (a : Adversary (Rpm m) n)
+    (ha : Bounded a q s) :
+    detachedEventWin b n m a (fun k φ o ↦ UnopenedChainHit b φ k o) ≤
       ((2 : ℝ≥0∞) ^ 777)⁻¹ + ((2 : ℝ≥0∞) ^ 1856)⁻¹ +
       (19 * (n * 2 ^ H * V * 3) ^ 2 : ℝ≥0∞) * (2 ^ 512 : ℝ≥0∞)⁻¹ +
       ((n * (14 * 2 ^ H) : ℕ) : ℝ≥0∞) * (2 ^ 160 : ℝ≥0∞)⁻¹ +
@@ -2560,16 +2612,16 @@ theorem unopenedChainHit_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : B
     ((n * (14 * 2 ^ H) : ℕ) : ℝ≥0∞) * (2 ^ 160 : ℝ≥0∞)⁻¹ +
     (19 * (n * 2 ^ H * V * 3) * (n * (14 * 2 ^ H)) : ℝ≥0∞) * (2 ^ 512 : ℝ≥0∞)⁻¹
   -- Step 1: Rewrite `detachedEventWin` via `avg_perm_eq_spongePerm` and split on `GoodPerm π`:
-  have h1 : detachedEventWin n m a (fun k φ o ↦ UnopenedChainHit φ k o) =
+  have h1 : detachedEventWin b n m a (fun k φ o ↦ UnopenedChainHit b φ k o) =
       avg (fun π : Equiv.Perm (X × Z) ↦
         avg (fun P : Fin n → Word ↦
           flag (GoodP P) *
-          avg (fun R0 : Fin n → Idx → Msg → Word ↦
+          avg (fun sr : (Fin n → Fin H → Word) × (Fin n → Idx → Msg → Word) ↦
             avg (fun starts : Fin n → Idx → Fin V → Word ↦
               avg (fun t : Triple X Z ↦
                 lawOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π))))
-                  (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t π))) a
-                  {o | UnopenedChainHit (spongePerm t π) (P, starts, R0) o}))))) := by
+                  (detachedHonest b n (P, starts, sr.1, sr.2) (spongeViewInv (spongePerm t π))) a
+                  {o | UnopenedChainHit b (spongePerm t π) (P, starts, sr.1, sr.2) o}))))) := by
     unfold detachedEventWin
     rw [avg_prod, avg_perm_eq_spongePerm]
     refine avg_congr fun π ↦ ?_
@@ -2579,51 +2631,51 @@ theorem unopenedChainHit_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : B
     refine avg_congr fun P ↦ ?_
     dsimp only
     rw [avg_mul_left]
-    congr 1
-    rw [avg_prod (f := fun p : (Fin n → Idx → Fin V → Word) × (Fin n → Idx → Msg → Word) ↦ _),
-      avg_comm]
-    refine avg_congr fun R0 ↦ avg_congr fun starts ↦ avg_congr fun t ↦ ?_
+    refine congrArg (flag (GoodP P) * ·) ?_
+    rw [avg_prod (f := fun p : (Fin n → Idx → Fin V → Word) ×
+        ((Fin n → Fin H → Word) × (Fin n → Idx → Msg → Word)) ↦ _), avg_comm]
+    refine avg_congr fun sr ↦ avg_congr fun starts ↦ avg_congr fun t ↦ ?_
     rw [spongeView_spongeViewInv]
   -- Step 2: Bound the inner `(starts, t)` average for every `GoodPerm π` and `GoodP P`:
   have hinner (π : Equiv.Perm (X × Z)) (hπ : GoodPerm π) (P : Fin n → Word) (hP : GoodP P)
-      (R0 : Fin n → Idx → Msg → Word) :
+      (sr : (Fin n → Fin H → Word) × (Fin n → Idx → Msg → Word)) :
       avg (fun starts : Fin n → Idx → Fin V → Word ↦
         avg (fun t : Triple X Z ↦
           lawOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π))))
-            (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t π))) a
-            {o | UnopenedChainHit (spongePerm t π) (P, starts, R0) o})) ≤ C_cpl + C_run := by
-    have hcpl := avg_starts_t_le_chain_pub hπ.1 hP
+            (detachedHonest b n (P, starts, sr.1, sr.2) (spongeViewInv (spongePerm t π))) a
+            {o | UnopenedChainHit b (spongePerm t π) (P, starts, sr.1, sr.2) o})) ≤ C_cpl + C_run := by
+    have hcpl := avg_starts_t_le_chain_pub b hπ.1 hP sr.1
       (fun starts t ↦
         lawOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π))))
-          (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t π))) a
-          {o | UnopenedChainHit (spongePerm t π) (P, starts, R0) o})
+          (detachedHonest b n (P, starts, sr.1, sr.2) (spongeViewInv (spongePerm t π))) a
+          {o | UnopenedChainHit b (spongePerm t π) (P, starts, sr.1, sr.2) o})
       (fun starts t ↦ lawOf_le_one _ _ _ _)
     refine hcpl.trans ?_
     refine add_le_add le_rfl ?_
     calc avg (fun v3 : Fin n → Idx → Fin V → Word ↦
-            ∑ W ∈ Finset.univ.image (pubHw π P v3),
-              avg (fun t : Triple X Z ↦ flag (pubHw π P v3 t = W)) *
+            ∑ W ∈ Finset.univ.image (pubHw b π P v3 sr.1),
+              avg (fun t : Triple X Z ↦ flag (pubHw b π P v3 sr.1 t = W)) *
               avg (fun v : ChainCoord n → ChainVal ↦
                 flag (NoChainColl π P v ∧ DisjointHw W (chainHw π P v3 v)) *
                 avg (fun t : ConsistentT X Z (unionHw W (chainHw π P v3 v)) ↦
                   lawOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t.val π))))
-                    (detachedHonest n (P, startsOf v, R0) (spongeViewInv (spongePerm t.val π))) a
-                    {o | UnopenedChainHit (spongePerm t.val π) (P, startsOf v, R0) o})))
+                    (detachedHonest b n (P, startsOf v, sr.1, sr.2) (spongeViewInv (spongePerm t.val π))) a
+                    {o | UnopenedChainHit b (spongePerm t.val π) (P, startsOf v, sr.1, sr.2) o})))
         ≤ avg (fun _ : Fin n → Idx → Fin V → Word ↦ C_run) :=
-          avg_mono fun v3 ↦ sum_image_avg_mul_le (pubHw π P v3) _ C_run
-            (fun _ hW ↦ fixed_W_unopened_bound a ha hπ.1 hP R0 v3 hW)
+          avg_mono fun v3 ↦ sum_image_avg_mul_le (pubHw b π P v3 sr.1) _ C_run
+            (fun _ hW ↦ fixed_W_unopened_bound b a ha hπ.1 hP sr.1 sr.2 v3 hW)
       _ = C_run := avg_const _
-  -- Step 3: Average over `R0`, `P`, and `π`:
+  -- Step 3: Average over `(surr, R0)`, `P`, and `π`:
   rw [h1]
   have hpi (π : Equiv.Perm (X × Z)) :
       avg (fun P : Fin n → Word ↦
         flag (GoodP P) *
-        avg (fun R0 : Fin n → Idx → Msg → Word ↦
+        avg (fun sr : (Fin n → Fin H → Word) × (Fin n → Idx → Msg → Word) ↦
           avg (fun starts : Fin n → Idx → Fin V → Word ↦
             avg (fun t : Triple X Z ↦
               lawOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π))))
-                (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t π))) a
-                {o | UnopenedChainHit (spongePerm t π) (P, starts, R0) o})))) ≤
+                (detachedHonest b n (P, starts, sr.1, sr.2) (spongeViewInv (spongePerm t π))) a
+                {o | UnopenedChainHit b (spongePerm t π) (P, starts, sr.1, sr.2) o})))) ≤
       flag (¬GoodPerm π) + (C_cpl + C_run) := by
     by_cases hπ : GoodPerm π
     · rw [flag_false (not_not.2 hπ), zero_add]
@@ -2631,7 +2683,7 @@ theorem unopenedChainHit_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : B
           ≤ avg (fun _ : Fin n → Word ↦ C_cpl + C_run) := avg_mono fun P ↦ by
             by_cases hP : GoodP P
             · rw [flag_true hP, one_mul]
-              exact (avg_mono fun R0 ↦ hinner π hπ P hP R0).trans_eq (avg_const _)
+              exact (avg_mono fun sr ↦ hinner π hπ P hP sr).trans_eq (avg_const _)
             · rw [flag_false hP, zero_mul]; exact zero_le
         _ = C_cpl + C_run := avg_const _
     · rw [flag_true hπ]

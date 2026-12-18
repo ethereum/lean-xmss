@@ -835,96 +835,145 @@ noncomputable def userLeafFullRun (π : Equiv.Perm (QuantumBridge.X × QuantumBr
         (by rw [blocks_wotsPk_length P e.val (wordsBytes_length _)])).bind fun lf ↦
       HwRun.pure (ch, lf)).castCost (by simp [V])
 
-/-- Transparent `merkleLevelStep` using `forFinRec`. -/
-noncomputable def merkleLevelStepRec (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
-    (P : Word) (z : ℕ) (hz : z < H) (cur : Fin (2 ^ (H - z)) → Word) :
-    HwRun π (Fin (2 ^ (H - (z + 1))) → Word) (2 ^ (H - (z + 1))) :=
-  (forFinRec (2 ^ (H - (z + 1))) fun j ↦
+/-- Transparent `merkleLevelStep` inside the kept subtree (`z < b`) using `forFinRec`. -/
+noncomputable def merkleLevelStepRec (b : Fin (H + 1))
+    (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
+    (P : Word) (z : ℕ) (hz : z < b.val) (cur : Fin (2 ^ (b.val - z)) → Word) :
+    HwRun π (Fin (2 ^ (b.val - (z + 1))) → Word) (2 ^ (b.val - (z + 1))) :=
+  (forFinRec (2 ^ (b.val - (z + 1))) fun j ↦
     (HwRun.hashMap π (fun x ↦ wordOf160 (truncate160 x))
       (blocks (treeInput P (z + 1) j.val
         ((cur ⟨2 * j.val, by
             have hj := j.isLt
-            have hpow : 2 ^ (H - z) = 2 * 2 ^ (H - (z + 1)) := by
-              rw [← pow_succ', show H - (z + 1) + 1 = H - z by omega]
+            have hpow : 2 ^ (b.val - z) = 2 * 2 ^ (b.val - (z + 1)) := by
+              rw [← pow_succ', show b.val - (z + 1) + 1 = b.val - z by omega]
             omega⟩).toList ++
          (cur ⟨2 * j.val + 1, by
             have hj := j.isLt
-            have hpow : 2 ^ (H - z) = 2 * 2 ^ (H - (z + 1)) := by
-              rw [← pow_succ', show H - (z + 1) + 1 = H - z by omega]
+            have hpow : 2 ^ (b.val - z) = 2 * 2 ^ (b.val - (z + 1)) := by
+              rw [← pow_succ', show b.val - (z + 1) + 1 = b.val - z by omega]
             omega⟩).toList)))).castCost (c₂ := 1)
       (by rw [blocks_tree_length P (z + 1) j.val (by simp [Vector.length_toList]; omega)])).castCost
     (by simp)
 
-/-- Transparent bottom-up Merkle tree levels `0..d` using `forFinRec`. -/
-noncomputable def merkleLevelsRunRec (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
-    (P : Word) (leaves : Fin (2 ^ H) → Word) :
-    (d : ℕ) → (hd : d ≤ H) →
-    HwRun π ((z : Fin (d + 1)) → Fin (2 ^ (H - z.val)) → Word) (2 ^ H - 2 ^ (H - d))
+/-- Transparent bottom-up kept Merkle tree levels `0..d` (`d ≤ b`) using `forFinRec`. -/
+noncomputable def merkleLevelsRunRec (b : Fin (H + 1))
+    (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
+    (P : Word) (leaves : Fin (2 ^ b.val) → Word) :
+    (d : ℕ) → (hd : d ≤ b.val) →
+    HwRun π ((z : Fin (d + 1)) → Fin (2 ^ (b.val - z.val)) → Word) (2 ^ b.val - 2 ^ (b.val - d))
   | 0, _ =>
-      (HwRun.pure (fun (z : Fin 1) (j : Fin (2 ^ (H - z.val))) ↦
+      (HwRun.pure (fun (z : Fin 1) (j : Fin (2 ^ (b.val - z.val))) ↦
         leaves ⟨j.val, lt_of_lt_of_eq j.isLt (by
           have hz0 : z.val = 0 := by omega
           rw [hz0, Nat.sub_zero])⟩)).castCost (by simp)
   | d + 1, hd =>
-      ((merkleLevelsRunRec π P leaves d (by omega)).bind fun prev ↦
-        (merkleLevelStepRec π P d (by omega) (prev ⟨d, by omega⟩)).bind fun top ↦
-          HwRun.pure fun (z : Fin (d + 2)) (j : Fin (2 ^ (H - z.val))) ↦
+      ((merkleLevelsRunRec b π P leaves d (by omega)).bind fun prev ↦
+        (merkleLevelStepRec b π P d (by omega) (prev ⟨d, by omega⟩)).bind fun top ↦
+          HwRun.pure fun (z : Fin (d + 2)) (j : Fin (2 ^ (b.val - z.val))) ↦
             if hz : z.val < d + 1 then prev ⟨z.val, hz⟩ j
             else top ⟨j.val, lt_of_lt_of_eq j.isLt (by
               have hz' := z.isLt
               have hzeq : z.val = d + 1 := by omega
               rw [hzeq])⟩).castCost
         (by
-          have hpow : 2 ^ (H - d) = 2 * 2 ^ (H - (d + 1)) := by
-            rw [← pow_succ', show H - (d + 1) + 1 = H - d by omega]
-          have hle : 2 ^ (H - d) ≤ 2 ^ H := Nat.pow_le_pow_right (by decide) (Nat.sub_le H d)
+          have hpow : 2 ^ (b.val - d) = 2 * 2 ^ (b.val - (d + 1)) := by
+            rw [← pow_succ', show b.val - (d + 1) + 1 = b.val - d by omega]
+          have hle : 2 ^ (b.val - d) ≤ 2 ^ b.val := Nat.pow_le_pow_right (by decide) (Nat.sub_le b.val d)
           omega)
 
-/-- Full leaves `HwRun` for one user (`2^H` leaves, cost `2^H * 253`). -/
-noncomputable def userLeavesFullRun (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
-    (P : Word) (starts : Idx → Fin V → Word) :
-    HwRun π (Idx → (Fin V → Fin 4 → Word) × Word) (2 ^ H * 253) :=
-  forFinRec (2 ^ H) fun e ↦ userLeafFullRun π P starts e
+/-- Transparent spine `HwRun` climbing `k` levels from `(z, 0)` using surrogates `surr`. -/
+noncomputable def spineRunRec (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
+    (P : Word) (surr : Fin H → Word) :
+    (k : ℕ) → (z : ℕ) → Word → HwRun π (Fin (k + 1) → Word) k
+  | 0, _, top => HwRun.pure (fun _ ↦ top)
+  | k + 1, z, top =>
+      let s : Word := if h : z < H then surr ⟨z, h⟩ else Vector.replicate N 0
+      (((HwRun.hashMap π (fun x ↦ wordOf160 (truncate160 x))
+          (blocks (treeInput P (z + 1) 0 (top.toList ++ s.toList)))).castCost (c₂ := 1)
+          (by rw [blocks_tree_length P (z + 1) 0 (by simp [Vector.length_toList]; omega)])).bind
+        fun up ↦ (spineRunRec π P surr k (z + 1) up).bind fun rest ↦
+          HwRun.pure (Fin.cons top rest)).castCost (by omega)
 
-/-- Full static tree `HwRun` for one user: all `2^H` leaves (chains + `WOTS_PK`) and all
-`2^H - 1` internal `TREE` nodes, total cost `≤ 254 * 2^H`. -/
-noncomputable def userTreeFullRun (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
+/-- Active leaves `HwRun` for one user at pruning `b` (`2^b` leaves, cost `2^b * 253`). -/
+noncomputable def userLeavesFullRun (b : Fin (H + 1))
+    (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
     (P : Word) (starts : Idx → Fin V → Word) :
-    HwRun π ((Idx → Fin V → Fin 4 → Word) × ((z : Fin (H + 1)) → Fin (2 ^ (H - z.val)) → Word))
-      (254 * 2 ^ H) :=
-  ((userLeavesFullRun π P starts).bind fun leavesData ↦
-    (merkleLevelsRunRec π P (fun e ↦ (leavesData e).2) H le_rfl).bind fun nodes ↦
-      HwRun.pure (fun e ↦ (leavesData e).1, nodes)).castCost
-    (by
-      generalize 2 ^ H = M
-      rw [Nat.sub_self, pow_zero]
-      omega)
+    HwRun π (Fin (2 ^ b.val) → (Fin V → Fin 4 → Word) × Word) (2 ^ b.val * 253) :=
+  forFinRec (2 ^ b.val) fun e ↦ userLeafFullRun π P starts (prunedIdx b e)
 
-/-- Full static tree `HwRun` for all `n` users: total cost `n * (254 * 2^H)`. -/
-noncomputable def treeRun {n : ℕ} (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
-    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word) :
-    HwRun π (Fin n → (Idx → Fin V → Fin 4 → Word) × ((z : Fin (H + 1)) → Fin (2 ^ (H - z.val)) → Word))
+private theorem prunedTree_cost_le (b : Fin (H + 1)) :
+    2 ^ b.val * 253 + (2 ^ b.val - 1) + (H - b.val) ≤ 254 * 2 ^ H := by
+  have hle : b.val ≤ H := Nat.le_of_lt_succ b.isLt
+  have hH32 : H = 32 := rfl
+  have hM32 : 32 ≤ 2 ^ H := by
+    have : 2 ^ 5 ≤ 2 ^ H := Nat.pow_le_pow_right (by decide) (by omega)
+    exact le_trans (by decide) this
+  generalize b.val = k at hle ⊢
+  rcases Nat.lt_or_eq_of_le hle with hlt | rfl
+  · have h2 : 2 ^ k * 2 ≤ 2 ^ H := by
+      rw [← pow_succ]; exact Nat.pow_le_pow_right (by decide) hlt
+    have h1 : 1 ≤ 2 ^ k := Nat.one_le_two_pow
+    generalize 2 ^ H = M at h2 hM32 ⊢
+    generalize 2 ^ k = K at h1 h2 ⊢
+    omega
+  · have h1 : 1 ≤ 2 ^ H := Nat.one_le_two_pow
+    generalize 2 ^ H = M at h1 ⊢
+    omega
+
+theorem userTreeFullRun_cost_le (b : Fin (H + 1)) :
+    2 ^ b.val * 253 + (2 ^ b.val - 2 ^ (b.val - b.val) + (H - b.val + 0)) ≤ 254 * 2 ^ H := by
+  have hsub : 2 ^ (b.val - b.val) = 1 := by rw [Nat.sub_self, pow_zero]
+  rw [hsub, Nat.add_zero (H - b.val), ← Nat.add_assoc]
+  exact prunedTree_cost_le b
+
+/-- Full static tree `HwRun` for one user at pruning `b`: all `2^b` active leaves (chains + `WOTS_PK`),
+all `2^b - 1` kept `TREE` nodes, and all `H - b` spine `TREE` nodes, total cost `≤ 254 * 2^H`. -/
+noncomputable def userTreeFullRun (b : Fin (H + 1))
+    (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
+    (P : Word) (starts : Idx → Fin V → Word) (surr : Fin H → Word) :
+    HwRun π ((Fin (2 ^ b.val) → Fin V → Fin 4 → Word) × (ℕ → ℕ → Word)) (254 * 2 ^ H) :=
+  ((userLeavesFullRun b π P starts).bind fun leavesData ↦
+    (merkleLevelsRunRec b π P (fun e ↦ (leavesData e).2) b.val le_rfl).bind fun kept ↦
+      (spineRunRec π P surr (H - b.val) b.val (kept ⟨b.val, Nat.lt_succ_self _⟩ ⟨0, by simp⟩)).bind
+        fun spine ↦
+          HwRun.pure (fun e ↦ (leavesData e).1, fun z j ↦
+            if hsurr : b.val ≤ z ∧ z < H ∧ j = 1 then surr ⟨z, hsurr.2.1⟩
+            else if hz : z ≤ b.val then
+              if hj : j < 2 ^ (b.val - z) then kept ⟨z, Nat.lt_succ_of_le hz⟩ ⟨j, hj⟩
+              else Vector.replicate N 0
+            else if hzH : z ≤ H ∧ j = 0 then spine ⟨z - b.val, by omega⟩
+            else Vector.replicate N 0)).castCost (userTreeFullRun_cost_le b)
+
+/-- Full static tree `HwRun` for all `n` users at pruning `b`: total cost `n * (254 * 2^H)`. -/
+noncomputable def treeRun (b : Fin (H + 1)) {n : ℕ}
+    (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
+    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word) :
+    HwRun π (Fin n → (Fin (2 ^ b.val) → Fin V → Fin 4 → Word) × (ℕ → ℕ → Word))
       (n * (254 * 2 ^ H)) :=
-  forFinRec n fun u ↦ userTreeFullRun π (P u) (starts u)
+  forFinRec n fun u ↦ userTreeFullRun b π (P u) (starts u) (surr u)
 
-/-- The full static tree hardware table `W_tree` for all `n` users. -/
-noncomputable def treeHw {n : ℕ} (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
-    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word)
+/-- The full static tree hardware table `W_tree` for all `n` users at pruning `b`. -/
+noncomputable def treeHw (b : Fin (H + 1)) {n : ℕ}
+    (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
+    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
     (t : Triple QuantumBridge.X QuantumBridge.Z) : Hw QuantumBridge.X QuantumBridge.Z :=
-  ((treeRun π P starts).run t (hwEmpty QuantumBridge.X QuantumBridge.Z)).1
+  ((treeRun b π P starts surr).run t (hwEmpty QuantumBridge.X QuantumBridge.Z)).1
 
-theorem treeHw_hwGrade_le {n : ℕ} (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
-    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word)
+theorem treeHw_hwGrade_le (b : Fin (H + 1)) {n : ℕ}
+    (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
+    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
     (t : Triple QuantumBridge.X QuantumBridge.Z) :
-    hwGrade (treeHw π P starts t) ≤ n * (254 * 2 ^ H) := by
-  have h := hwGrade_run_le (treeRun π P starts) t (hwEmpty QuantumBridge.X QuantumBridge.Z)
+    hwGrade (treeHw b π P starts surr t) ≤ n * (254 * 2 ^ H) := by
+  have h := hwGrade_run_le (treeRun b π P starts surr) t (hwEmpty QuantumBridge.X QuantumBridge.Z)
   rwa [hwGrade_empty, zero_add] at h
 
-theorem treeHw_dbGrade_le {n : ℕ} (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
-    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word)
+theorem treeHw_dbGrade_le (b : Fin (H + 1)) {n : ℕ}
+    (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
+    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
     (t : Triple QuantumBridge.X QuantumBridge.Z) :
-    dbGrade (treeHw π P starts t) ≤ n * (254 * 2 ^ H) := by
-  rw [← hwGrade_eq_dbGrade]; exact treeHw_hwGrade_le π P starts t
+    dbGrade (treeHw b π P starts surr t) ≤ n * (254 * 2 ^ H) := by
+  rw [← hwGrade_eq_dbGrade]; exact treeHw_hwGrade_le b π P starts surr t
 
 theorem userLeafFullRun_val (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
     (P : Word) (starts : Idx → Fin V → Word) (e : Idx)
@@ -941,124 +990,225 @@ theorem userLeafFullRun_val (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z
   exact HwRun.hashMap_val π (fun x ↦ wordOf160 (truncate160 x))
     (blocks (wotsPkInput P e.val (endsBytes fun i ↦ chainVal (spongePerm t π) P starts e i 3))) t _
 
-theorem merkleLevelsRunRec_val (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
-    (P : Word) (starts : Idx → Fin V → Word) (t : Triple QuantumBridge.X QuantumBridge.Z) :
-    ∀ (d : ℕ) (hd : d ≤ H) (W : Hw QuantumBridge.X QuantumBridge.Z)
-      (z : Fin (d + 1)) (j : Fin (2 ^ (H - z.val))),
-      ((merkleLevelsRunRec π P (fun e ↦ leafVal (spongePerm t π) P starts e) d hd).run t W).2 z j =
-        nodeVal (spongePerm t π) P starts z.val j.val
+theorem merkleLevelsRunRec_val (b : Fin (H + 1))
+    (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
+    (P : Word) (starts : Idx → Fin V → Word) (surr : Fin H → Word)
+    (t : Triple QuantumBridge.X QuantumBridge.Z) :
+    ∀ (d : ℕ) (hd : d ≤ b.val) (W : Hw QuantumBridge.X QuantumBridge.Z)
+      (z : Fin (d + 1)) (j : Fin (2 ^ (b.val - z.val))),
+      ((merkleLevelsRunRec b π P (fun e ↦ leafVal (spongePerm t π) P starts (prunedIdx b e)) d hd).run t W).2 z j =
+        nodeVal b (spongePerm t π) P starts surr z.val j.val
   | 0, _, _, z, j => by
       rcases z with ⟨z, hz⟩
       have hz0 : z = 0 := by omega
       subst hz0
-      have hj : j.val < 2 ^ H := j.isLt
-      change leafVal (spongePerm t π) P starts ⟨j.val, _⟩ = nodeVal (spongePerm t π) P starts 0 j.val
-      rw [nodeVal_zero]; simp [hj]
+      have hj : j.val < 2 ^ b.val := j.isLt
+      change leafVal (spongePerm t π) P starts (prunedIdx b ⟨j.val, _⟩) =
+        nodeVal b (spongePerm t π) P starts surr 0 j.val
+      rw [nodeVal_zero]; simp only [hj, ↓reduceDIte]; rfl
   | d + 1, hd, W, z, j => by
       dsimp only [merkleLevelsRunRec, HwRun.castCost, HwRun.bind, HwRun.pure]
       split_ifs with hz
-      · exact merkleLevelsRunRec_val π P starts t d (by omega) W ⟨z.val, hz⟩ j
+      · exact merkleLevelsRunRec_val b π P starts surr t d (by omega) W ⟨z.val, hz⟩ j
       · have hzeq : z.val = d + 1 := by omega
-        let Wprev := ((merkleLevelsRunRec π P (fun e ↦ leafVal (spongePerm t π) P starts e) d (by omega)).run t W).1
-        have hstep := forFinRec_val (2 ^ (H - (d + 1)))
-          (fun j' : Fin (2 ^ (H - (d + 1))) ↦
+        let Wprev := ((merkleLevelsRunRec b π P
+          (fun e ↦ leafVal (spongePerm t π) P starts (prunedIdx b e)) d (by omega)).run t W).1
+        have hstep := forFinRec_val (2 ^ (b.val - (d + 1)))
+          (fun j' : Fin (2 ^ (b.val - (d + 1))) ↦
             (HwRun.hashMap π (fun x ↦ wordOf160 (truncate160 x))
               (blocks (treeInput P (d + 1) j'.val
-                ((((merkleLevelsRunRec π P (fun e ↦ leafVal (spongePerm t π) P starts e) d (by omega)).run t W).2 ⟨d, by omega⟩
+                ((((merkleLevelsRunRec b π P (fun e ↦ leafVal (spongePerm t π) P starts (prunedIdx b e)) d (by omega)).run t W).2 ⟨d, by omega⟩
                   ⟨2 * j'.val, by
                     dsimp only
                     have hj' := j'.isLt
-                    have hpow : 2 ^ (H - d) = 2 * 2 ^ (H - (d + 1)) := by
-                      rw [← pow_succ', show H - (d + 1) + 1 = H - d by omega]
+                    have hpow : 2 ^ (b.val - d) = 2 * 2 ^ (b.val - (d + 1)) := by
+                      rw [← pow_succ', show b.val - (d + 1) + 1 = b.val - d by omega]
                     omega⟩).toList ++
-                 (((merkleLevelsRunRec π P (fun e ↦ leafVal (spongePerm t π) P starts e) d (by omega)).run t W).2 ⟨d, by omega⟩
+                 (((merkleLevelsRunRec b π P (fun e ↦ leafVal (spongePerm t π) P starts (prunedIdx b e)) d (by omega)).run t W).2 ⟨d, by omega⟩
                   ⟨2 * j'.val + 1, by
                     dsimp only
                     have hj' := j'.isLt
-                    have hpow : 2 ^ (H - d) = 2 * 2 ^ (H - (d + 1)) := by
-                      rw [← pow_succ', show H - (d + 1) + 1 = H - d by omega]
+                    have hpow : 2 ^ (b.val - d) = 2 * 2 ^ (b.val - (d + 1)) := by
+                      rw [← pow_succ', show b.val - (d + 1) + 1 = b.val - d by omega]
                     omega⟩).toList)))).castCost (c₂ := 1)
               (by rw [blocks_tree_length P (d + 1) j'.val (by simp [Vector.length_toList]; omega)]))
           (fun j' t' ↦ H160 (spongePerm t' π) (treeInput P (d + 1) j'.val
-            ((((merkleLevelsRunRec π P (fun e ↦ leafVal (spongePerm t π) P starts e) d (by omega)).run t W).2 ⟨d, by omega⟩
+            ((((merkleLevelsRunRec b π P (fun e ↦ leafVal (spongePerm t π) P starts (prunedIdx b e)) d (by omega)).run t W).2 ⟨d, by omega⟩
               ⟨2 * j'.val, by
                 dsimp only
                 have hj' := j'.isLt
-                have hpow : 2 ^ (H - d) = 2 * 2 ^ (H - (d + 1)) := by
-                  rw [← pow_succ', show H - (d + 1) + 1 = H - d by omega]
+                have hpow : 2 ^ (b.val - d) = 2 * 2 ^ (b.val - (d + 1)) := by
+                  rw [← pow_succ', show b.val - (d + 1) + 1 = b.val - d by omega]
                 omega⟩).toList ++
-             (((merkleLevelsRunRec π P (fun e ↦ leafVal (spongePerm t π) P starts e) d (by omega)).run t W).2 ⟨d, by omega⟩
+             (((merkleLevelsRunRec b π P (fun e ↦ leafVal (spongePerm t π) P starts (prunedIdx b e)) d (by omega)).run t W).2 ⟨d, by omega⟩
               ⟨2 * j'.val + 1, by
                 dsimp only
                 have hj' := j'.isLt
-                have hpow : 2 ^ (H - d) = 2 * 2 ^ (H - (d + 1)) := by
-                  rw [← pow_succ', show H - (d + 1) + 1 = H - d by omega]
+                have hpow : 2 ^ (b.val - d) = 2 * 2 ^ (b.val - (d + 1)) := by
+                  rw [← pow_succ', show b.val - (d + 1) + 1 = b.val - d by omega]
                 omega⟩).toList)))
           (fun j' t' W' ↦ by rw [HwRun.castCost_snd]; exact HwRun.hashMap_val π _ _ t' W')
           t Wprev
-        have htop := congrFun hstep ⟨j.val, lt_of_lt_of_eq j.isLt (by rw [hzeq])⟩
-        change (((merkleLevelStepRec π P d (by omega)
-          (((merkleLevelsRunRec π P (fun e ↦ leafVal (spongePerm t π) P starts e) d (by omega)).run t W).2
-            ⟨d, by omega⟩)).run t Wprev).2 ⟨j.val, lt_of_lt_of_eq j.isLt (by rw [hzeq])⟩) = _
-        have hstep_eq : ((merkleLevelStepRec π P d (by omega)
-          (((merkleLevelsRunRec π P (fun e ↦ leafVal (spongePerm t π) P starts e) d (by omega)).run t W).2
-            ⟨d, by omega⟩)).run t Wprev).2 ⟨j.val, lt_of_lt_of_eq j.isLt (by rw [hzeq])⟩ =
+        have hjlt : j.val < 2 ^ (b.val - (d + 1)) := lt_of_lt_of_eq j.isLt (by rw [hzeq])
+        have htop := congrFun hstep ⟨j.val, hjlt⟩
+        change (((merkleLevelStepRec b π P d (by omega)
+          (((merkleLevelsRunRec b π P (fun e ↦ leafVal (spongePerm t π) P starts (prunedIdx b e)) d (by omega)).run t W).2
+            ⟨d, by omega⟩)).run t Wprev).2 ⟨j.val, hjlt⟩) = _
+        have hstep_eq : ((merkleLevelStepRec b π P d (by omega)
+          (((merkleLevelsRunRec b π P (fun e ↦ leafVal (spongePerm t π) P starts (prunedIdx b e)) d (by omega)).run t W).2
+            ⟨d, by omega⟩)).run t Wprev).2 ⟨j.val, hjlt⟩ =
           H160 (spongePerm t π) (treeInput P (d + 1) j.val
-            ((((merkleLevelsRunRec π P (fun e ↦ leafVal (spongePerm t π) P starts e) d (by omega)).run t W).2 ⟨d, by omega⟩
+            ((((merkleLevelsRunRec b π P (fun e ↦ leafVal (spongePerm t π) P starts (prunedIdx b e)) d (by omega)).run t W).2 ⟨d, by omega⟩
               ⟨2 * j.val, _⟩).toList ++
-             (((merkleLevelsRunRec π P (fun e ↦ leafVal (spongePerm t π) P starts e) d (by omega)).run t W).2 ⟨d, by omega⟩
+             (((merkleLevelsRunRec b π P (fun e ↦ leafVal (spongePerm t π) P starts (prunedIdx b e)) d (by omega)).run t W).2 ⟨d, by omega⟩
               ⟨2 * j.val + 1, _⟩).toList)) := htop
         rw [hstep_eq]
-        rw [merkleLevelsRunRec_val π P starts t d (by omega) W ⟨d, by omega⟩ _,
-          merkleLevelsRunRec_val π P starts t d (by omega) W ⟨d, by omega⟩ _]
-        have hnode : nodeVal (spongePerm t π) P starts z.val j.val =
-            nodeVal (spongePerm t π) P starts (d + 1) j.val :=
-          congrArg (fun k ↦ nodeVal (spongePerm t π) P starts k j.val) hzeq
-        rw [hnode, nodeVal_succ]
+        rw [merkleLevelsRunRec_val b π P starts surr t d (by omega) W ⟨d, by omega⟩ _,
+          merkleLevelsRunRec_val b π P starts surr t d (by omega) W ⟨d, by omega⟩ _]
+        have hact : IsActiveNode b (d + 1) j.val := Or.inl ⟨hd, hjlt⟩
+        have hnode : nodeVal b (spongePerm t π) P starts surr z.val j.val =
+            nodeVal b (spongePerm t π) P starts surr (d + 1) j.val :=
+          congrArg (fun k ↦ nodeVal b (spongePerm t π) P starts surr k j.val) hzeq
+        rw [hnode, nodeVal_succ_active (spongePerm t π) P starts surr hact]
 
-theorem treeRun_val {n : ℕ} (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
-    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word)
+theorem spineRunRec_val (b : Fin (H + 1)) (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
+    (P : Word) (starts : Idx → Fin V → Word) (surr : Fin H → Word)
+    (t : Triple QuantumBridge.X QuantumBridge.Z) :
+    ∀ (k z : ℕ), b.val ≤ z → z + k = H → ∀ (W : Hw QuantumBridge.X QuantumBridge.Z) (d : Fin (k + 1)),
+      ((spineRunRec π P surr k z (nodeVal b (spongePerm t π) P starts surr z 0)).run t W).2 d =
+        nodeVal b (spongePerm t π) P starts surr (z + d.val) 0
+  | 0, z, _, _, _, d => by
+      have hd0 : d.val = 0 := by omega
+      rw [hd0]
+      simp [spineRunRec, HwRun.pure]
+  | k + 1, z, hbz, hzk, W, d => by
+      have hzH : z < H := by omega
+      dsimp only [spineRunRec, HwRun.castCost, HwRun.bind, HwRun.pure]
+      have hsurr : (if h : z < H then surr ⟨z, h⟩ else Vector.replicate N 0) =
+          nodeVal b (spongePerm t π) P starts surr z 1 := by
+        simp only [hzH, ↓reduceDIte]
+        exact (nodeVal_surr (spongePerm t π) P starts surr hbz hzH).symm
+      have hact : IsActiveNode b (z + 1) 0 := Or.inr ⟨by omega, by omega, rfl⟩
+      have hup : ((HwRun.hashMap π (fun x ↦ wordOf160 (truncate160 x))
+          (blocks (treeInput P (z + 1) 0
+            ((nodeVal b (spongePerm t π) P starts surr z 0).toList ++
+              (if h : z < H then surr ⟨z, h⟩ else Vector.replicate N 0).toList)))).run t W).2 =
+          nodeVal b (spongePerm t π) P starts surr (z + 1) 0 := by
+        rw [HwRun.hashMap_val, hsurr, nodeVal_succ_active (spongePerm t π) P starts surr hact]
+        rfl
+      refine Fin.cases ?_ (fun d' ↦ ?_) d
+      · simp
+      · simp only [Fin.cons_succ]
+        rw [hup]
+        refine (spineRunRec_val b π P starts surr t k (z + 1) (by omega) (by omega) _ d').trans ?_
+        rw [Fin.val_succ, show z + 1 + d'.val = z + (d'.val + 1) by omega]
+
+theorem treeRun_val (b : Fin (H + 1)) {n : ℕ}
+    (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
+    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
     (t : Triple QuantumBridge.X QuantumBridge.Z) (W : Hw QuantumBridge.X QuantumBridge.Z)
     (u : Fin n) :
-    ((treeRun π P starts).run t W).2 u =
-      (fun e i j ↦ chainVal (spongePerm t π) (P u) (starts u) e i j.val,
-       fun z j ↦ nodeVal (spongePerm t π) (P u) (starts u) z.val j.val) := by
+    (((treeRun b π P starts surr).run t W).2 u).1 =
+      (fun e i j ↦ chainVal (spongePerm t π) (P u) (starts u) (prunedIdx b e) i j.val) ∧
+    ∀ z j, IsActiveNode b z j ∨ IsSurrogateNode b z j →
+      (((treeRun b π P starts surr).run t W).2 u).2 z j =
+        nodeVal b (spongePerm t π) (P u) (starts u) (surr u) z j := by
+  classical
   have huser (u : Fin n) (t' : Triple QuantumBridge.X QuantumBridge.Z)
       (W' : Hw QuantumBridge.X QuantumBridge.Z) :
-      ((userTreeFullRun π (P u) (starts u)).run t' W').2 =
-        (fun e i j ↦ chainVal (spongePerm t' π) (P u) (starts u) e i j.val,
-         fun z j ↦ nodeVal (spongePerm t' π) (P u) (starts u) z.val j.val) := by
-    have hlf : ((userLeavesFullRun π (P u) (starts u)).run t' W').2 = fun e ↦
-        (fun i j ↦ chainVal (spongePerm t' π) (P u) (starts u) e i j.val,
-         leafVal (spongePerm t' π) (P u) (starts u) e) := by
+      ((userTreeFullRun b π (P u) (starts u) (surr u)).run t' W').2 =
+        (fun e i j ↦ chainVal (spongePerm t' π) (P u) (starts u) (prunedIdx b e) i j.val,
+         fun z j ↦
+           if IsActiveNode b z j ∨ IsSurrogateNode b z j then
+             nodeVal b (spongePerm t' π) (P u) (starts u) (surr u) z j
+           else Vector.replicate N 0) := by
+    have hlf : ((userLeavesFullRun b π (P u) (starts u)).run t' W').2 = fun e ↦
+        (fun i j ↦ chainVal (spongePerm t' π) (P u) (starts u) (prunedIdx b e) i j.val,
+         leafVal (spongePerm t' π) (P u) (starts u) (prunedIdx b e)) := by
       unfold userLeavesFullRun
-      exact forFinRec_val (2 ^ H) (fun e ↦ userLeafFullRun π (P u) (starts u) e)
-        (fun e t'' ↦ (fun i j ↦ chainVal (spongePerm t'' π) (P u) (starts u) e i j.val,
-          leafVal (spongePerm t'' π) (P u) (starts u) e))
-        (fun e t'' W'' ↦ userLeafFullRun_val π (P u) (starts u) e t'' W'') t' W'
+      exact forFinRec_val (2 ^ b.val) (fun e ↦ userLeafFullRun π (P u) (starts u) (prunedIdx b e))
+        (fun e t'' ↦ (fun i j ↦ chainVal (spongePerm t'' π) (P u) (starts u) (prunedIdx b e) i j.val,
+          leafVal (spongePerm t'' π) (P u) (starts u) (prunedIdx b e)))
+        (fun e t'' W'' ↦ userLeafFullRun_val π (P u) (starts u) (prunedIdx b e) t'' W'') t' W'
     unfold userTreeFullRun
-    dsimp only [HwRun.castCost, HwRun.bind, HwRun.pure]
-    rw [hlf]
-    refine Prod.ext rfl (funext fun z ↦ funext fun j ↦ ?_)
-    exact merkleLevelsRunRec_val π (P u) (starts u) t' H le_rfl
-      ((userLeavesFullRun π (P u) (starts u)).run t' W').1 z j
-  exact congrFun (forFinRec_val n (fun u ↦ userTreeFullRun π (P u) (starts u)) _ huser t W) u
+    rw [HwRun.castCost_snd, HwRun.bind_snd, hlf, HwRun.bind_snd, HwRun.bind_snd]
+    dsimp only [HwRun.pure]
+    refine Prod.ext rfl (funext fun z' ↦ funext fun j' ↦ ?_)
+    dsimp only
+    let W₁ := ((userLeavesFullRun b π (P u) (starts u)).run t' W').1
+    have htop := merkleLevelsRunRec_val b π (P u) (starts u) (surr u) t' b.val le_rfl W₁
+      ⟨b.val, Nat.lt_succ_self _⟩ ⟨0, by simp⟩
+    set rhs : Word :=
+      if IsActiveNode b z' j' ∨ IsSurrogateNode b z' j' then
+        nodeVal b (spongePerm t' π) (P u) (starts u) (surr u) z' j'
+      else Vector.replicate N 0
+    split_ifs with hsurr hz hj hzH
+    · have hsr : IsSurrogateNode b z' j' := hsurr
+      have hrhs : rhs = nodeVal b (spongePerm t' π) (P u) (starts u) (surr u) z' j' :=
+        ite_eq_left (Or.inr hsr)
+      rw [hrhs]
+      rcases hsurr with ⟨hbz, hzH, rfl⟩
+      exact (nodeVal_surr (spongePerm t' π) (P u) (starts u) (surr u) hbz hzH).symm
+    · have ha : IsActiveNode b z' j' := Or.inl ⟨hz, hj⟩
+      have hrhs : rhs = nodeVal b (spongePerm t' π) (P u) (starts u) (surr u) z' j' :=
+        ite_eq_left (Or.inl ha)
+      rw [hrhs]
+      exact merkleLevelsRunRec_val b π (P u) (starts u) (surr u) t' b.val le_rfl W₁
+        ⟨z', Nat.lt_succ_of_le hz⟩ ⟨j', hj⟩
+    · have hnot : ¬(IsActiveNode b z' j' ∨ IsSurrogateNode b z' j') := by
+        rintro ((⟨_, hlt⟩ | ⟨hlt, _, _⟩) | hsr)
+        · exact hj hlt
+        · omega
+        · exact hsurr hsr
+      exact (ite_eq_right hnot).symm
+    · have ha : IsActiveNode b z' j' := Or.inr ⟨by omega, hzH.1, hzH.2⟩
+      have hrhs : rhs = nodeVal b (spongePerm t' π) (P u) (starts u) (surr u) z' j' :=
+        ite_eq_left (Or.inl ha)
+      rw [hrhs]
+      change ((spineRunRec π (P u) (surr u) (H - b.val) b.val
+        (((merkleLevelsRunRec b π (P u) (fun e ↦ leafVal (spongePerm t' π) (P u) (starts u) (prunedIdx b e))
+          b.val le_rfl).run t' W₁).2 ⟨b.val, Nat.lt_succ_self _⟩ ⟨0, by simp⟩)).run t' _).2
+        ⟨z' - b.val, by omega⟩ = _
+      rw [htop]
+      refine (spineRunRec_val b π (P u) (starts u) (surr u) t' (H - b.val) b.val le_rfl
+        (Nat.add_sub_of_le (Nat.le_of_lt_succ b.isLt)) _ ⟨z' - b.val, by omega⟩).trans ?_
+      rcases hzH with ⟨_, rfl⟩
+      rw [Nat.add_sub_of_le (show b.val ≤ z' by omega)]
+    · have hnot : ¬(IsActiveNode b z' j' ∨ IsSurrogateNode b z' j') := by
+        rintro ((⟨hle, _⟩ | ⟨_, hle, hj0⟩) | hsr)
+        · exact hz hle
+        · exact hzH ⟨hle, hj0⟩
+        · exact hsurr hsr
+      exact (ite_eq_right hnot).symm
+  have htr := congrFun (forFinRec_val n (fun u ↦ userTreeFullRun b π (P u) (starts u) (surr u)) _ huser t W) u
+  unfold treeRun
+  refine ⟨congrArg Prod.fst htr, fun z j hnode ↦ ?_⟩
+  have h2 := congrFun (congrFun (congrArg Prod.snd htr) z) j
+  simpa only [hnode, ↓reduceIte] using h2
 
-/-- Any `t` consistent with `treeHw π P starts t₀` yields the exact same chains, leaves, nodes,
-roots, and Merkle paths as `t₀`. -/
-theorem treeHw_vals_eq {n : ℕ} {π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)}
-    {P : Fin n → Word} {starts : Fin n → Idx → Fin V → Word}
+/-- Any `t` consistent with `treeHw b π P starts surr t₀` yields the exact same active chains,
+active leaves, active/surrogate nodes, roots, and active Merkle paths as `t₀`. -/
+theorem treeHw_vals_eq {b : Fin (H + 1)} {n : ℕ}
+    {π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)}
+    {P : Fin n → Word} {starts : Fin n → Idx → Fin V → Word} {surr : Fin n → Fin H → Word}
     {t₀ t : Triple QuantumBridge.X QuantumBridge.Z}
-    (hc : Consistent (treeHw π P starts t₀) t) (u : Fin n) :
-    (∀ e i (j : Fin 4), chainVal (spongePerm t π) (P u) (starts u) e i j.val =
+    (hc : Consistent (treeHw b π P starts surr t₀) t) (u : Fin n) :
+    (∀ (e : Idx), e.val < 2 ^ b.val → ∀ i (j : Fin 4),
+      chainVal (spongePerm t π) (P u) (starts u) e i j.val =
       chainVal (spongePerm t₀ π) (P u) (starts u) e i j.val) ∧
-    (∀ (z : Fin (H + 1)) (j : Fin (2 ^ (H - z.val))),
-      nodeVal (spongePerm t π) (P u) (starts u) z.val j.val =
-      nodeVal (spongePerm t₀ π) (P u) (starts u) z.val j.val) := by
-  have hval := congrFun (HwRun.val_eq_of_consistent (treeRun π P starts) hc) u
-  rw [treeRun_val, treeRun_val] at hval
-  exact ⟨fun e i j ↦ congrFun (congrFun (congrFun (congrArg Prod.fst hval) e) i) j,
-         fun z j ↦ congrFun (congrFun (congrArg Prod.snd hval) z) j⟩
+    (∀ (z j : ℕ), IsActiveNode b z j ∨ IsSurrogateNode b z j →
+      nodeVal b (spongePerm t π) (P u) (starts u) (surr u) z j =
+      nodeVal b (spongePerm t₀ π) (P u) (starts u) (surr u) z j) := by
+  have hval := congrFun (HwRun.val_eq_of_consistent (treeRun b π P starts surr) hc) u
+  have h1 := treeRun_val b π P starts surr t (hwEmpty _ _) u
+  have h0 := treeRun_val b π P starts surr t₀ (hwEmpty _ _) u
+  refine ⟨fun e he i j ↦ ?_, fun z j hnode ↦ ?_⟩
+  · have hch := congrFun (congrFun (congrFun (congrArg Prod.fst hval) ⟨e.val, he⟩) i) j
+    rw [h1.1, h0.1] at hch
+    exact hch
+  · have hnd := congrFun (congrFun (congrArg Prod.snd hval) z) j
+    rw [h1.2 z j hnode, h0.2 z j hnode] at hnd
+    exact hnd
 
 theorem singleChainRun_stepLoss {π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)}
     (hπ : PermGood π 18) (hS : SparseLines π) (P : Word) (e : Idx) (i : Fin V) (start : Word)
@@ -1125,129 +1275,191 @@ theorem userLeafFullRun_stepLoss {π : Equiv.Perm (QuantumBridge.X × QuantumBri
   simp only [V, add_zero, Nat.cast_ofNat]
   ring_nf; exact le_rfl
 
-theorem merkleLevelStepRec_stepLoss {π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)}
-    (hπ : PermGood π 18) (hS : SparseLines π) (P : Word) (d : ℕ) (hd : d < H)
-    (cur : Fin (2 ^ (H - d)) → Word) (N : ℕ) :
-    StepLoss (fun W ↦ ¬Good7 π W.toDbs) (merkleLevelStepRec π P d hd cur) N
-      (((2 ^ (H - (d + 1)) : ℕ) : ℝ≥0∞) *
-        ((2 * crossBound (N + 2 ^ (H - (d + 1))) : ℕ) * (2 ^ 512 : ℝ≥0∞)⁻¹)) := by
-  let inp (j : Fin (2 ^ (H - (d + 1)))) : List UInt8 :=
+theorem merkleLevelStepRec_stepLoss (b : Fin (H + 1))
+    {π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)}
+    (hπ : PermGood π 18) (hS : SparseLines π) (P : Word) (d : ℕ) (hd : d < b.val)
+    (cur : Fin (2 ^ (b.val - d)) → Word) (N : ℕ) :
+    StepLoss (fun W ↦ ¬Good7 π W.toDbs) (merkleLevelStepRec b π P d hd cur) N
+      (((2 ^ (b.val - (d + 1)) : ℕ) : ℝ≥0∞) *
+        ((2 * crossBound (N + 2 ^ (b.val - (d + 1))) : ℕ) * (2 ^ 512 : ℝ≥0∞)⁻¹)) := by
+  let inp (j : Fin (2 ^ (b.val - (d + 1)))) : List UInt8 :=
     treeInput P (d + 1) j.val
       ((cur ⟨2 * j.val, by
           have hj := j.isLt
-          have hpow : 2 ^ (H - d) = 2 * 2 ^ (H - (d + 1)) := by
-            rw [← pow_succ', show H - (d + 1) + 1 = H - d by omega]
+          have hpow : 2 ^ (b.val - d) = 2 * 2 ^ (b.val - (d + 1)) := by
+            rw [← pow_succ', show b.val - (d + 1) + 1 = b.val - d by omega]
           omega⟩).toList ++
        (cur ⟨2 * j.val + 1, by
           have hj := j.isLt
-          have hpow : 2 ^ (H - d) = 2 * 2 ^ (H - (d + 1)) := by
-            rw [← pow_succ', show H - (d + 1) + 1 = H - d by omega]
+          have hpow : 2 ^ (b.val - d) = 2 * 2 ^ (b.val - (d + 1)) := by
+            rw [← pow_succ', show b.val - (d + 1) + 1 = b.val - d by omega]
           omega⟩).toList)
-  have hlen (j : Fin (2 ^ (H - (d + 1)))) : (blocks (inp j)).length = 1 :=
+  have hlen (j : Fin (2 ^ (b.val - (d + 1)))) : (blocks (inp j)).length = 1 :=
     blocks_tree_length P (d + 1) j.val (by simp [Vector.length_toList]; omega)
-  have hstep := stepLoss_forFinRec (Bad := fun W ↦ ¬Good7 π W.toDbs) (2 ^ (H - (d + 1)))
-    (fun j : Fin (2 ^ (H - (d + 1))) ↦
+  have hstep := stepLoss_forFinRec (Bad := fun W ↦ ¬Good7 π W.toDbs) (2 ^ (b.val - (d + 1)))
+    (fun j : Fin (2 ^ (b.val - (d + 1))) ↦
       (HwRun.hashMap π (fun x ↦ wordOf160 (truncate160 x)) (blocks (inp j))).castCost (c₂ := 1)
         (le_of_eq (hlen j)))
     N
-    ((2 * crossBound (N + 2 ^ (H - (d + 1))) : ℕ) * (2 ^ 512 : ℝ≥0∞)⁻¹) fun j ↦ by
+    ((2 * crossBound (N + 2 ^ (b.val - (d + 1))) : ℕ) * (2 ^ 512 : ℝ≥0∞)⁻¹) fun j ↦ by
       have hj := stepLoss_castCost (le_of_eq (hlen j))
         (stepLoss_hashMap_not_good7 hπ hS (fun x ↦ wordOf160 (truncate160 x))
           (blocks (inp j)) (N + j.val * 1))
       refine stepLoss_mono hj le_rfl ?_
       rw [hlen j, card_keccakCapacity]
       simp only [Nat.cast_one, one_mul, Nat.cast_pow, Nat.cast_ofNat]
-      have hleJ : N + j.val * 1 + 1 ≤ N + 2 ^ (H - (d + 1)) := by
-        have hjlt : j.val + 1 ≤ 2 ^ (H - (d + 1)) := j.isLt
+      have hleJ : N + j.val * 1 + 1 ≤ N + 2 ^ (b.val - (d + 1)) := by
+        have hjlt : j.val + 1 ≤ 2 ^ (b.val - (d + 1)) := j.isLt
         rw [Nat.mul_one]; omega
       exact mul_le_mul_left (Nat.cast_le.mpr (Nat.mul_le_mul_left 2 (crossBound_mono hleJ))) _
   exact stepLoss_castCost _ hstep
 
-theorem merkleLevelsRunRec_stepLoss {π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)}
-    (hπ : PermGood π 18) (hS : SparseLines π) (P : Word) (leaves : Fin (2 ^ H) → Word) :
-    ∀ (d : ℕ) (hd : d ≤ H) (N : ℕ),
-      StepLoss (fun W ↦ ¬Good7 π W.toDbs) (merkleLevelsRunRec π P leaves d hd) N
-        (((2 ^ H - 2 ^ (H - d) : ℕ) : ℝ≥0∞) *
-          ((2 * crossBound (N + (2 ^ H - 2 ^ (H - d))) : ℕ) * (2 ^ 512 : ℝ≥0∞)⁻¹))
+theorem merkleLevelsRunRec_stepLoss (b : Fin (H + 1))
+    {π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)}
+    (hπ : PermGood π 18) (hS : SparseLines π) (P : Word) (leaves : Fin (2 ^ b.val) → Word) :
+    ∀ (d : ℕ) (hd : d ≤ b.val) (N : ℕ),
+      StepLoss (fun W ↦ ¬Good7 π W.toDbs) (merkleLevelsRunRec b π P leaves d hd) N
+        (((2 ^ b.val - 2 ^ (b.val - d) : ℕ) : ℝ≥0∞) *
+          ((2 * crossBound (N + (2 ^ b.val - 2 ^ (b.val - d))) : ℕ) * (2 ^ 512 : ℝ≥0∞)⁻¹))
   | 0, _, N => by
       simp only [merkleLevelsRunRec, Nat.sub_zero, Nat.sub_self, Nat.cast_zero, zero_mul]
       exact stepLoss_castCost _ (stepLoss_pure (π := π) _ _ N)
   | d + 1, hd, N => by
-      have hpow : 2 ^ (H - d) = 2 * 2 ^ (H - (d + 1)) := by
-        rw [← pow_succ', show H - (d + 1) + 1 = H - d by omega]
-      have hle : 2 ^ (H - d) ≤ 2 ^ H := Nat.pow_le_pow_right (by decide) (Nat.sub_le H d)
-      have hdiff : (2 ^ H - 2 ^ (H - d)) + 2 ^ (H - (d + 1)) = 2 ^ H - 2 ^ (H - (d + 1)) := by omega
-      have hle_N : N + (2 ^ H - 2 ^ (H - d)) ≤ N + (2 ^ H - 2 ^ (H - (d + 1))) := by
+      have hpow : 2 ^ (b.val - d) = 2 * 2 ^ (b.val - (d + 1)) := by
+        rw [← pow_succ', show b.val - (d + 1) + 1 = b.val - d by omega]
+      have hle : 2 ^ (b.val - d) ≤ 2 ^ b.val := Nat.pow_le_pow_right (by decide) (Nat.sub_le b.val d)
+      have hdiff : (2 ^ b.val - 2 ^ (b.val - d)) + 2 ^ (b.val - (d + 1)) = 2 ^ b.val - 2 ^ (b.val - (d + 1)) := by omega
+      have hle_N : N + (2 ^ b.val - 2 ^ (b.val - d)) ≤ N + (2 ^ b.val - 2 ^ (b.val - (d + 1))) := by
         rw [← hdiff]; omega
-      have h1 := stepLoss_mono (merkleLevelsRunRec_stepLoss hπ hS P leaves d (by omega) N)
+      have h1 := stepLoss_mono (merkleLevelsRunRec_stepLoss b hπ hS P leaves d (by omega) N)
         le_rfl (mul_le_mul_right (mul_le_mul_left (Nat.cast_le.mpr
           (Nat.mul_le_mul_left 2 (crossBound_mono hle_N))) _) _)
-      have h2 (prev : (z : Fin (d + 1)) → Fin (2 ^ (H - z.val)) → Word) :
+      have h2 (prev : (z : Fin (d + 1)) → Fin (2 ^ (b.val - z.val)) → Word) :
           StepLoss (fun W ↦ ¬Good7 π W.toDbs)
-            (merkleLevelStepRec π P d (by omega) (prev ⟨d, by omega⟩))
-            (N + (2 ^ H - 2 ^ (H - d)))
-            (((2 ^ (H - (d + 1)) : ℕ) : ℝ≥0∞) *
-              ((2 * crossBound (N + (2 ^ H - 2 ^ (H - (d + 1)))) : ℕ) * (2 ^ 512 : ℝ≥0∞)⁻¹)) := by
-        have h := merkleLevelStepRec_stepLoss hπ hS P d (by omega) (prev ⟨d, by omega⟩)
-          (N + (2 ^ H - 2 ^ (H - d)))
+            (merkleLevelStepRec b π P d (by omega) (prev ⟨d, by omega⟩))
+            (N + (2 ^ b.val - 2 ^ (b.val - d)))
+            (((2 ^ (b.val - (d + 1)) : ℕ) : ℝ≥0∞) *
+              ((2 * crossBound (N + (2 ^ b.val - 2 ^ (b.val - (d + 1)))) : ℕ) * (2 ^ 512 : ℝ≥0∞)⁻¹)) := by
+        have h := merkleLevelStepRec_stepLoss b hπ hS P d (by omega) (prev ⟨d, by omega⟩)
+          (N + (2 ^ b.val - 2 ^ (b.val - d)))
         rw [Nat.add_assoc, hdiff] at h
         exact h
       have hbind := stepLoss_bind h1 fun prev ↦
         stepLoss_bind (h2 prev) fun top ↦
           stepLoss_pure (π := π) (fun W ↦ ¬Good7 π W.toDbs)
-            (fun (z : Fin (d + 2)) (j : Fin (2 ^ (H - z.val))) ↦
+            (fun (z : Fin (d + 2)) (j : Fin (2 ^ (b.val - z.val))) ↦
               if hz : z.val < d + 1 then prev ⟨z.val, hz⟩ j
               else top ⟨j.val, lt_of_lt_of_eq j.isLt (by
                 have hz' := z.isLt; congr 2; omega)⟩)
-            (N + (2 ^ H - 2 ^ (H - d)) + 2 ^ (H - (d + 1)))
-      have hcast : StepLoss (fun W ↦ ¬Good7 π W.toDbs) (merkleLevelsRunRec π P leaves (d + 1) hd) N _ :=
+            (N + (2 ^ b.val - 2 ^ (b.val - d)) + 2 ^ (b.val - (d + 1)))
+      have hcast : StepLoss (fun W ↦ ¬Good7 π W.toDbs) (merkleLevelsRunRec b π P leaves (d + 1) hd) N _ :=
         stepLoss_castCost _ hbind
       refine stepLoss_mono hcast le_rfl ?_
       rw [add_zero, ← add_mul, ← Nat.cast_add, hdiff]
 
-/-- **Probability that `treeHw π P starts t` fails `Good7 π W_tree.toDbs`** over uniform `t`. -/
-theorem avg_not_good7_treeHw_le {n : ℕ} {π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)}
+theorem spineRunRec_stepLoss {π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)}
+    (hπ : PermGood π 18) (hS : SparseLines π) (P : Word) (surr : Fin H → Word) :
+    ∀ (k z : ℕ) (top : Word) (N : ℕ),
+      StepLoss (fun W ↦ ¬Good7 π W.toDbs) (spineRunRec π P surr k z top) N
+        ((k : ℝ≥0∞) * ((2 * crossBound (N + k) : ℕ) * (2 ^ 512 : ℝ≥0∞)⁻¹))
+  | 0, _, top, N => by
+      simp only [spineRunRec, Nat.cast_zero, zero_mul]
+      exact stepLoss_pure (π := π) _ _ N
+  | k + 1, z, top, N => by
+      let s : Word := if h : z < H then surr ⟨z, h⟩ else Vector.replicate Spec.N 0
+      have hlen : (blocks (treeInput P (z + 1) 0 (top.toList ++ s.toList))).length = 1 :=
+        blocks_tree_length P (z + 1) 0 (by simp [Vector.length_toList]; omega)
+      have h1 : StepLoss (fun W ↦ ¬Good7 π W.toDbs)
+          ((HwRun.hashMap π (fun x ↦ wordOf160 (truncate160 x))
+            (blocks (treeInput P (z + 1) 0 (top.toList ++ s.toList)))).castCost (c₂ := 1)
+            (le_of_eq hlen))
+          N ((2 * crossBound (N + (k + 1)) : ℕ) * (2 ^ 512 : ℝ≥0∞)⁻¹) := by
+        have h := stepLoss_castCost (le_of_eq hlen)
+          (stepLoss_hashMap_not_good7 hπ hS (fun x ↦ wordOf160 (truncate160 x))
+            (blocks (treeInput P (z + 1) 0 (top.toList ++ s.toList))) N)
+        refine stepLoss_mono h le_rfl ?_
+        rw [hlen, card_keccakCapacity]
+        simp only [Nat.cast_one, one_mul, Nat.cast_pow, Nat.cast_ofNat]
+        exact mul_le_mul_left (Nat.cast_le.mpr (Nat.mul_le_mul_left 2 (crossBound_mono (by omega)))) _
+      have hbind := stepLoss_bind h1 fun up ↦
+        stepLoss_bind (spineRunRec_stepLoss hπ hS P surr k (z + 1) up (N + 1)) fun rest ↦
+          stepLoss_pure (π := π) (fun W ↦ ¬Good7 π W.toDbs) (Fin.cons (α := fun _ ↦ Word) top rest) (N + 1 + k)
+      have hcast : StepLoss (fun W ↦ ¬Good7 π W.toDbs) (spineRunRec π P surr (k + 1) z top) N _ :=
+        stepLoss_castCost (by omega) hbind
+      refine stepLoss_mono hcast le_rfl ?_
+      rw [add_zero, show N + 1 + k = N + (k + 1) by omega, Nat.cast_add, Nat.cast_one,
+        add_mul, one_mul, add_comm]
+
+/-- **Probability that `treeHw b π P starts surr t` fails `Good7 π W_tree.toDbs`** over uniform `t`. -/
+theorem avg_not_good7_treeHw_le (b : Fin (H + 1)) {n : ℕ}
+    {π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)}
     (hπ : PermGood π 18) (hS : SparseLines π) (P : Fin n → Word)
-    (starts : Fin n → Idx → Fin V → Word) :
+    (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word) :
     avg (fun t : Triple QuantumBridge.X QuantumBridge.Z ↦
-        flag (¬Good7 π (treeHw π P starts t).toDbs)) ≤
+        flag (¬Good7 π (treeHw b π P starts surr t).toDbs)) ≤
       ((n * (254 * 2 ^ H) : ℕ) : ℝ≥0∞) *
         ((2 * crossBound (n * (254 * 2 ^ H)) : ℕ) * (2 ^ 512 : ℝ≥0∞)⁻¹) := by
+  have hcost := prunedTree_cost_le b
   have huser (u : Fin n) (N : ℕ) :
-      StepLoss (fun W ↦ ¬Good7 π W.toDbs) (userTreeFullRun π (P u) (starts u)) N
+      StepLoss (fun W ↦ ¬Good7 π W.toDbs) (userTreeFullRun b π (P u) (starts u) (surr u)) N
         (((254 * 2 ^ H : ℕ) : ℝ≥0∞) *
           ((2 * crossBound (N + 254 * 2 ^ H) : ℕ) * (2 ^ 512 : ℝ≥0∞)⁻¹)) := by
-    have hlf : StepLoss (fun W ↦ ¬Good7 π W.toDbs) (userLeavesFullRun π (P u) (starts u)) N
-        (((2 ^ H : ℕ) : ℝ≥0∞) * (253 * ((2 * crossBound (N + 254 * 2 ^ H) : ℕ) * (2 ^ 512 : ℝ≥0∞)⁻¹))) :=
-      stepLoss_forFinRec (2 ^ H) (fun e ↦ userLeafFullRun π (P u) (starts u) e) N
+    have hlf : StepLoss (fun W ↦ ¬Good7 π W.toDbs) (userLeavesFullRun b π (P u) (starts u)) N
+        (((2 ^ b.val * 253 : ℕ) : ℝ≥0∞) *
+          ((2 * crossBound (N + 254 * 2 ^ H) : ℕ) * (2 ^ 512 : ℝ≥0∞)⁻¹)) := by
+      have h := stepLoss_forFinRec (2 ^ b.val) (fun e ↦ userLeafFullRun π (P u) (starts u) (prunedIdx b e)) N
         (253 * ((2 * crossBound (N + 254 * 2 ^ H) : ℕ) * (2 ^ 512 : ℝ≥0∞)⁻¹)) fun e ↦ by
-          refine stepLoss_mono (userLeafFullRun_stepLoss hπ hS (P u) (starts u) e (N + e.val * 253))
+          refine stepLoss_mono (userLeafFullRun_stepLoss hπ hS (P u) (starts u) (prunedIdx b e) (N + e.val * 253))
             le_rfl ?_
           refine mul_le_mul_right (mul_le_mul_left ?_ _) _
           exact Nat.cast_le.mpr (Nat.mul_le_mul_left 2 (crossBound_mono (by
-            have he : e.val + 1 ≤ 2 ^ H := e.isLt; nlinarith)))
-    have htr (leavesData : Fin (2 ^ H) → (Fin V → Fin 4 → Word) × Word) :
-        StepLoss (fun W ↦ ¬Good7 π W.toDbs)
-          (merkleLevelsRunRec π (P u) (fun e ↦ (leavesData e).2) H le_rfl)
-          (N + 2 ^ H * 253)
-          (((2 ^ H : ℕ) : ℝ≥0∞) *
-            ((2 * crossBound (N + 254 * 2 ^ H) : ℕ) * (2 ^ 512 : ℝ≥0∞)⁻¹)) := by
-      have h := merkleLevelsRunRec_stepLoss hπ hS (P u) (fun e ↦ (leavesData e).2) H le_rfl
-        (N + 2 ^ H * 253)
+            have he : e.val + 1 ≤ 2 ^ b.val := e.isLt
+            have hle : (e.val + 1) * 253 ≤ 2 ^ b.val * 253 := Nat.mul_le_mul_right 253 he
+            omega)))
       refine stepLoss_mono h le_rfl ?_
-      refine mul_le_mul' (Nat.cast_le.mpr (Nat.sub_le (2 ^ H) _)) ?_
-      exact mul_le_mul_left (Nat.cast_le.mpr
-        (Nat.mul_le_mul_left 2 (crossBound_mono (by
-          have hsub : 2 ^ H - 2 ^ (H - H) ≤ 2 ^ H := Nat.sub_le _ _; omega)))) _
+      exact le_of_eq (by rw [← mul_assoc]; congr 1; rw [Nat.cast_mul]; rfl)
+    have htr (leavesData : Fin (2 ^ b.val) → (Fin V → Fin 4 → Word) × Word) :
+        StepLoss (fun W ↦ ¬Good7 π W.toDbs)
+          (merkleLevelsRunRec b π (P u) (fun e ↦ (leavesData e).2) b.val le_rfl)
+          (N + 2 ^ b.val * 253)
+          (((2 ^ b.val - 1 : ℕ) : ℝ≥0∞) *
+            ((2 * crossBound (N + 254 * 2 ^ H) : ℕ) * (2 ^ 512 : ℝ≥0∞)⁻¹)) := by
+      have h := merkleLevelsRunRec_stepLoss b hπ hS (P u) (fun e ↦ (leavesData e).2) b.val le_rfl
+        (N + 2 ^ b.val * 253)
+      refine stepLoss_mono h le_rfl ?_
+      rw [Nat.sub_self, pow_zero]
+      exact mul_le_mul_right (mul_le_mul_left (Nat.cast_le.mpr
+        (Nat.mul_le_mul_left 2 (crossBound_mono (by omega)))) _) _
+    have hsp (kept : (z : Fin (b.val + 1)) → Fin (2 ^ (b.val - z.val)) → Word) :
+        StepLoss (fun W ↦ ¬Good7 π W.toDbs)
+          (spineRunRec π (P u) (surr u) (H - b.val) b.val (kept ⟨b.val, Nat.lt_succ_self _⟩ ⟨0, by simp⟩))
+          (N + 2 ^ b.val * 253 + (2 ^ b.val - 2 ^ (b.val - b.val)))
+          (((H - b.val : ℕ) : ℝ≥0∞) *
+            ((2 * crossBound (N + 254 * 2 ^ H) : ℕ) * (2 ^ 512 : ℝ≥0∞)⁻¹)) := by
+      have h := spineRunRec_stepLoss hπ hS (P u) (surr u) (H - b.val) b.val
+        (kept ⟨b.val, Nat.lt_succ_self _⟩ ⟨0, by simp⟩)
+        (N + 2 ^ b.val * 253 + (2 ^ b.val - 2 ^ (b.val - b.val)))
+      refine stepLoss_mono h le_rfl ?_
+      refine mul_le_mul_right (mul_le_mul_left (Nat.cast_le.mpr
+        (Nat.mul_le_mul_left 2 (crossBound_mono ?_))) _) _
+      rw [Nat.sub_self, pow_zero]
+      omega
     have hbind := stepLoss_bind hlf fun leavesData ↦
-      stepLoss_bind (htr leavesData) fun nodes ↦
-        stepLoss_pure (π := π) (fun W ↦ ¬Good7 π W.toDbs)
-          (fun e ↦ (leavesData e).1, nodes) (N + 2 ^ H * 253 + (2 ^ H - 2 ^ (H - H)))
-    refine stepLoss_mono (stepLoss_castCost _ hbind) le_rfl ?_
-    rw [add_zero, ← mul_assoc, ← add_mul]
-    refine mul_le_mul_left ?_ _
-    push_cast; ring_nf; exact le_rfl
-  have hall := stepLoss_forFinRec n (fun u ↦ userTreeFullRun π (P u) (starts u)) 0
+      stepLoss_bind (htr leavesData) fun kept ↦
+        stepLoss_bind (hsp kept) fun spine ↦
+          stepLoss_pure (π := π) (fun W ↦ ¬Good7 π W.toDbs)
+            (fun e ↦ (leavesData e).1, fun z j ↦
+              if hsurr : b.val ≤ z ∧ z < H ∧ j = 1 then surr u ⟨z, hsurr.2.1⟩
+              else if hz : z ≤ b.val then
+                if hj : j < 2 ^ (b.val - z) then kept ⟨z, Nat.lt_succ_of_le hz⟩ ⟨j, hj⟩
+                else Vector.replicate Spec.N 0
+              else if hzH : z ≤ H ∧ j = 0 then spine ⟨z - b.val, by omega⟩
+              else Vector.replicate Spec.N 0)
+            (N + 2 ^ b.val * 253 + (2 ^ b.val - 2 ^ (b.val - b.val)) + (H - b.val))
+    refine stepLoss_mono (stepLoss_castCost (userTreeFullRun_cost_le b) hbind) le_rfl ?_
+    rw [add_zero, ← add_mul, ← add_mul, ← Nat.cast_add, ← Nat.cast_add, ← Nat.add_assoc]
+    exact mul_le_mul_left (Nat.cast_le.mpr hcost) _
+  have hall := stepLoss_forFinRec n (fun u ↦ userTreeFullRun b π (P u) (starts u) (surr u)) 0
     (((254 * 2 ^ H : ℕ) : ℝ≥0∞) *
       ((2 * crossBound (n * (254 * 2 ^ H)) : ℕ) * (2 ^ 512 : ℝ≥0∞)⁻¹)) fun u ↦ by
       refine stepLoss_mono (huser u (0 + u.val * (254 * 2 ^ H))) le_rfl ?_
@@ -1256,7 +1468,7 @@ theorem avg_not_good7_treeHw_le {n : ℕ} {π : Equiv.Perm (QuantumBridge.X × Q
         have hu : u.val + 1 ≤ n := u.isLt
         have hmul : (u.val + 1) * (254 * 2 ^ H) ≤ n * (254 * 2 ^ H) := Nat.mul_le_mul_right _ hu
         linarith))
-  have havg := avg_bad_of_stepLoss (treeRun π P starts)
+  have havg := avg_bad_of_stepLoss (treeRun b π P starts surr)
     (not_not.mpr (good7_empty π)) hall
   refine havg.trans ?_
   rw [← mul_assoc, ← Nat.cast_mul]

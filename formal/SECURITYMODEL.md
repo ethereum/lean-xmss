@@ -98,8 +98,8 @@ the composition lemma is not formalized.
 ## Quantum adversaries
 
 [`Statements/QuantumSecurity.lean`](Statements/QuantumSecurity.lean) states single-user and multi-user strong
-unforgeability theorems for the full tree (`Spec.scheme (Fin.last Spec.H)`, i.e. `b = 32`) in the quantum random
-permutation model (QRPM).
+unforgeability theorems for every pruning `b` (`Spec.scheme b`, `b ≤ 32`, all users pruned at the same `b`) in the
+quantum random permutation model (QRPM).
 
 The [quantum SUF-CMA game](Model/Quantum/SufCma.lean) mirrors the [classical game](Model/SufCma.lean) without
 corruption: one uniform permutation `π` of the 1,600-bit Keccak state serves key generation, signing, verification, and
@@ -111,8 +111,8 @@ classical (every request is logged, including repeats and `none`). A run that re
 forged user is a loss; a new signature on a previously signed message still counts as a forgery.
 
 * **Single-user (`qrpmUnforgeability`)**: `maxUsers = 1`, counting mode `{.direct}` counts only quantum rounds.
-  Because any winning run uses each of the `2^32` leaf indices at most once, signing requests are capped automatically
-  without being charged to `q`.
+  Because any winning run uses each of the `2^b` leaf indices at most once, signing requests are capped automatically
+  at `2^b ≤ 2^32` without being charged to `q`.
 * **Multi-user (`multiUserQrpmUnforgeability`)**: `maxUsers = 2^40`, counting mode `{.direct, .sign}` counts each
   quantum round and each signing request to **any** user as one unit of `q`. Counting signing requests across all users
   prevents an adversary from bloating capacity collisions via unlimited signing queries to unattacked users. For
@@ -125,7 +125,7 @@ forged user is a loss; a new signature on a previously signed message still coun
 
 The theorems do not cover: several keys generated from one seed, at one or at different prunings (the application
 must not do this, see *One key per seed*); users with different prunings (a sketch above); keys pruned to a range of leaf indices
-other than `0..2^b - 1`; quantum adversaries on pruned keys (`b < 32`); messages of other than 40 bytes; a signer other than the deterministic
+other than `0..2^b - 1`; messages of other than 40 bytes; a signer other than the deterministic
 one of `Scheme/Spec.lean`; a seed that is not uniformly random; Keccak-f[1600] itself (all theorems are in the ideal
 permutation model); the link between this model and an implementation.
 

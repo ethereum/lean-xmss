@@ -25,27 +25,27 @@ info: leanXMSS.unforgeabilityMultiUser : ∀ (b : Fin @H1@),
 #check @leanXMSS.unforgeabilityMultiUser
 
 /--
-info: leanXMSS.qrpmUnforgeability : ∀ (P q : ℕ),
-  leanXMSS.Model.Quantum.StronglyUnforgeable (leanXMSS.Spec.scheme (Fin.last leanXMSS.Spec.H)) 1 P
+info: leanXMSS.qrpmUnforgeability : ∀ (b : Fin @H1@) (P q : ℕ),
+  leanXMSS.Model.Quantum.StronglyUnforgeable (leanXMSS.Spec.scheme b) 1 P
       {leanXMSS.Model.Quantum.QueryKind.direct} q
       (↑(2187 * P * q ^ 2 + 432000000 * P * q) / 2 ^ 160 + 3 / 2 ^ 84) ∧
     (q ≤ 2 ^ 40 →
       P * q ≤ 2 ^ 109 →
-        leanXMSS.Model.Quantum.StronglyUnforgeable (leanXMSS.Spec.scheme (Fin.last leanXMSS.Spec.H)) 1 P
+        leanXMSS.Model.Quantum.StronglyUnforgeable (leanXMSS.Spec.scheme b) 1 P
           {leanXMSS.Model.Quantum.QueryKind.direct} q (1 / 2))
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXMSS.qrpmUnforgeability
 
 /--
-info: leanXMSS.multiUserQrpmUnforgeability : ∀ (P q : ℕ),
+info: leanXMSS.multiUserQrpmUnforgeability : ∀ (b : Fin @H1@) (P q : ℕ),
   1 ≤ P →
-    leanXMSS.Model.Quantum.StronglyUnforgeable (leanXMSS.Spec.scheme (Fin.last leanXMSS.Spec.H)) (2 ^ 40) P
+    leanXMSS.Model.Quantum.StronglyUnforgeable (leanXMSS.Spec.scheme b) (2 ^ 40) P
         {leanXMSS.Model.Quantum.QueryKind.direct, leanXMSS.Model.Quantum.QueryKind.sign} q
         (↑(2187 * P * q ^ 2 + 432000000 * P * q) / 2 ^ 160 + 3 / 2 ^ 40) ∧
       (q ≤ 2 ^ 40 →
         P * q ≤ 2 ^ 109 →
-          leanXMSS.Model.Quantum.StronglyUnforgeable (leanXMSS.Spec.scheme (Fin.last leanXMSS.Spec.H)) (2 ^ 40) P
+          leanXMSS.Model.Quantum.StronglyUnforgeable (leanXMSS.Spec.scheme b) (2 ^ 40) P
             {leanXMSS.Model.Quantum.QueryKind.direct, leanXMSS.Model.Quantum.QueryKind.sign} q (1 / 2))
 -/
 #guard_msgs (whitespace := lax) in

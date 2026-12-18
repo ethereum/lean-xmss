@@ -468,10 +468,10 @@ private theorem cleanLayerAmp_mono {m T₁ T₂ : ℕ} (h : T₁ ≤ T₂) :
   have hcb : crossBound T₁ ≤ crossBound T₂ := by unfold crossBound; gcongr
   unfold cleanLayerAmp; gcongr
 
-private theorem evalTries_clean_target_rpow_le {n m : ℕ} (L A_cap : ℕ) (hL160 : L ≤ 2 ^ 160)
+private theorem evalTries_clean_target_rpow_le (b : Fin (H + 1)) {n m : ℕ} (L A_cap : ℕ) (hL160 : L ≤ 2 ^ 160)
     (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (hπ : PermGood π 18) (hS : SparseLines π)
-    (P : Fin n → Word) (hP : GoodP P) (starts : Fin n → Idx → Fin V → Word)
+    (P : Fin n → Word) (hP : GoodP P) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
     (W_tree : Hw QuantumBridge.X QuantumBridge.Z)
     (sm : SlotMemo n) (u : Fin n) (r : Req) (w : Word) (E : QReg)
     (T_cap G_cap : ℕ) (hG_T : dbGrade W_tree + G_cap + 1 ≤ T_cap) (C_inner C_rest : ℝ≥0∞)
@@ -483,16 +483,16 @@ private theorem evalTries_clean_target_rpow_le {n m : ℕ} (L A_cap : ℕ) (hL16
       K (some (R_w.toList, digitsOfWord h_w)) σ ^ (2⁻¹ : ℝ) ≤
         (diagMass (liftHw (A := QReg.of (U × E))
             {s | liveEv W_tree (TargetBad7 π xmssOut
-              (xmssTarget t₀ π P starts (updateSlotMemo sm u r.1 r.2 (some (R_w.toList, digitsOfWord h_w))))) s})
+              (xmssTarget b t₀ π P starts surr (updateSlotMemo sm u r.1 r.2 (some (R_w.toList, digitsOfWord h_w))))) s})
           σ.matrix + C_inner * wt σ) ^ (2⁻¹ : ℝ) + C_rest * wt σ ^ (2⁻¹ : ℝ)) :
     ∀ (rem c G : ℕ), rem + c ≤ L → G + 3 * rem ≤ G_cap →
       ∀ (ρ : SubState (QReg.of (QReg.of (U × E) × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0)))),
         SupportedW W_tree G ρ →
         QuerySupportedOn (fun p : (U × E) × HwReg QuantumBridge.X QuantumBridge.Z M0 ↦ p.2)
-          (ClearFrom P (fun u' ↦ rootVal (spongePerm t₀ π) (P u') (starts u')) W_tree u r.1 r.2 L c w) ρ.matrix →
-        evalTries (m := m) cfgClean A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts W_tree u r w E K rem c ρ ^ (2⁻¹ : ℝ) ≤
+          (ClearFrom P (fun u' ↦ rootVal b (spongePerm t₀ π) (P u') (starts u') (surr u')) W_tree u r.1 r.2 L c w) ρ.matrix →
+        evalTries (m := m) b cfgClean A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts surr W_tree u r w E K rem c ρ ^ (2⁻¹ : ℝ) ≤
           (diagMass (liftHw (A := QReg.of (U × E))
-              {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget t₀ π P starts sm)) s}) ρ.matrix +
+              {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget b t₀ π P starts surr sm)) s}) ρ.matrix +
             ((rem : ℝ≥0∞) * cleanTryEps T_cap + C_inner) * wt ρ) ^ (2⁻¹ : ℝ) +
           C_rest * wt ρ ^ (2⁻¹ : ℝ)
   | 0, _, _, _, _, _, _, _ => by
@@ -501,15 +501,15 @@ private theorem evalTries_clean_target_rpow_le {n m : ℕ} (L A_cap : ℕ) (hL16
       exact zero_le
   | rem + 1, c, G, hrcL, hT, ρ, hsupp, hclr => by
       classical
-      let roots := fun u' ↦ rootVal (spongePerm t₀ π) (P u') (starts u')
+      let roots := fun u' ↦ rootVal b (spongePerm t₀ π) (P u') (starts u') (surr u')
       let R_w := shiftWord w c
       let x_c := digitsBlock (P u) (roots u) r.1 r.2 R_w
-      let S7 := TargetBad7 π xmssOut (xmssTarget t₀ π P starts sm)
+      let S7 := TargetBad7 π xmssOut (xmssTarget b t₀ π P starts surr sm)
       let B_sm : Set (HwReg QuantumBridge.X QuantumBridge.Z M0) := {s | liveEv W_tree S7 s}
       have hcL : c < L := by omega
-      have hpb_k := portBound_xmssTarget (t₀ := t₀) hπ hS P starts sm (dbGrade W_tree + G + 1)
-      have hpb_k' := portBound_xmssTarget (t₀ := t₀) hπ hS P starts sm (dbGrade W_tree + (G + 1) + 1)
-      have hpb_h := portBound_xmssTarget (t₀ := t₀) hπ hS P starts sm (dbGrade W_tree + (G + 1 + 1) + 1)
+      have hpb_k := portBound_xmssTarget b (t₀ := t₀) hπ hS P starts surr sm (dbGrade W_tree + G + 1)
+      have hpb_k' := portBound_xmssTarget b (t₀ := t₀) hπ hS P starts surr sm (dbGrade W_tree + (G + 1) + 1)
+      have hpb_h := portBound_xmssTarget b (t₀ := t₀) hπ hS P starts surr sm (dbGrade W_tree + (G + 1 + 1) + 1)
       have hcb_k : (crossBound (dbGrade W_tree + G + 1) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹ ≤
           (crossBound T_cap : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹ := by
         unfold crossBound; gcongr; omega
@@ -617,7 +617,7 @@ private theorem evalTries_clean_target_rpow_le {n m : ℕ} (L A_cap : ℕ) (hL16
             let digs := digitsOfWord h_w
             change (if digs.sum = T then K (some (R_w.toList, digs))
                   (optRetain (decide (sm (u, r.1) = .fresh)) (preSignGoodSet π P roots W_tree u r.1 x_c h_w) ρ3)
-                else evalTries (m := m) cfgClean A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts W_tree u r w E K rem (c + 1) ρ3) ^ (2⁻¹ : ℝ) ≤
+                else evalTries (m := m) b cfgClean A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts surr W_tree u r w E K rem (c + 1) ρ3) ^ (2⁻¹ : ℝ) ≤
               (diagMass (liftHw (A := QReg.of (U × E)) B_sm) ρ3.matrix +
                 ((rem : ℝ≥0∞) * cleanTryEps T_cap + C_inner) * wt ρ3) ^ (2⁻¹ : ℝ) + C_rest * wt ρ3 ^ (2⁻¹ : ℝ)
             by_cases hsum : digs.sum = T
@@ -627,18 +627,18 @@ private theorem evalTries_clean_target_rpow_le {n m : ℕ} (L A_cap : ℕ) (hL16
               have hwt3' : wt ρ3' ≤ wt ρ3 := wt_optRetain_le _ _ ρ3
               have hdm3' : diagMass (liftHw (A := QReg.of (U × E))
                     {s | liveEv W_tree (TargetBad7 π xmssOut
-                      (xmssTarget t₀ π P starts (updateSlotMemo sm u r.1 r.2 (some (R_w.toList, digs))))) s}) ρ3'.matrix ≤
+                      (xmssTarget b t₀ π P starts surr (updateSlotMemo sm u r.1 r.2 (some (R_w.toList, digs))))) s}) ρ3'.matrix ≤
                   diagMass (liftHw (A := QReg.of (U × E)) B_sm) ρ3.matrix := by
                 by_cases hfr : sm (u, r.1) = .fresh
                 · simp only [ρ3', hfr, decide_true, optRetain, ↓reduceIte]
                   exact diagMass_retain_mono_of_subset
                     (fun q hq hmem ↦ preSignGoodSet_targetBad7_subset hP hfr hq hmem) ρ3
                 · simp only [ρ3', hfr, decide_false, optRetain, Bool.false_eq_true, ↓reduceIte]
-                  rw [xmssTarget_updateSlotMemo_of_not_fresh t₀ π hP starts sm u r.1 r.2 _ hfr]
+                  rw [xmssTarget_updateSlotMemo_of_not_fresh b t₀ π hP starts surr sm u r.1 r.2 _ hfr]
               refine (hK R_w h_w (G + 1 + 1 + 1) ρ3' hsupp3' (by omega)).trans ?_
               have hle1 : diagMass (liftHw (A := QReg.of (U × E))
                     {s | liveEv W_tree (TargetBad7 π xmssOut
-                      (xmssTarget t₀ π P starts (updateSlotMemo sm u r.1 r.2 (some (R_w.toList, digs))))) s}) ρ3'.matrix +
+                      (xmssTarget b t₀ π P starts surr (updateSlotMemo sm u r.1 r.2 (some (R_w.toList, digs))))) s}) ρ3'.matrix +
                     C_inner * wt ρ3' ≤
                   diagMass (liftHw (A := QReg.of (U × E)) B_sm) ρ3.matrix +
                     ((rem : ℝ≥0∞) * cleanTryEps T_cap + C_inner) * wt ρ3 := by
@@ -647,7 +647,7 @@ private theorem evalTries_clean_target_rpow_le {n m : ℕ} (L A_cap : ℕ) (hL16
                   _ ≤ _ := add_le_add le_rfl (mul_le_mul_left le_add_self _)
               exact add_le_add (ENNReal.rpow_le_rpow hle1 (by norm_num)) (mul_le_mul_right (ENNReal.rpow_le_rpow hwt3' (by norm_num)) _)
             · simp only [hsum, ↓reduceIte]
-              exact evalTries_clean_target_rpow_le (m := m) L A_cap hL160 t₀ π hπ hS P hP starts W_tree sm u r w E T_cap G_cap hG_T C_inner C_rest K hK
+              exact evalTries_clean_target_rpow_le (m := m) b L A_cap hL160 t₀ π hπ hS P hP starts surr W_tree sm u r w E T_cap G_cap hG_T C_inner C_rest K hK
                 rem (c + 1) (G + 1 + 1 + 1) (by omega) (by omega) ρ3 hsupp3 hclr3
           · refine ENNReal.rpow_le_rpow ?_ (by norm_num)
             rw [Finset.sum_add_distrib, ← Finset.mul_sum]
@@ -692,17 +692,17 @@ private theorem evalTries_clean_target_rpow_le {n m : ℕ} (L A_cap : ℕ) (hL16
               (((rem + 1 : ℕ) : ℝ≥0∞) * cleanTryEps T_cap + C_inner) * wt ρ := by
                 simp only [Nat.cast_add, Nat.cast_one, cleanTryEps]; ring
 
-private theorem evalRun_clean_target_aux {n m : ℕ} {α : Type} (L A_cap : ℕ) (hL160 : L ≤ 2 ^ 160)
+private theorem evalRun_clean_target_aux (b : Fin (H + 1)) {n m : ℕ} {α : Type} (L A_cap : ℕ) (hL160 : L ≤ 2 ^ 160)
     (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (hπ : PermGood π 18) (hS : SparseLines π)
-    (P : Fin n → Word) (hP : GoodP P) (starts : Fin n → Idx → Fin V → Word)
+    (P : Fin n → Word) (hP : GoodP P) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
     (W_tree : Hw QuantumBridge.X QuantumBridge.Z) (T_cap : ℕ) :
     let F_clean : Option α → SlotMemo n →
         SubState (QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) → ℝ≥0∞ :=
       fun oa sm σ ↦ match oa with
         | none => 0
         | some _ => diagMass (liftHw (A := U)
-            {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget t₀ π P starts sm)) s}) σ.matrix
+            {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget b t₀ π P starts surr sm)) s}) σ.matrix
     ∀ {B : QReg} (x : QuantumComp LocalSig.instruments.{0} (spec (Rpm m) n) (QuantumComp₂.Leaf U (Option α)) B)
       (q s G : ℕ),
       IFreeM.IsChargeBound x (charge directPort) q →
@@ -710,9 +710,9 @@ private theorem evalRun_clean_target_aux {n m : ℕ} {α : Type} (L A_cap : ℕ)
       dbGrade W_tree + G + 6 * m * q + 3 * s * L + 1 ≤ T_cap →
       ∀ (sm : SlotMemo n) (ρ : SubState (QReg.of (B × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0)))),
         SupportedW W_tree G ρ →
-        evalRun (m := m) cfgClean L A_cap t₀ π P starts W_tree F_clean x sm ρ ^ (2⁻¹ : ℝ) ≤
+        evalRun (m := m) b cfgClean L A_cap t₀ π P starts surr W_tree F_clean x sm ρ ^ (2⁻¹ : ℝ) ≤
           (diagMass (liftHw (A := B)
-              {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget t₀ π P starts sm)) s}) ρ.matrix +
+              {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget b t₀ π P starts surr sm)) s}) ρ.matrix +
             ((s * L : ℕ) : ℝ≥0∞) * cleanTryEps T_cap * wt ρ) ^ (2⁻¹ : ℝ) +
           (q : ℝ≥0∞) * cleanLayerAmp m T_cap * wt ρ ^ (2⁻¹ : ℝ) := by
   intro F_clean B x
@@ -727,14 +727,14 @@ private theorem evalRun_clean_target_aux {n m : ℕ} {α : Type} (L A_cap : ℕ)
           exact zero_le
       | some a =>
           change diagMass (liftHw (A := U)
-            {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget t₀ π P starts sm)) s}) ρ.matrix ^ (2⁻¹ : ℝ) ≤ _
+            {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget b t₀ π P starts surr sm)) s}) ρ.matrix ^ (2⁻¹ : ℝ) ≤ _
           exact (ENNReal.rpow_le_rpow le_self_add (by norm_num)).trans le_self_add
   | liftBind B cmd next ih =>
       intro q s G hq hs hT sm ρ hsupp
       have hq' := (IFreeM.isChargeBound_liftBind_iff _ _ _).1 hq
       have hs' := (IFreeM.isChargeBound_liftBind_iff _ _ _).1 hs
       let B_sm : Set (HwReg QuantumBridge.X QuantumBridge.Z M0) :=
-        {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget t₀ π P starts sm)) s}
+        {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget b t₀ π P starts surr sm)) s}
       cases cmd with
       | prim op =>
           rcases op with ⟨Ω, nextO, ins⟩
@@ -778,7 +778,7 @@ private theorem evalRun_clean_target_aux {n m : ℕ} {α : Type} (L A_cap : ℕ)
                 wt_layerBlock_le π d E ℓ ρ
               have hlay : diagMass (liftHw (A := QReg.of (reg m (rpmReg (QuantumBridge.X × QuantumBridge.Z)) d × E)) B_sm) ρ'.matrix ^ (2⁻¹ : ℝ) ≤
                   diagMass (liftHw (A := B) B_sm) ρ.matrix ^ (2⁻¹ : ℝ) + cleanLayerAmp m T_cap * wt ρ ^ (2⁻¹ : ℝ) := by
-                have h0 := rpow_diagMass_layerBlock_le (m := m) (t₀ := t₀) hπ hS P starts W_tree sm d E ℓ hsupp
+                have h0 := rpow_diagMass_layerBlock_le (m := m) b (t₀ := t₀) hπ hS P starts surr W_tree sm d E ℓ hsupp
                 refine h0.trans (add_le_add le_rfl ?_)
                 have hT_lay : dbGrade W_tree + G + 6 * m + 1 ≤ T_cap := by
                   have h1 := Nat.sub_add_cancel hq1; nlinarith
@@ -801,7 +801,7 @@ private theorem evalRun_clean_target_aux {n m : ℕ} {α : Type} (L A_cap : ℕ)
                 mul_le_mul_right (ENNReal.rpow_le_rpow hwt' (by norm_num)) _
               have hq_cast : (1 : ℝ≥0∞) + ((q - 1 : ℕ) : ℝ≥0∞) = (q : ℝ≥0∞) := by
                 rw [← Nat.cast_one, ← Nat.cast_add, Nat.add_sub_of_le hq1]
-              calc evalRun (m := m) cfgClean L A_cap t₀ π P starts W_tree F_clean (IFreeM.liftBind (.query (.direct d) E ℓ) next) sm ρ ^ (2⁻¹ : ℝ)
+              calc evalRun (m := m) b cfgClean L A_cap t₀ π P starts surr W_tree F_clean (IFreeM.liftBind (.query (.direct d) E ℓ) next) sm ρ ^ (2⁻¹ : ℝ)
                   ≤ (diagMass (liftHw (A := QReg.of (reg m (rpmReg (QuantumBridge.X × QuantumBridge.Z)) d × E)) B_sm) ρ'.matrix +
                       ((s * L : ℕ) : ℝ≥0∞) * cleanTryEps T_cap * wt ρ') ^ (2⁻¹ : ℝ) +
                     ((q - 1 : ℕ) : ℝ≥0∞) * cleanLayerAmp m T_cap * wt ρ' ^ (2⁻¹ : ℝ) := hih
@@ -821,7 +821,7 @@ private theorem evalRun_clean_target_aux {n m : ℕ} {α : Type} (L A_cap : ℕ)
                 simpa [charge, directPort, QuantumComp.toIPFunctor, QuantumComp.onDown, QuantumComp.Cmd.next] using hq'.2 ⟨ans⟩
               have hs_next (ans : Resp) : IFreeM.IsChargeBound (next ⟨ans⟩) (charge signPort) (s - 1) := by
                 simpa [charge, signPort, QuantumComp.toIPFunctor, QuantumComp.onDown, QuantumComp.Cmd.next] using hs'.2 ⟨ans⟩
-              let roots := fun u' ↦ rootVal (spongePerm t₀ π) (P u') (starts u')
+              let roots := fun u' ↦ rootVal b (spongePerm t₀ π) (P u') (starts u') (surr u')
               let ρ0 : SubState (QReg.of (QReg.of (U × E) × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) :=
                 ((SubInstrument.relabel (B := QReg.of (U × E)) ℓ).frame
                   (QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))).post ρ ()
@@ -833,15 +833,15 @@ private theorem evalRun_clean_target_aux {n m : ℕ} {α : Type} (L A_cap : ℕ)
                 diagMass_relabel_eq_poly (B := QReg.of (U × E)) ℓ B_sm ρ
               have hsupp0 : SupportedW W_tree G ρ0 := supportedW_relabel (B := QReg.of (U × E)) ℓ hsupp
               change (avg fun w : Word ↦
-                  evalTries (m := m) cfgClean A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts W_tree u r w E
-                    (fun res ρ_end ↦ evalRun (m := m) cfgClean L A_cap t₀ π P starts W_tree F_clean
-                      (next ⟨res.map fun p ↦ assembleSig t₀ π P starts u r.1 p.1 p.2⟩)
+                  evalTries (m := m) b cfgClean A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts surr W_tree u r w E
+                    (fun res ρ_end ↦ evalRun (m := m) b cfgClean L A_cap t₀ π P starts surr W_tree F_clean
+                      (next ⟨res.map fun p ↦ assembleSig b t₀ π P starts surr u r.1 p.1 p.2⟩)
                       (updateSlotMemo sm u r.1 r.2 res) ρ_end)
                     L 0 (Window.retain (liftHwSet (A := QReg.of (U × E)) (clearWindowSet P roots W_tree u r.1 r.2 L w)) ρ0)) ^ (2⁻¹ : ℝ) ≤ _
               have hper_w (w : Word) :
-                  evalTries (m := m) cfgClean A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts W_tree u r w E
-                    (fun res ρ_end ↦ evalRun (m := m) cfgClean L A_cap t₀ π P starts W_tree F_clean
-                      (next ⟨res.map fun p ↦ assembleSig t₀ π P starts u r.1 p.1 p.2⟩)
+                  evalTries (m := m) b cfgClean A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts surr W_tree u r w E
+                    (fun res ρ_end ↦ evalRun (m := m) b cfgClean L A_cap t₀ π P starts surr W_tree F_clean
+                      (next ⟨res.map fun p ↦ assembleSig b t₀ π P starts surr u r.1 p.1 p.2⟩)
                       (updateSlotMemo sm u r.1 r.2 res) ρ_end)
                     L 0 (Window.retain (liftHwSet (A := QReg.of (U × E)) (clearWindowSet P roots W_tree u r.1 r.2 L w)) ρ0) ^ (2⁻¹ : ℝ) ≤
                   (diagMass (liftHw (A := B) B_sm) ρ.matrix +
@@ -857,15 +857,15 @@ private theorem evalRun_clean_target_aux {n m : ℕ} {α : Type} (L A_cap : ℕ)
                   exact ⟨fun c _ hcL ↦ hmem.1 c hcL, fun c _ hcL ↦ hmem.2 c hcL⟩
                 have hT_tries : dbGrade W_tree + (G + 3 * L) + 1 ≤ T_cap := by
                   have h1 := Nat.sub_add_cancel hs1; nlinarith
-                have htr := evalTries_clean_target_rpow_le (m := m) L A_cap hL160 t₀ π hπ hS P hP starts W_tree sm u r w E
+                have htr := evalTries_clean_target_rpow_le (m := m) b L A_cap hL160 t₀ π hπ hS P hP starts surr W_tree sm u r w E
                   T_cap (G + 3 * L) hT_tries (((s - 1) * L : ℕ) * cleanTryEps T_cap) ((q : ℝ≥0∞) * cleanLayerAmp m T_cap)
-                  (fun res ρ_end ↦ evalRun (m := m) cfgClean L A_cap t₀ π P starts W_tree F_clean
-                    (next ⟨res.map fun p ↦ assembleSig t₀ π P starts u r.1 p.1 p.2⟩)
+                  (fun res ρ_end ↦ evalRun (m := m) b cfgClean L A_cap t₀ π P starts surr W_tree F_clean
+                    (next ⟨res.map fun p ↦ assembleSig b t₀ π P starts surr u r.1 p.1 p.2⟩)
                     (updateSlotMemo sm u r.1 r.2 res) ρ_end)
                   (fun R_w h_w G_end σ hsupp_e hG_e ↦ by
                     have hT_next : dbGrade W_tree + G_end + 6 * m * q + 3 * (s - 1) * L + 1 ≤ T_cap := by
                       have h1 := Nat.sub_add_cancel hs1; nlinarith
-                    exact ih ⟨some (assembleSig t₀ π P starts u r.1 R_w.toList (digitsOfWord h_w))⟩
+                    exact ih ⟨some (assembleSig b t₀ π P starts surr u r.1 R_w.toList (digitsOfWord h_w))⟩
                       q (s - 1) G_end (hq_next _) (hs_next _) hT_next
                       (updateSlotMemo sm u r.1 r.2 (some (R_w.toList, digitsOfWord h_w))) σ hsupp_e)
                   L 0 G (by omega) (by omega) ρ0' hsupp0' hclr0'
@@ -881,9 +881,9 @@ private theorem evalRun_clean_target_aux {n m : ℕ} {α : Type} (L A_cap : ℕ)
                   (ENNReal.rpow_le_rpow (add_le_add hdm0' (mul_le_mul_right hwt0' _)) (by norm_num))
                   (mul_le_mul_right (ENNReal.rpow_le_rpow hwt0' (by norm_num)) _))
               have hsq : ∀ w : Word,
-                  evalTries (m := m) cfgClean A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts W_tree u r w E
-                    (fun res ρ_end ↦ evalRun (m := m) cfgClean L A_cap t₀ π P starts W_tree F_clean
-                      (next ⟨res.map fun p ↦ assembleSig t₀ π P starts u r.1 p.1 p.2⟩)
+                  evalTries (m := m) b cfgClean A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts surr W_tree u r w E
+                    (fun res ρ_end ↦ evalRun (m := m) b cfgClean L A_cap t₀ π P starts surr W_tree F_clean
+                      (next ⟨res.map fun p ↦ assembleSig b t₀ π P starts surr u r.1 p.1 p.2⟩)
                       (updateSlotMemo sm u r.1 r.2 res) ρ_end)
                     L 0 (Window.retain (liftHwSet (A := QReg.of (U × E)) (clearWindowSet P roots W_tree u r.1 r.2 L w)) ρ0) ≤
                   ((diagMass (liftHw (A := B) B_sm) ρ.matrix +
@@ -918,24 +918,25 @@ noncomputable def run2Amp (n m q s : ℕ) : ℝ≥0∞ :=
   (((s * L : ℕ) : ℝ≥0∞) * cleanTryEps T_ver) ^ (2⁻¹ : ℝ) +
   (q : ℝ≥0∞) * cleanLayerAmp m T_ver
 
-private theorem diagMass_initAt_treeHw_eq_zero {n : ℕ}
+private theorem diagMass_initAt_treeHw_eq_zero (b : Fin (H + 1)) {n : ℕ}
     {t₀ : Triple QuantumBridge.X QuantumBridge.Z}
     {π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)}
     {P : Fin n → Word} (hP : GoodP P) {starts : Fin n → Idx → Fin V → Word}
-    (hG : Good7 π (treeHw π P starts t₀).toDbs) :
-    let W_tree := treeHw π P starts t₀
+    {surr : Fin n → Fin H → Word}
+    (hG : Good7 π (treeHw b π P starts surr t₀).toDbs) :
+    let W_tree := treeHw b π P starts surr t₀
     diagMass (liftHw (A := U)
-        {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget t₀ π P starts (initSlotMemo n))) s})
+        {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget b t₀ π P starts surr (initSlotMemo n))) s})
       ((SubState.basis ()).prod (initAt W_tree)).matrix = 0 := by
   classical
   dsimp only
-  let W_tree := treeHw π P starts t₀
+  let W_tree := treeHw b π P starts surr t₀
   let B0 : Set (HwReg QuantumBridge.X QuantumBridge.Z M0) :=
-    {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget t₀ π P starts (initSlotMemo n))) s}
+    {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget b t₀ π P starts surr (initSlotMemo n))) s}
   have hnot : ((Database.empty, Database.empty, Database.empty), W_tree, m0) ∉ B0 := by
     intro hmem
     have hbad : union W_tree (Database.empty, Database.empty, Database.empty) ∈
-        TargetBad7 π xmssOut (xmssTarget t₀ π P starts (initSlotMemo n)) := hmem
+        TargetBad7 π xmssOut (xmssTarget b t₀ π P starts surr (initSlotMemo n)) := hmem
     rw [union_dbEmpty_poly] at hbad
     exact not_mem_targetBad7_treeHw hP hG hbad
   unfold diagMass
@@ -954,29 +955,70 @@ private theorem diagMass_initAt_treeHw_eq_zero {n : ℕ}
     · rw [Set.indicator_of_mem hmem, h0, Complex.zero_re, ENNReal.ofReal_zero]
     · rw [Set.indicator_of_notMem hmem]
 
+private theorem evalDist₂_strip_eq_pruneOutOfRange (b : Fin (H + 1)) {n m : ℕ}
+    (O : QuantumRuntime (directSpec (Rpm m))) (sign : Fin n → Req → QuantumGame.Resp)
+    (hnone : ∀ u r, 2 ^ b.val ≤ r.1.val → sign u r = none)
+    (x : QComp (spec (Rpm m) n) U U (Forgery n)) (E : Set (Output n)) :
+    let _ : MeasurableSpace (Output n) := ⊤
+    (runtimeOf O sign).evalDist₂ .instruments (logged x) (SubState.basis ())
+        {o | (o.1, stripOutOfRangeLog b o.2) ∈ E} =
+      (runtimeOf O sign).evalDist₂ .instruments (logged (pruneOutOfRange b x)) (SubState.basis ()) E := by
+  dsimp only
+  let _ : MeasurableSpace (Output n) := ⊤
+  let _ : MeasurableSpace (Σ u, QuantumComp₂.Leaf U (Output n) u) := ⊤
+  let x0 : QuantumComp LocalSig.instruments (spec (Rpm m) n) (QuantumComp₂.Leaf U (Forgery n)) U := x
+  have h := evalDistMap_logSigns_strip_eq_pruneOutOfRange b O sign hnone E x0 []
+    ((SubState.basis ()).prod O.init)
+  have hnil : stripOutOfRangeLog b ([] : Log n) = [] := rfl
+  rw [hnil] at h
+  let e : Output n ≃ Σ u, QuantumComp₂.Leaf U (Output n) u :=
+    { toFun := fun o ↦ ⟨U, ⟨rfl, o⟩⟩
+      invFun := fun p ↦ p.2.2
+      left_inv := fun _ ↦ rfl
+      right_inv := fun ⟨u, ⟨hEq, o⟩⟩ ↦ by subst hEq; rfl }
+  have hconv (prog : QuantumComp LocalSig.instruments (spec (Rpm m) n) (QuantumComp₂.Leaf U (Output n)) U)
+      (S : Set (Output n)) :
+      (runtimeOf O sign).evalDist₂ .instruments prog (SubState.basis ()) S =
+        ((runtimeOf O sign).run .instruments prog).outcomeMeasure
+          ((SubState.basis ()).prod O.init) {p | p.2.2 ∈ S} := by
+    unfold QuantumRuntime.evalDist₂
+    rw [DSubInstrument.outcomeMeasure_apply _ _ MeasurableSpace.measurableSet_top,
+        DSubInstrument.outcomeMeasure_apply _ _ MeasurableSpace.measurableSet_top]
+    exact Equiv.tsum_eq e fun p ↦
+      ENNReal.ofReal ((((runtimeOf O sign).run .instruments prog).branch p
+        ((SubState.basis ()).prod O.init).matrix).trace.re) *
+      ({q | q.2.2 ∈ S} : Set _).indicator 1 p
+  exact (hconv (logged x0) _).trans (h.trans (hconv (logged (pruneOutOfRange b x0)) E).symm)
+
 /-- Fixed-`W_tree` Run-2 bound for any `GoodPerm π`, `GoodP P`, `Good7 π W_tree.toDbs`, and
-`DistinctChains (spongePerm t₀ π) P starts`. -/
-private theorem fixed_treeHw_run2_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : Bounded a q s)
+`DistinctChains b (spongePerm t₀ π) P starts`. -/
+private theorem fixed_treeHw_run2_bound (b : Fin (H + 1)) {n m q s : ℕ}
+    (a : Adversary (Rpm m) n) (ha : Bounded a q s)
     {π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)} (hπ : GoodPerm π)
     {P : Fin n → Word} (hP : GoodP P) {starts : Fin n → Idx → Fin V → Word}
+    {surr : Fin n → Fin H → Word}
     {t₀ : Triple QuantumBridge.X QuantumBridge.Z}
-    (hG : Good7 π (treeHw π P starts t₀).toDbs)
-    (hDC : DistinctChains (spongePerm t₀ π) P starts) :
+    (hG : Good7 π (treeHw b π P starts surr t₀).toDbs)
+    (hDC : DistinctChains b (spongePerm t₀ π) P starts) :
     let _ : MeasurableSpace (Output n) := ⊤
-    let W_tree := treeHw π P starts t₀
+    let W_tree := treeHw b π P starts surr t₀
     (avg fun R0 : Fin n → Idx → Msg → Word ↦
       avg fun t : ConsistentT QuantumBridge.X QuantumBridge.Z W_tree ↦
         lawOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t.val π))))
-          (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t.val π))) a
-          {o | Wins (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t.val π))) o ∧
-               ¬UnopenedChainHit (spongePerm t.val π) (P, starts, R0) o}) ≤
+          (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t.val π))) a
+          {o | Wins (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t.val π))) o ∧
+               ¬UnopenedChainHit b (spongePerm t.val π) (P, starts, surr, R0) o}) ≤
       (run2Amp n m q s) ^ 2 := by
   let _ : MeasurableSpace (Output n) := ⊤
-  let W_tree := treeHw π P starts t₀
-  let pk₀ : Fin n → PK := fun u ↦ (P u).toList ++ (rootVal (spongePerm t₀ π) (P u) (starts u)).toList
-  let x := a pk₀
-  have hq : IFreeM.IsChargeBound x (charge directPort) q := (ha pk₀).1
-  have hs : IFreeM.IsChargeBound x (charge signPort) s := (ha pk₀).2
+  let W_tree := treeHw b π P starts surr t₀
+  let pk₀ : Fin n → PK := fun u ↦ (P u).toList ++ (rootVal b (spongePerm t₀ π) (P u) (starts u) (surr u)).toList
+  let x := pruneOutOfRange b (a pk₀)
+  have hvalid : OnlyValidSign b x := onlyValidSign_pruneOutOfRange b (a pk₀)
+  have hvalid_log : OnlyValidSign b (logged x) := onlyValidSign_logSigns b x [] hvalid
+  have hq : IFreeM.IsChargeBound x (charge directPort) q :=
+    isChargeBound_pruneOutOfRange_direct b (a pk₀) q (ha pk₀).1
+  have hs : IFreeM.IsChargeBound x (charge signPort) s :=
+    isChargeBound_pruneOutOfRange_sign b (a pk₀) s (ha pk₀).2
   have hq_log : IFreeM.IsChargeBound (logged x) (charge directPort) q := by
     have h : ∀ {B : QReg} (y : QuantumComp LocalSig.instruments.{0} (spec (Rpm m) n) (QuantumComp₂.Leaf U (Forgery n)) B)
         (k : ℕ) (log : Log n), IFreeM.IsChargeBound y (charge directPort) k →
@@ -1001,32 +1043,63 @@ private theorem fixed_treeHw_run2_bound {n m q s : ℕ} (a : Adversary (Rpm m) n
           have hk' := (IFreeM.isChargeBound_liftBind_iff _ _ _).1 hk
           exact (IFreeM.isChargeBound_liftBind_iff _ _ _).2 ⟨hk'.1, fun b ↦ ih b _ _ (hk'.2 b)⟩
     exact h x s [] hs
-  -- Step 1: On every `(R0, t : ConsistentT W_tree)`, `pk_t = pk₀` and `Wins ∧ ¬UnopenedChainHit → verPred = true`
+  -- Step 1: On every `(R0, t : ConsistentT W_tree)`, `pk_t = pk₀`, out-of-range signs return `none`,
+  -- and `Wins ∧ ¬UnopenedChainHit` on `o` implies `verPred = true` on `(o.1, stripOutOfRangeLog b o.2)`
   have hstep1 (R0 : Fin n → Idx → Msg → Word) (t : ConsistentT QuantumBridge.X QuantumBridge.Z W_tree) :
       lawOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t.val π))))
-        (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t.val π))) a
-        {o | Wins (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t.val π))) o ∧
-             ¬UnopenedChainHit (spongePerm t.val π) (P, starts, R0) o} ≤
+        (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t.val π))) a
+        {o | Wins (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t.val π))) o ∧
+             ¬UnopenedChainHit b (spongePerm t.val π) (P, starts, surr, R0) o} ≤
       (runtimeOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t.val π))))
-        (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t.val π))).sign).evalDist₂
-        .instruments (logged x) (SubState.basis ()) {o | verPred t₀ π P starts t.val o = true} := by
-    have hpk : (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t.val π))).pk = pk₀ := by
+        (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t.val π))).sign).evalDist₂
+        .instruments (logged x) (SubState.basis ()) {o | verPred b t₀ π P starts surr t.val o = true} := by
+    have hact_root : IsActiveNode b H 0 := by
+      by_cases hbh : b.val = H
+      · left; exact ⟨by omega, by simp [hbh]⟩
+      · right; have := b.isLt; exact ⟨by omega, le_rfl, rfl⟩
+    have hpk : (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t.val π))).pk = pk₀ := by
       funext u
-      have hrt := (treeHw_vals_eq t.consistent u).2 ⟨H, by omega⟩ ⟨0, by simp⟩
+      have hrt := (treeHw_vals_eq t.consistent u).2 H 0 (Or.inl hact_root)
       simp only [detachedHonest, pk₀]
-      rw [(runFixed_treeFromStarts_eq (spongeViewInv (spongePerm t.val π)) (P u) (starts u)).1,
+      rw [(runFixed_treeFromStarts_eq b (spongeViewInv (spongePerm t.val π)) (P u) (starts u) (surr u)).1,
           spongeView_spongeViewInv]
       exact congrArg (fun r : Word ↦ (P u).toList ++ r.toList) hrt
+    have hnone : ∀ u r, 2 ^ b.val ≤ r.1.val →
+        (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t.val π))).sign u r = none := by
+      intro u r hge
+      simp only [detachedHonest, detachedSign, hge, ↓reduceIte]
+      rfl
     have hmono := lawOf_mono_of_genuine
       (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t.val π))))
-      (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t.val π))) a
-      (E₁ := {o | Wins (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t.val π))) o ∧
-                  ¬UnopenedChainHit (spongePerm t.val π) (P, starts, R0) o})
-      (E₂ := {o | verPred t₀ π P starts t.val o = true})
-      (fun o ⟨hwin, hnoU⟩ hgen ↦ verPred_eq_true_of_win_not_unopened t.consistent hDC o hgen hwin hnoU)
+      (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t.val π))) a
+      (E₁ := {o | Wins (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t.val π))) o ∧
+                  ¬UnopenedChainHit b (spongePerm t.val π) (P, starts, surr, R0) o})
+      (E₂ := {o | verPred b t₀ π P starts surr t.val (o.1, stripOutOfRangeLog b o.2) = true})
+      (fun o ⟨hwin, hnoU⟩ hgen ↦ by
+        have hgen' : ∀ entry ∈ stripOutOfRangeLog b o.2, entry.2 =
+            (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t.val π))).sign entry.1.1 entry.1.2 :=
+          fun entry hent ↦ hgen entry (List.mem_of_mem_filter hent)
+        have hwin' : Wins (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t.val π)))
+            (o.1, stripOutOfRangeLog b o.2) := by
+          refine ⟨hwin.1, ?_, ?_⟩
+          · exact hwin.2.1.sublist ((List.filter_sublist.filter _).map _)
+          · rintro ⟨x, hx, h1, h2, h3⟩
+            exact hwin.2.2 ⟨x, List.mem_of_mem_filter hx, h1, h2, h3⟩
+        have hnoU' : ¬UnopenedChainHit b (spongePerm t.val π) (P, starts, surr, R0)
+            (o.1, stripOutOfRangeLog b o.2) := by
+          rintro ⟨he_lt, i, d, hval, hall⟩
+          apply hnoU
+          refine ⟨he_lt, i, d, hval, fun entry hent hu he sig_s hsig ↦ ?_⟩
+          have hent' : entry ∈ stripOutOfRangeLog b o.2 :=
+            List.mem_filter.mpr ⟨hent, by simp [he, he_lt]⟩
+          exact hall entry hent' hu he sig_s hsig
+        exact verPred_eq_true_of_win_not_unopened b t.consistent hDC (o.1, stripOutOfRangeLog b o.2)
+          hgen' hwin' hnoU')
     refine hmono.trans_eq ?_
     unfold lawOf
     rw [hpk]
+    exact evalDist₂_strip_eq_pruneOutOfRange b _ _ hnone (a pk₀)
+      {o | verPred b t₀ π P starts surr t.val o = true}
   -- Step 2: Apply `window_clean_bound_hle_uncut` with `post := verSuffix` and `g := verPred`
   let ρ₀ : SubState (QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) :=
     (SubState.basis ()).prod (initAt W_tree)
@@ -1035,7 +1108,7 @@ private theorem fixed_treeHw_run2_bound {n m q s : ℕ} (a : Adversary (Rpm m) n
   let postOpt : Option (Output n) → QComp (mixSpec QuantumBridge.X QuantumBridge.Z Unit Unit m) U U Bool :=
     fun oo ↦ match oo with
       | none => IFreeM.pure ⟨rfl, true⟩
-      | some o => verSuffix (m := m) t₀ π P starts o
+      | some o => verSuffix (m := m) b t₀ π P starts surr o
   let F_uncut : Option (Output n) → SlotMemo n →
       SubState (QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) → ℝ≥0∞ :=
     fun oo _ σ ↦ wt (A := QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0)))
@@ -1045,43 +1118,43 @@ private theorem fixed_treeHw_run2_bound {n m q s : ℕ} (a : Adversary (Rpm m) n
     fun oo sm σ ↦ match oo with
       | none => wt σ
       | some _ => diagMass (liftHw (A := U)
-          {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget t₀ π P starts sm)) s}) σ.matrix
+          {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget b t₀ π P starts surr sm)) s}) σ.matrix
   let F_clean : Option (Output n) → SlotMemo n →
       SubState (QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) → ℝ≥0∞ :=
     fun oo sm σ ↦ match oo with
       | none => 0
       | some _ => diagMass (liftHw (A := U)
-          {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget t₀ π P starts sm)) s}) σ.matrix
-  have h2 := window_clean_bound_hle_uncut (m := m) (α := Output n) t₀ π P starts (logged x)
-    (verSuffix (m := m) t₀ π P starts) (verPred t₀ π P starts)
-    (fun o ↦ onlyPorts_verSuffix t₀ π P starts o)
-    (fun t o ↦ detOn_verSuffix t₀ t.val π P starts o)
+          {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget b t₀ π P starts surr sm)) s}) σ.matrix
+  have h2 := window_clean_bound_hle_uncut (m := m) (α := Output n) b t₀ π P starts surr (logged x) hvalid_log
+    (verSuffix (m := m) b t₀ π P starts surr) (verPred b t₀ π P starts surr)
+    (fun o ↦ onlyPorts_verSuffix b t₀ π P starts surr o)
+    (fun t o ↦ detOn_verSuffix b t₀ t.val π P starts surr o)
   have h12_1 : (avg fun R0 : Fin n → Idx → Msg → Word ↦
         avg fun t : ConsistentT QuantumBridge.X QuantumBridge.Z W_tree ↦
           lawOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t.val π))))
-            (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t.val π))) a
-            {o | Wins (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t.val π))) o ∧
-                 ¬UnopenedChainHit (spongePerm t.val π) (P, starts, R0) o}) ≤
+            (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t.val π))) a
+            {o | Wins (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t.val π))) o ∧
+                 ¬UnopenedChainHit b (spongePerm t.val π) (P, starts, surr, R0) o}) ≤
       (avg fun R0 : Fin n → Idx → Msg → Word ↦
         avg fun t : ConsistentT QuantumBridge.X QuantumBridge.Z W_tree ↦
           (runtimeOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t.val π))))
-            (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t.val π))).sign).evalDist₂
-            .instruments (logged x) (SubState.basis ()) {o | verPred t₀ π P starts t.val o = true}) :=
+            (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t.val π))).sign).evalDist₂
+            .instruments (logged x) (SubState.basis ()) {o | verPred b t₀ π P starts surr t.val o = true}) :=
     avg_mono fun R0 ↦ avg_mono fun t ↦ hstep1 R0 t
   have h12 : (avg fun R0 : Fin n → Idx → Msg → Word ↦
         avg fun t : ConsistentT QuantumBridge.X QuantumBridge.Z W_tree ↦
           lawOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t.val π))))
-            (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t.val π))) a
-            {o | Wins (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t.val π))) o ∧
-                 ¬UnopenedChainHit (spongePerm t.val π) (P, starts, R0) o}) ≤
-      evalRun (m := m) cfgUncut L ATTEMPTS t₀ π P starts W_tree F_uncut x' (initSlotMemo n) ρ₀ := by
+            (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t.val π))) a
+            {o | Wins (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t.val π))) o ∧
+                 ¬UnopenedChainHit b (spongePerm t.val π) (P, starts, surr, R0) o}) ≤
+      evalRun (m := m) b cfgUncut L ATTEMPTS t₀ π P starts surr W_tree F_uncut x' (initSlotMemo n) ρ₀ := by
     refine h12_1.trans ?_
     refine h2.trans_eq ?_
-    refine congrArg (fun F ↦ evalRun (m := m) cfgUncut L ATTEMPTS t₀ π P starts W_tree F x' (initSlotMemo n) ρ₀) ?_
+    refine congrArg (fun F ↦ evalRun (m := m) b cfgUncut L ATTEMPTS t₀ π P starts surr W_tree F x' (initSlotMemo n) ρ₀) ?_
     funext oa _ σ; cases oa <;> rfl
   -- Step 3: Take `^ (1/2)` and chain `evalRun_uncut_verSuffix_le_target`, `evalRun_uncut_to_clean_bound`,
   -- `evalRun_clean_memoAbort_congr_some`, and `evalRun_clean_target_aux`!
-  have h3 := evalRun_uncut_verSuffix_le_target (m := m) t₀ π hπ.1 hπ.2 P hP starts hDC x q s hq hs
+  have h3 := evalRun_uncut_verSuffix_le_target (m := m) b t₀ π hπ.1 hπ.2 P hP starts surr hDC x q s hq hs hvalid
   have hL160 : L ≤ 2 ^ 160 := by norm_num [L, Spec.Gen.triesBound]
   have hLA : L ≤ ATTEMPTS := by norm_num [L, Spec.Gen.triesBound, ATTEMPTS]
   have hF_tw : ∀ oa sm, TwinCompat (F_target oa sm) := fun oa sm ↦ by
@@ -1092,26 +1165,26 @@ private theorem fixed_treeHw_run2_bound {n m q s : ℕ} (a : Adversary (Rpm m) n
     cases oa with
     | none => exact le_rfl
     | some _ => exact diagMass_le_wt_poly _ σ
-  have h4 := evalRun_uncut_to_clean_bound (m := m) L ATTEMPTS hL160 hLA t₀ π hπ.1 P hP starts W_tree
+  have h4 := evalRun_uncut_to_clean_bound (m := m) b L ATTEMPTS hL160 hLA t₀ π hπ.1 P hP starts surr W_tree
     F_target hF_tw hF_le (logged x) q s hq_log hs_log
-  have h5 : evalRun (m := m) cfgClean L ATTEMPTS t₀ π P starts W_tree F_target x' (initSlotMemo n) ρ₀ =
-      evalRun (m := m) cfgClean L ATTEMPTS t₀ π P starts W_tree F_clean x' (initSlotMemo n) ρ₀ :=
-    evalRun_clean_memoAbort_congr_some L ATTEMPTS t₀ π P starts W_tree F_target F_clean
+  have h5 : evalRun (m := m) b cfgClean L ATTEMPTS t₀ π P starts surr W_tree F_target x' (initSlotMemo n) ρ₀ =
+      evalRun (m := m) b cfgClean L ATTEMPTS t₀ π P starts surr W_tree F_clean x' (initSlotMemo n) ρ₀ :=
+    evalRun_clean_memoAbort_congr_some b L ATTEMPTS t₀ π P starts surr W_tree F_target F_clean
       (fun _ _ _ ↦ rfl) (logged x) (fun _ ↦ none) (initSlotMemo n) ρ₀
   let W_max := n * (254 * 2 ^ H)
   let T_tot := W_max + 6 * m * q + 3 * s * ATTEMPTS
   let T_ver := T_tot + verReads + 1
-  have hW_hw : hwGrade W_tree ≤ W_max := treeHw_hwGrade_le π P starts t₀
-  have hW_db : dbGrade W_tree ≤ W_max := treeHw_dbGrade_le π P starts t₀
+  have hW_hw : hwGrade W_tree ≤ W_max := treeHw_hwGrade_le b π P starts surr t₀
+  have hW_db : dbGrade W_tree ≤ W_max := treeHw_dbGrade_le b π P starts surr t₀
   have hq' := isChargeBound_memoAbort_direct (logged x) (fun _ ↦ none) q hq_log
   have hs' := isChargeBound_memoAbort_sign (logged x) (fun _ ↦ none) s hs_log
-  have h6 := evalRun_clean_target_aux (m := m) (α := Output n) L ATTEMPTS hL160 t₀ π hπ.1 hπ.2 P hP starts W_tree T_ver
+  have h6 := evalRun_clean_target_aux (m := m) (α := Output n) b L ATTEMPTS hL160 t₀ π hπ.1 hπ.2 P hP starts surr W_tree T_ver
     x' q s 0 hq' hs' (by
       have h3L : 3 * s * L ≤ 3 * s * ATTEMPTS := Nat.mul_le_mul_left _ hLA
       dsimp only [T_ver, T_tot]; omega) (initSlotMemo n) ρ₀ (supportedW_initAt W_tree)
   have hdm_init : diagMass (liftHw (A := U)
-      {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget t₀ π P starts (initSlotMemo n))) s}) ρ₀.matrix = 0 :=
-    diagMass_initAt_treeHw_eq_zero hP hG
+      {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget b t₀ π P starts surr (initSlotMemo n))) s}) ρ₀.matrix = 0 :=
+    diagMass_initAt_treeHw_eq_zero b hP hG
   have hwt_init : wt ρ₀ = 1 := wt_initAt_prod W_tree
   rw [hdm_init, hwt_init, zero_add, mul_one, ENNReal.one_rpow, mul_one] at h6
   -- Combine all square-root amplitude inequalities and bound `W_tree` grades by `W_max`
@@ -1119,9 +1192,9 @@ private theorem fixed_treeHw_run2_bound {n m q s : ℕ} (a : Adversary (Rpm m) n
       (avg fun R0 : Fin n → Idx → Msg → Word ↦
         avg fun t : ConsistentT QuantumBridge.X QuantumBridge.Z W_tree ↦
           lawOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t.val π))))
-            (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t.val π))) a
-            {o | Wins (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t.val π))) o ∧
-                 ¬UnopenedChainHit (spongePerm t.val π) (P, starts, R0) o}) ^ (2⁻¹ : ℝ) ≤
+            (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t.val π))) a
+            {o | Wins (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t.val π))) o ∧
+                 ¬UnopenedChainHit b (spongePerm t.val π) (P, starts, surr, R0) o}) ^ (2⁻¹ : ℝ) ≤
       run2Amp n m q s := by
     have hver_mono : verErr (dbGrade W_tree + (6 * m * q + 3 * s * ATTEMPTS) + verReads + 1) ≤ verErr T_ver := by
       have hle : dbGrade W_tree + (6 * m * q + 3 * s * ATTEMPTS) + verReads + 1 ≤ T_ver := by
@@ -1149,15 +1222,15 @@ private theorem fixed_treeHw_run2_bound {n m q s : ℕ} (a : Adversary (Rpm m) n
       have hT_le : hwGrade W_tree + 6 * m * q + 3 * s * ATTEMPTS ≤ T_tot := by
         dsimp only [T_tot]; omega
       gcongr
-    have h6' : evalRun (m := m) cfgClean L ATTEMPTS t₀ π P starts W_tree F_clean x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) ≤
+    have h6' : evalRun (m := m) b cfgClean L ATTEMPTS t₀ π P starts surr W_tree F_clean x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) ≤
         (((s * L : ℕ) : ℝ≥0∞) * cleanTryEps T_ver) ^ (2⁻¹ : ℝ) + (q : ℝ≥0∞) * cleanLayerAmp m T_ver := by
-      refine (congrArg (fun F ↦ evalRun (m := m) cfgClean L ATTEMPTS t₀ π P starts W_tree F x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ))
+      refine (congrArg (fun F ↦ evalRun (m := m) b cfgClean L ATTEMPTS t₀ π P starts surr W_tree F x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ))
         (by funext oa sm σ; cases oa <;> rfl)).trans_le h6
-    calc _ ≤ evalRun (m := m) cfgUncut L ATTEMPTS t₀ π P starts W_tree F_uncut x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) :=
+    calc _ ≤ evalRun (m := m) b cfgUncut L ATTEMPTS t₀ π P starts surr W_tree F_uncut x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) :=
             ENNReal.rpow_le_rpow h12 (by norm_num)
-      _ ≤ evalRun (m := m) cfgUncut L ATTEMPTS t₀ π P starts W_tree F_target x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) +
+      _ ≤ evalRun (m := m) b cfgUncut L ATTEMPTS t₀ π P starts surr W_tree F_target x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) +
             verErr (dbGrade W_tree + (6 * m * q + 3 * s * ATTEMPTS) + verReads + 1) := h3
-      _ ≤ (evalRun (m := m) cfgClean L ATTEMPTS t₀ π P starts W_tree F_target x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) + _) +
+      _ ≤ (evalRun (m := m) b cfgClean L ATTEMPTS t₀ π P starts surr W_tree F_target x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) + _) +
             verErr T_ver := add_le_add h4 hver_mono
       _ ≤ ((((s * L : ℕ) : ℝ≥0∞) * cleanTryEps T_ver) ^ (2⁻¹ : ℝ) +
             (q : ℝ≥0∞) * cleanLayerAmp m T_ver + _) + verErr T_ver := by
@@ -1170,9 +1243,9 @@ private theorem fixed_treeHw_run2_bound {n m q s : ℕ} (a : Adversary (Rpm m) n
 
 /-- **Run-2 Master Bound**: probability in the detached world (conditioned on `GoodP P`) that
 the adversary wins WITHOUT triggering `UnopenedChainHit`. -/
-theorem not_unopenedChainHit_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : Bounded a q s) :
-    detachedEventWin n m a (fun k φ o ↦
-        Wins (detachedHonest n k (spongeViewInv φ)) o ∧ ¬UnopenedChainHit φ k o) ≤
+theorem not_unopenedChainHit_bound (b : Fin (H + 1)) {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : Bounded a q s) :
+    detachedEventWin b n m a (fun k φ o ↦
+        Wins (detachedHonest b n k (spongeViewInv φ)) o ∧ ¬UnopenedChainHit b φ k o) ≤
       ((2 : ℝ≥0∞) ^ 777)⁻¹ + ((2 : ℝ≥0∞) ^ 1856)⁻¹ +
       ((n * (254 * 2 ^ H) : ℕ) : ℝ≥0∞) *
         ((2 * crossBound (n * (254 * 2 ^ H)) : ℕ) * ((2 : ℝ≥0∞) ^ 512)⁻¹) +
@@ -1186,18 +1259,19 @@ theorem not_unopenedChainHit_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha
     ((n * 2 ^ H * V : ℕ) : ℝ≥0∞) *
       ((6 : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹ + ((6 * crossBound 3 : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹)
   -- Step 1: Rewrite `detachedEventWin` via `avg_perm_eq_spongePerm`
-  have h1 : detachedEventWin n m a (fun k φ o ↦
-        Wins (detachedHonest n k (spongeViewInv φ)) o ∧ ¬UnopenedChainHit φ k o) =
+  have h1 : detachedEventWin b n m a (fun k φ o ↦
+        Wins (detachedHonest b n k (spongeViewInv φ)) o ∧ ¬UnopenedChainHit b φ k o) =
       avg (fun π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z) ↦
         avg (fun P : Fin n → Word ↦
           flag (GoodP P) *
           avg (fun starts : Fin n → Idx → Fin V → Word ↦
-            avg (fun t : Triple QuantumBridge.X QuantumBridge.Z ↦
-              avg (fun R0 : Fin n → Idx → Msg → Word ↦
-                lawOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π))))
-                  (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t π))) a
-                  {o | Wins (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t π))) o ∧
-                       ¬UnopenedChainHit (spongePerm t π) (P, starts, R0) o}))))) := by
+            avg (fun surr : Fin n → Fin H → Word ↦
+              avg (fun t : Triple QuantumBridge.X QuantumBridge.Z ↦
+                avg (fun R0 : Fin n → Idx → Msg → Word ↦
+                  lawOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π))))
+                    (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t π))) a
+                    {o | Wins (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t π))) o ∧
+                         ¬UnopenedChainHit b (spongePerm t π) (P, starts, surr, R0) o})))))) := by
     unfold detachedEventWin
     rw [avg_prod, avg_perm_eq_spongePerm]
     refine avg_congr fun π ↦ ?_
@@ -1208,80 +1282,85 @@ theorem not_unopenedChainHit_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha
     dsimp only
     rw [avg_mul_left]
     congr 1
-    rw [avg_prod (f := fun p : (Fin n → Idx → Fin V → Word) × (Fin n → Idx → Msg → Word) ↦ _)]
+    rw [avg_prod (f := fun p : (Fin n → Idx → Fin V → Word) × (Fin n → Fin H → Word) × (Fin n → Idx → Msg → Word) ↦ _)]
     refine avg_congr fun starts ↦ ?_
+    rw [avg_prod (f := fun p : (Fin n → Fin H → Word) × (Fin n → Idx → Msg → Word) ↦ _)]
+    refine avg_congr fun surr ↦ ?_
     rw [avg_comm]
     refine avg_congr fun t ↦ avg_congr fun R0 ↦ ?_
     rw [spongeView_spongeViewInv]
-  -- Step 2: For fixed `GoodPerm π`, `GoodP P`, `starts`, decompose `avg t` by `treeHw π P starts`
+  -- Step 2: For fixed `GoodPerm π`, `GoodP P`, `starts`, `surr`, decompose `avg t` by `treeHw b π P starts surr`
   have hinner (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (hπ : GoodPerm π)
-      (P : Fin n → Word) (hP : GoodP P) (starts : Fin n → Idx → Fin V → Word) :
+      (P : Fin n → Word) (hP : GoodP P) (starts : Fin n → Idx → Fin V → Word)
+      (surr : Fin n → Fin H → Word) :
       avg (fun t : Triple QuantumBridge.X QuantumBridge.Z ↦
         avg (fun R0 : Fin n → Idx → Msg → Word ↦
           lawOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π))))
-            (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t π))) a
-            {o | Wins (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t π))) o ∧
-                 ¬UnopenedChainHit (spongePerm t π) (P, starts, R0) o})) ≤
+            (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t π))) a
+            {o | Wins (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t π))) o ∧
+                 ¬UnopenedChainHit b (spongePerm t π) (P, starts, surr, R0) o})) ≤
         C_good7 + C_dc + (run2Amp n m q s) ^ 2 := by
     let G (R0 : Fin n → Idx → Msg → Word) (t : Triple QuantumBridge.X QuantumBridge.Z) : ℝ≥0∞ :=
       lawOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π))))
-        (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t π))) a
-        {o | Wins (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t π))) o ∧
-             ¬UnopenedChainHit (spongePerm t π) (P, starts, R0) o}
+        (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t π))) a
+        {o | Wins (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t π))) o ∧
+             ¬UnopenedChainHit b (spongePerm t π) (P, starts, surr, R0) o}
     have hG1 (R0 : Fin n → Idx → Msg → Word) (t : Triple QuantumBridge.X QuantumBridge.Z) : G R0 t ≤ 1 :=
       lawOf_le_one _ _ _ _
     let Pbad (t : Triple QuantumBridge.X QuantumBridge.Z) : Prop :=
-      ¬Good7 π (treeHw π P starts t).toDbs ∨ ¬DistinctChains (spongePerm t π) P starts
+      ¬Good7 π (treeHw b π P starts surr t).toDbs ∨ ¬DistinctChains b (spongePerm t π) P starts
     have hfib (t₁ t₂ : Triple QuantumBridge.X QuantumBridge.Z)
-        (heq : treeHw π P starts t₁ = treeHw π P starts t₂) : Pbad t₁ ↔ Pbad t₂ := by
-      have hcons : Consistent (treeHw π P starts t₂) t₁ := ((treeRun π P starts).hw_eq_iff_consistent t₂ t₁).1 heq
-      have hdc : DistinctChains (spongePerm t₁ π) P starts ↔ DistinctChains (spongePerm t₂ π) P starts := by
-        have hch (u : Fin n) (e : Idx) (i : Fin V) (j : Fin 4) :
+        (heq : treeHw b π P starts surr t₁ = treeHw b π P starts surr t₂) : Pbad t₁ ↔ Pbad t₂ := by
+      have hcons : Consistent (treeHw b π P starts surr t₂) t₁ :=
+        ((treeRun b π P starts surr).hw_eq_iff_consistent t₂ t₁).1 heq
+      have hdc : DistinctChains b (spongePerm t₁ π) P starts ↔ DistinctChains b (spongePerm t₂ π) P starts := by
+        have hch (u : Fin n) (e : Idx) (he : e.val < 2 ^ b.val) (i : Fin V) (j : Fin 4) :
             chainVal (spongePerm t₁ π) (P u) (starts u) e i j.val =
             chainVal (spongePerm t₂ π) (P u) (starts u) e i j.val :=
-          (treeHw_vals_eq hcons u).1 e i j
-        constructor <;> intro h u e i j₁ j₂
-        · rw [← hch u e i j₁, ← hch u e i j₂]; exact h u e i j₁ j₂
-        · rw [hch u e i j₁, hch u e i j₂]; exact h u e i j₁ j₂
+          (treeHw_vals_eq hcons u).1 e he i j
+        constructor <;> intro h u e he i j₁ j₂
+        · rw [← hch u e he i j₁, ← hch u e he i j₂]; exact h u e he i j₁ j₂
+        · rw [hch u e he i j₁, hch u e he i j₂]; exact h u e he i j₁ j₂
       simp only [Pbad, heq, hdc]
     have hsplit := @avg_tree_split_fiber_poly QuantumBridge.X QuantumBridge.Z
       (Fin n → Idx → Msg → Word) _ _ _ _ _ _ _ _ _ _ _
-      π _ (treeRun π P starts) G hG1 Pbad (Classical.decPred Pbad) hfib ((run2Amp n m q s) ^ 2)
+      π _ (treeRun b π P starts surr) G hG1 Pbad (Classical.decPred Pbad) hfib ((run2Amp n m q s) ^ 2)
       (fun t₀ hnotbad ↦ by
-        have hG : Good7 π (treeHw π P starts t₀).toDbs := by
+        have hG : Good7 π (treeHw b π P starts surr t₀).toDbs := by
           by_contra h; exact hnotbad (Or.inl h)
-        have hDC : DistinctChains (spongePerm t₀ π) P starts := by
+        have hDC : DistinctChains b (spongePerm t₀ π) P starts := by
           by_contra h; exact hnotbad (Or.inr h)
-        exact fixed_treeHw_run2_bound a ha hπ hP hG hDC)
+        exact fixed_treeHw_run2_bound b a ha hπ hP hG hDC)
     have hbad_le : avg (fun t ↦ flag (Pbad t)) ≤ C_good7 + C_dc := by
       have hpt (t : Triple QuantumBridge.X QuantumBridge.Z) :
-          flag (Pbad t) ≤ flag (¬Good7 π (treeHw π P starts t).toDbs) +
-            flag (¬DistinctChains (spongePerm t π) P starts) := by
-        by_cases h1 : ¬Good7 π (treeHw π P starts t).toDbs
+          flag (Pbad t) ≤ flag (¬Good7 π (treeHw b π P starts surr t).toDbs) +
+            flag (¬DistinctChains b (spongePerm t π) P starts) := by
+        by_cases h1 : ¬Good7 π (treeHw b π P starts surr t).toDbs
         · rw [flag_true (Or.inl h1), flag_true h1]; exact le_self_add
-        · by_cases h2 : ¬DistinctChains (spongePerm t π) P starts
+        · by_cases h2 : ¬DistinctChains b (spongePerm t π) P starts
           · rw [flag_true (Or.inr h2), flag_true h2]; exact le_add_self
           · rw [flag_false (by intro h; rcases h with h | h <;> contradiction)]; exact zero_le
       calc avg (fun t ↦ flag (Pbad t))
-          ≤ avg (fun t ↦ flag (¬Good7 π (treeHw π P starts t).toDbs) +
-              flag (¬DistinctChains (spongePerm t π) P starts)) := avg_mono hpt
-        _ = avg (fun t ↦ flag (¬Good7 π (treeHw π P starts t).toDbs)) +
-              avg (fun t ↦ flag (¬DistinctChains (spongePerm t π) P starts)) := avg_add _ _
-        _ ≤ C_good7 + C_dc := add_le_add (avg_not_good7_treeHw_le hπ.1 hπ.2 P starts)
-              (avg_not_distinctChains_le hπ.1 hπ.2 P starts)
+          ≤ avg (fun t ↦ flag (¬Good7 π (treeHw b π P starts surr t).toDbs) +
+              flag (¬DistinctChains b (spongePerm t π) P starts)) := avg_mono hpt
+        _ = avg (fun t ↦ flag (¬Good7 π (treeHw b π P starts surr t).toDbs)) +
+              avg (fun t ↦ flag (¬DistinctChains b (spongePerm t π) P starts)) := avg_add _ _
+        _ ≤ C_good7 + C_dc := add_le_add (avg_not_good7_treeHw_le b hπ.1 hπ.2 P starts surr)
+              (avg_not_distinctChains_le b hπ.1 hπ.2 P starts)
     exact hsplit.trans (add_le_add hbad_le le_rfl)
-  -- Step 3: Average over `starts`, `P`, and `π`
+  -- Step 3: Average over `surr`, `starts`, `P`, and `π`
   rw [h1]
   have hpi (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) :
       avg (fun P : Fin n → Word ↦
         flag (GoodP P) *
         avg (fun starts : Fin n → Idx → Fin V → Word ↦
-          avg (fun t : Triple QuantumBridge.X QuantumBridge.Z ↦
-            avg (fun R0 : Fin n → Idx → Msg → Word ↦
-              lawOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π))))
-                (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t π))) a
-                {o | Wins (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t π))) o ∧
-                     ¬UnopenedChainHit (spongePerm t π) (P, starts, R0) o})))) ≤
+          avg (fun surr : Fin n → Fin H → Word ↦
+            avg (fun t : Triple QuantumBridge.X QuantumBridge.Z ↦
+              avg (fun R0 : Fin n → Idx → Msg → Word ↦
+                lawOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π))))
+                  (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t π))) a
+                  {o | Wins (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t π))) o ∧
+                       ¬UnopenedChainHit b (spongePerm t π) (P, starts, surr, R0) o}))))) ≤
       flag (¬GoodPerm π) + (C_good7 + C_dc + (run2Amp n m q s) ^ 2) := by
     by_cases hπ : GoodPerm π
     · rw [flag_false (not_not.2 hπ), zero_add]
@@ -1289,7 +1368,7 @@ theorem not_unopenedChainHit_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha
           ≤ avg (fun _ : Fin n → Word ↦ C_good7 + C_dc + (run2Amp n m q s) ^ 2) := avg_mono fun P ↦ by
             by_cases hP : GoodP P
             · rw [flag_true hP, one_mul]
-              exact (avg_mono fun starts ↦ hinner π hπ P hP starts).trans_eq (avg_const _)
+              exact (avg_mono fun starts ↦ (avg_mono fun surr ↦ hinner π hπ P hP starts surr).trans_eq (avg_const _)).trans_eq (avg_const _)
             · rw [flag_false hP, zero_mul]; exact zero_le
         _ = C_good7 + C_dc + (run2Amp n m q s) ^ 2 := avg_const _
     · rw [flag_true hπ]
@@ -1297,7 +1376,7 @@ theorem not_unopenedChainHit_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha
       refine (avg_mono fun P ↦ ?_).trans_eq (avg_const 1)
       calc flag (GoodP P) * _
           ≤ 1 * 1 := mul_le_mul' (flag_le_one _)
-            ((avg_mono fun _ ↦ (avg_mono fun _ ↦ (avg_mono fun _ ↦ lawOf_le_one _ _ _ _).trans_eq (avg_const 1)).trans_eq (avg_const 1)).trans_eq (avg_const 1))
+            ((avg_mono fun _ ↦ (avg_mono fun _ ↦ (avg_mono fun _ ↦ (avg_mono fun _ ↦ lawOf_le_one _ _ _ _).trans_eq (avg_const 1)).trans_eq (avg_const 1)).trans_eq (avg_const 1)).trans_eq (avg_const 1))
         _ = 1 := mul_one 1
   calc avg _
       ≤ avg (fun π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z) ↦
@@ -1311,8 +1390,8 @@ theorem not_unopenedChainHit_bound {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha
 /-- **Combined Parallel QRPM Bound (`detachedWinGood_le`)**:
 Splits any winning forgery in the detached world (under `GoodP P`) into `UnopenedChainHit`
 (Run 1: `unopenedChainHit_bound`) and `¬UnopenedChainHit` (Run 2: `not_unopenedChainHit_bound`). -/
-theorem detachedWinGood_le {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : Bounded a q s) :
-    detachedWinGood n m a ≤
+theorem detachedWinGood_le (b : Fin (H + 1)) {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : Bounded a q s) :
+    detachedWinGood b n m a ≤
       (((2 : ℝ≥0∞) ^ 777)⁻¹ + ((2 : ℝ≥0∞) ^ 1856)⁻¹ +
        (19 * (n * 2 ^ H * V * 3) ^ 2 : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹ +
        ((n * (14 * 2 ^ H) : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹ +
@@ -1329,26 +1408,26 @@ theorem detachedWinGood_le {n m q s : ℕ} (a : Adversary (Rpm m) n) (ha : Bound
          ((6 : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹ + ((6 * crossBound 3 : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹) +
        (run2Amp n m q s) ^ 2) := by
   let _ : MeasurableSpace (Output n) := ⊤
-  have hsplit : detachedWinGood n m a ≤
-      detachedEventWin n m a (fun k φ o ↦ UnopenedChainHit φ k o) +
-      detachedEventWin n m a (fun k φ o ↦
-        Wins (detachedHonest n k (spongeViewInv φ)) o ∧ ¬UnopenedChainHit φ k o) := by
+  have hsplit : detachedWinGood b n m a ≤
+      detachedEventWin b n m a (fun k φ o ↦ UnopenedChainHit b φ k o) +
+      detachedEventWin b n m a (fun k φ o ↦
+        Wins (detachedHonest b n k (spongeViewInv φ)) o ∧ ¬UnopenedChainHit b φ k o) := by
     unfold detachedWinGood detachedEventWin DetachedWorld
     rw [← avg_add]
     refine avg_mono fun ⟨σ, k⟩ ↦ ?_
     rw [← mul_add]
     refine mul_le_mul_right ?_ _
     unfold winOf
-    have hsub : {o : Output n | Wins (detachedHonest n k σ) o} ⊆
-        {o : Output n | UnopenedChainHit (spongeView σ) k o} ∪
-        {o : Output n | Wins (detachedHonest n k (spongeViewInv (spongeView σ))) o ∧
-                        ¬UnopenedChainHit (spongeView σ) k o} := fun o ho ↦ by
+    have hsub : {o : Output n | Wins (detachedHonest b n k σ) o} ⊆
+        {o : Output n | UnopenedChainHit b (spongeView σ) k o} ∪
+        {o : Output n | Wins (detachedHonest b n k (spongeViewInv (spongeView σ))) o ∧
+                        ¬UnopenedChainHit b (spongeView σ) k o} := fun o ho ↦ by
       rw [spongeViewInv_spongeView]
-      by_cases hU : UnopenedChainHit (spongeView σ) k o
+      by_cases hU : UnopenedChainHit b (spongeView σ) k o
       · exact Or.inl hU
       · exact Or.inr ⟨ho, hU⟩
     exact (measure_mono hsub).trans (measure_union_le _ _)
-  exact hsplit.trans (add_le_add (unopenedChainHit_bound a ha) (not_unopenedChainHit_bound a ha))
+  exact hsplit.trans (add_le_add (unopenedChainHit_bound b a ha) (not_unopenedChainHit_bound b a ha))
 
 end CombinedBound
 

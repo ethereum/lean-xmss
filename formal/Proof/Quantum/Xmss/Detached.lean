@@ -388,80 +388,115 @@ def wotsPkFromStarts (P : Bytes) (starts : Fin V → Word) (e : ℕ) : Perm Byte
     chain P e i x 0 (W - 1)
   th P (adrs WOTS_PK e) ends.flatten
 
-/-- Path of leaf `e` computed directly from `starts` and `upper` (no `SHAKE256`). -/
-def pathFromStarts (P : Bytes) (upper : List (List Bytes)) (starts : Fin (2 ^ H) → Fin V → Word)
-    (e : ℕ) : Perm (List Bytes) := do
-  let first := e / 2 ^ CACHED * 2 ^ CACHED
-  let leaves ← (List.range (2 ^ CACHED)).mapM fun j ↦
+/-- Spine from level `z` up to `H` using explicit surrogates `surr : Fin H → Word` (no `SHAKE256`). -/
+def spineFromSurr (P : Bytes) (surr : Fin H → Word) (z : ℕ) (top : Bytes) :
+    (k : ℕ) → Perm (List (List Bytes))
+  | 0 => pure [[top]]
+  | k + 1 => do
+      let s := if h : z < H then (surr ⟨z, h⟩).toList else List.replicate N 0
+      let up ← treeNode P (z + 1) 0 (top ++ s)
+      pure ([top, s] :: (← spineFromSurr P surr (z + 1) up k))
+
+/-- Path of leaf `e` at pruning `b` computed directly from `starts` and `upper` (no `SHAKE256`). -/
+def pathFromStarts (b : Fin (H + 1)) (P : Bytes) (upper : List (List Bytes))
+    (starts : Fin (2 ^ H) → Fin V → Word) (e : ℕ) : Perm (List Bytes) := do
+  let c := min CACHED b.val
+  let first := e / 2 ^ c * 2 ^ c
+  let leaves ← (List.range (2 ^ c)).mapM fun j ↦
     if h : first + j < 2 ^ H then wotsPkFromStarts P (starts ⟨first + j, h⟩) (first + j)
     else pure (List.replicate N 0)
-  let lower ← merkle (treeNode P) first CACHED leaves
+  let lower ← merkle (treeNode P) first c leaves
   pure ((List.range H).map fun z ↦
-    if z < CACHED then (lower.getD z []).getD ((e / 2 ^ z).xor 1 - first / 2 ^ z) []
-    else (upper.getD (z - CACHED) []).getD ((e / 2 ^ z).xor 1) [])
+    if z < c then (lower.getD z []).getD ((e / 2 ^ z).xor 1 - first / 2 ^ z) []
+    else (upper.getD (z - c) []).getD ((e / 2 ^ z).xor 1) [])
 
-/-- Key generation from `(P, starts)` without `SHAKE256`: computes `(root, upper)`. -/
-def treeFromStarts (P : Bytes) (starts : Fin (2 ^ H) → Fin V → Word) :
-    Perm (Bytes × List (List Bytes)) := do
-  let leaves ← (List.finRange (2 ^ H)).mapM fun e ↦ wotsPkFromStarts P (starts e) e.val
-  let levels ← merkle (treeNode P) 0 H leaves
+/-- Embed a pruned leaf index `Fin (2 ^ b)` into `Idx = Fin (2 ^ H)`. -/
+def prunedIdx (b : Fin (H + 1)) (e : Fin (2 ^ b.val)) : Idx :=
+  ⟨e.val, lt_of_lt_of_le e.isLt (Nat.pow_le_pow_right (by decide) (Nat.le_of_lt_succ b.isLt))⟩
+
+/-- Key generation at pruning `b` from `(P, starts, surr)` without `SHAKE256`: computes `(root, upper)`. -/
+def treeFromStarts (b : Fin (H + 1)) (P : Bytes) (starts : Fin (2 ^ H) → Fin V → Word)
+    (surr : Fin H → Word) : Perm (Bytes × List (List Bytes)) := do
+  let leaves ← (List.finRange (2 ^ b.val)).mapM fun e ↦
+    wotsPkFromStarts P (starts (prunedIdx b e)) e.val
+  let kept ← merkle (treeNode P) 0 b.val leaves
+  let levels := kept.dropLast ++ (← spineFromSurr P surr b.val ((kept.getD b.val []).getD 0 []) (H - b.val))
   let root := (levels.getD H []).getD 0 []
-  pure (root, levels.drop CACHED)
+  pure (root, levels.drop (min CACHED b.val))
 
-/-- Intermediate signing (post-SHAKE256, still uses `prf` via `keccak256`). -/
-def midSign (P prf root : Bytes) (upper : List (List Bytes))
+/-- Intermediate signing at pruning `b` (post-SHAKE256, still uses `prf` via `keccak256`). -/
+def midSign (b : Fin (H + 1)) (P prf root : Bytes) (upper : List (List Bytes))
     (starts : Fin (2 ^ H) → Fin V → Word) (e : Idx) (m : Msg) : Perm Resp := do
-  let o ← keccak256 (prf ++ P ++ FRAME ++ m.toList ++ be 4 e.val)
-  let some (R, x) ← randomizer P root e.val m.toList (toNat (o.take N)) ATTEMPTS 0 | pure none
-  let values ← (List.ofFn fun i : Fin V ↦ (starts e i).toList).zipIdx.mapM fun (start, i) ↦
-    chain P e.val i start 0 (x.getD i 0)
-  let p ← pathFromStarts P upper starts e.val
-  pure (some (be 4 e.val ++ R ++ values.flatten ++ p.flatten))
+  if 2 ^ b.val ≤ e.val then pure none else do
+    let o ← keccak256 (prf ++ P ++ FRAME ++ m.toList ++ be 4 e.val)
+    let some (R, x) ← randomizer P root e.val m.toList (toNat (o.take N)) ATTEMPTS 0 | pure none
+    let values ← (List.ofFn fun i : Fin V ↦ (starts e i).toList).zipIdx.mapM fun (start, i) ↦
+      chain P e.val i start 0 (x.getD i 0)
+    let p ← pathFromStarts b P upper starts e.val
+    pure (some (be 4 e.val ++ R ++ values.flatten ++ p.flatten))
 
-/-- Detached signing (post-SHAKE256 and post-PRF, uses `R0` directly). -/
-def detachedSign (P root : Bytes) (upper : List (List Bytes))
+/-- Detached signing at pruning `b` (post-SHAKE256 and post-PRF, uses `R0` directly). -/
+def detachedSign (b : Fin (H + 1)) (P root : Bytes) (upper : List (List Bytes))
     (starts : Fin (2 ^ H) → Fin V → Word) (R0 : Word) (e : Idx) (m : Msg) : Perm Resp := do
-  let some (R, x) ← randomizer P root e.val m.toList (toNat R0.toList) ATTEMPTS 0 | pure none
-  let values ← (List.ofFn fun i : Fin V ↦ (starts e i).toList).zipIdx.mapM fun (start, i) ↦
-    chain P e.val i start 0 (x.getD i 0)
-  let p ← pathFromStarts P upper starts e.val
-  pure (some (be 4 e.val ++ R ++ values.flatten ++ p.flatten))
+  if 2 ^ b.val ≤ e.val then pure none else do
+    let some (R, x) ← randomizer P root e.val m.toList (toNat R0.toList) ATTEMPTS 0 | pure none
+    let values ← (List.ofFn fun i : Fin V ↦ (starts e i).toList).zipIdx.mapM fun (start, i) ↦
+      chain P e.val i start 0 (x.getD i 0)
+    let p ← pathFromStarts b P upper starts e.val
+    pure (some (be 4 e.val ++ R ++ values.flatten ++ p.flatten))
 
-/-- Intermediate `n`-user key material (post-SHAKE256). -/
+/-- Intermediate `n`-user key material (post-SHAKE256): `(P, prf, starts, surr)`. -/
 abbrev MidKey (n : ℕ) :=
-  (Fin n → Word) × (Fin n → Seed) × (Fin n → Fin (2 ^ H) → Fin V → Word)
+  (Fin n → Word) × (Fin n → Seed) × (Fin n → Fin (2 ^ H) → Fin V → Word) × (Fin n → Fin H → Word)
 
-/-- Detached `n`-user key material (post-SHAKE256 & post-PRF). -/
+/-- Detached `n`-user key material (post-SHAKE256 & post-PRF): `(P, starts, surr, R0)`. -/
 abbrev DetachedKey (n : ℕ) :=
-  (Fin n → Word) × (Fin n → Fin (2 ^ H) → Fin V → Word) × (Fin n → Idx → Msg → Word)
+  (Fin n → Word) × (Fin n → Fin (2 ^ H) → Fin V → Word) × (Fin n → Fin H → Word) ×
+    (Fin n → Idx → Msg → Word)
 
-/-- Full detached world: `(σ, P, starts, R0)`. -/
+/-- Full detached world: `(σ, P, starts, surr, R0)`. -/
 abbrev DetachedWorld (n : ℕ) := Equiv.Perm KeccakState × DetachedKey n
 
-/-- Honest interface for the intermediate world (post-SHAKE256). -/
-noncomputable def midHonest (n : ℕ) (k : MidKey n) (σ : Equiv.Perm KeccakState) : Honest n where
-  pk u := (k.1 u).toList ++ (Spec.runFixed σ (treeFromStarts (k.1 u).toList (k.2.2 u))).1
+/-- Honest interface for the intermediate world (post-SHAKE256) at pruning `b`. -/
+noncomputable def midHonest (b : Fin (H + 1)) (n : ℕ) (k : MidKey n) (σ : Equiv.Perm KeccakState) :
+    Honest n where
+  pk u := (k.1 u).toList ++ (Spec.runFixed σ (treeFromStarts b (k.1 u).toList (k.2.2.1 u) (k.2.2.2 u))).1
   sign u r :=
-    let t := Spec.runFixed σ (treeFromStarts (k.1 u).toList (k.2.2 u))
-    Spec.runFixed σ (midSign (k.1 u).toList (k.2.1 u).toList t.1 t.2 (k.2.2 u) r.1 r.2)
+    let t := Spec.runFixed σ (treeFromStarts b (k.1 u).toList (k.2.2.1 u) (k.2.2.2 u))
+    Spec.runFixed σ (midSign b (k.1 u).toList (k.2.1 u).toList t.1 t.2 (k.2.2.1 u) r.1 r.2)
   verify u m sig :=
-    let root := (Spec.runFixed σ (treeFromStarts (k.1 u).toList (k.2.2 u))).1
+    let root := (Spec.runFixed σ (treeFromStarts b (k.1 u).toList (k.2.2.1 u) (k.2.2.2 u))).1
     Spec.runFixed σ (Spec.verify ((k.1 u).toList ++ root) m.toList sig)
 
-/-- Honest interface for the fully detached world (post-SHAKE256 and post-PRF). -/
-noncomputable def detachedHonest (n : ℕ) (k : DetachedKey n) (σ : Equiv.Perm KeccakState) :
-    Honest n where
-  pk u := (k.1 u).toList ++ (Spec.runFixed σ (treeFromStarts (k.1 u).toList (k.2.1 u))).1
+/-- Honest interface for the fully detached world (post-SHAKE256 and post-PRF) at pruning `b`. -/
+noncomputable def detachedHonest (b : Fin (H + 1)) (n : ℕ) (k : DetachedKey n)
+    (σ : Equiv.Perm KeccakState) : Honest n where
+  pk u := (k.1 u).toList ++ (Spec.runFixed σ (treeFromStarts b (k.1 u).toList (k.2.1 u) (k.2.2.1 u))).1
   sign u r :=
-    let t := Spec.runFixed σ (treeFromStarts (k.1 u).toList (k.2.1 u))
-    Spec.runFixed σ (detachedSign (k.1 u).toList t.1 t.2 (k.2.1 u) (k.2.2 u r.1 r.2) r.1 r.2)
+    let t := Spec.runFixed σ (treeFromStarts b (k.1 u).toList (k.2.1 u) (k.2.2.1 u))
+    Spec.runFixed σ (detachedSign b (k.1 u).toList t.1 t.2 (k.2.1 u) (k.2.2.2 u r.1 r.2) r.1 r.2)
   verify u m sig :=
-    let root := (Spec.runFixed σ (treeFromStarts (k.1 u).toList (k.2.1 u))).1
+    let root := (Spec.runFixed σ (treeFromStarts b (k.1 u).toList (k.2.1 u) (k.2.2.1 u))).1
     Spec.runFixed σ (Spec.verify ((k.1 u).toList ++ root) m.toList sig)
 
 /-! ## Call counts and `Histories` for `midHonest` and `detachedHonest` -/
 
 def treeCalls : ℕ := 2 ^ H * 253 + (2 ^ H - 1)
+
+def treeCallsPruned (b : Fin (H + 1)) : ℕ := 2 ^ b.val * 253 + (2 ^ b.val - 1) + (H - b.val)
+
+theorem treeCallsPruned_le (b : Fin (H + 1)) : treeCallsPruned b ≤ treeCalls := by
+  unfold treeCallsPruned treeCalls
+  have hle : b.val ≤ H := Nat.le_of_lt_succ b.isLt
+  generalize b.val = k at hle ⊢
+  rcases Nat.lt_or_eq_of_le hle with hlt | rfl
+  · change 2 ^ k * 253 + (2 ^ k - 1) + (32 - k) ≤ 2 ^ 32 * 253 + (2 ^ 32 - 1)
+    have hlt32 : k < 32 := hlt
+    have h2 : 2 ^ k * 2 ≤ 2 ^ 32 := by
+      rw [← pow_succ]; exact Nat.pow_le_pow_right (by decide) hlt32
+    have h1 : 1 ≤ 2 ^ k := Nat.one_le_two_pow
+    omega
+  · simp
 
 theorem runs_wotsPkFromStarts {P : Bytes} (starts : Fin V → Word) (e : ℕ) (hP : P.length = N) :
     Spec.Calls.Runs (wotsPkFromStarts P starts e) fun v c ↦ v.length = N ∧ c = 253 := by
@@ -480,23 +515,60 @@ theorem runs_wotsPkFromStarts {P : Bytes} (starts : Fin V → Word) (e : ℕ) (h
   · rw [hm.2, h'.2, Spec.Calls.sum_map_const, List.length_zipIdx, List.length_ofFn]
     rfl
 
-theorem runs_treeFromStarts {P : Bytes} (starts : Fin (2 ^ H) → Fin V → Word) (hP : P.length = N) :
-    Spec.Calls.Runs (treeFromStarts P starts) fun out c ↦ out.1.length ≤ N ∧ c = treeCalls := by
+theorem runs_spineFromSurr {P : Bytes} (surr : Fin H → Word) (hP : P.length = N) :
+    ∀ (k z : ℕ) (top : Bytes), top.length ≤ N →
+      Spec.Calls.Runs (spineFromSurr P surr z top k) fun lvls c ↦
+        (∀ lvl ∈ lvls, ∀ v ∈ lvl, v.length ≤ N) ∧ c = k
+  | 0, _, top, htop =>
+      Spec.Calls.Runs.pure _ ⟨fun lvl hl v hv ↦ by
+        simp only [List.mem_singleton] at hl; subst hl
+        simp only [List.mem_singleton] at hv; subst hv; exact htop, rfl⟩
+  | k + 1, z, top, htop => by
+      unfold spineFromSurr
+      have hs : (if h : z < H then (surr ⟨z, h⟩).toList else List.replicate N 0).length ≤ N := by
+        split_ifs <;> simp
+      refine (Spec.Calls.runs_treeNode (z + 1) 0 hP (by rw [List.length_append]; omega)).bind
+        fun up c1 h1 ↦ (runs_spineFromSurr surr hP k (z + 1) up h1.1.le).bind fun rest c2 h2 ↦
+          Spec.Calls.Runs.pure _ ⟨fun lvl hl v hv ↦ ?_, by rw [h1.2, h2.2]; omega⟩
+      rcases List.mem_cons.mp hl with rfl | hl
+      · rcases List.mem_cons.mp hv with rfl | hv
+        · exact htop
+        · simp only [List.mem_singleton] at hv; subst hv; exact hs
+      · exact h2.1 lvl hl v hv
+
+theorem runs_treeFromStarts (b : Fin (H + 1)) {P : Bytes} (starts : Fin (2 ^ H) → Fin V → Word)
+    (surr : Fin H → Word) (hP : P.length = N) :
+    Spec.Calls.Runs (treeFromStarts b P starts surr) fun out c ↦
+      out.1.length ≤ N ∧ c ≤ treeCalls := by
   unfold treeFromStarts
-  refine (Spec.Calls.Runs.mapM (Q := fun _ b ↦ b.length = N) (fun _ ↦ 253) _ fun e _ ↦
-    runs_wotsPkFromStarts (starts e) e.val hP).bind fun leaves m hl ↦
-      (Spec.Calls.runs_merkle 0 hP H leaves fun v hv ↦
-        (Spec.Calls.Forall₂.mem hl.1 v hv).le).bind fun levels k hk ↦
-          Spec.Calls.Runs.pure _ ⟨?_, ?_⟩
-  · rcases Spec.Calls.getD_mem_or (levels.getD H []) 0 [] with h | h
-    · rcases Spec.Calls.getD_mem_or levels H [] with h' | h'
+  refine (Spec.Calls.Runs.mapM (Q := fun _ v ↦ v.length = N) (fun _ ↦ 253) (List.finRange (2 ^ b.val)) fun e _ ↦
+    runs_wotsPkFromStarts (starts (prunedIdx b e)) e.val hP).bind fun leaves m hl ↦
+      (Spec.Calls.runs_merkle 0 hP b.val leaves fun v hv ↦
+        (Spec.Calls.Forall₂.mem hl.1 v hv).le).bind fun kept k hk ↦ ?_
+  have htop : ((kept.getD b.val []).getD 0 []).length ≤ N := by
+    rcases Spec.Calls.getD_mem_or (kept.getD b.val []) 0 [] with h | h
+    · rcases Spec.Calls.getD_mem_or kept b.val [] with h' | h'
       · exact hk.1 _ h' _ h
       · rw [h'] at h; cases h
     · rw [h]; exact Nat.zero_le _
-  · rw [hl.2, hk.2.2, ← hl.1.length_eq, List.length_finRange,
-      Spec.Calls.merkleCalls_pow H H le_rfl, Nat.sub_self, pow_zero,
+  refine (runs_spineFromSurr surr hP (H - b.val) b.val _ htop).bind fun spineLvls l hs ↦
+    Spec.Calls.Runs.pure _ ⟨?_, ?_⟩
+  · have hall : ∀ lvl ∈ kept.dropLast ++ spineLvls, ∀ v ∈ lvl, v.length ≤ N := by
+      intro lvl hlvl v hv
+      rcases List.mem_append.mp hlvl with hlvl | hlvl
+      · exact hk.1 lvl (List.dropLast_subset _ hlvl) v hv
+      · exact hs.1 lvl hlvl v hv
+    rcases Spec.Calls.getD_mem_or ((kept.dropLast ++ spineLvls).getD H []) 0 [] with h | h
+    · rcases Spec.Calls.getD_mem_or (kept.dropLast ++ spineLvls) H [] with h' | h'
+      · exact hall _ h' _ h
+      · rw [h'] at h; cases h
+    · rw [h]; exact Nat.zero_le _
+  · rw [hl.2, hk.2.2, hs.2, ← hl.1.length_eq, List.length_finRange,
+      Spec.Calls.merkleCalls_pow b.val b.val le_rfl, Nat.sub_self, pow_zero,
       Spec.Calls.sum_map_const, List.length_finRange]
-    rfl
+    calc 2 ^ b.val * 253 + (2 ^ b.val - 1 + (H - b.val))
+        = treeCallsPruned b := by unfold treeCallsPruned; rw [Nat.add_assoc]
+      _ ≤ treeCalls := treeCallsPruned_le b
 
 private theorem runs_mapM_le {α β : Type} {f : α → Perm β} {Q : α → β → Prop} (c : α → ℕ) :
     ∀ l : List α, (∀ a ∈ l, Spec.Calls.Runs (f a) fun b n ↦ Q a b ∧ n ≤ c a) →
@@ -521,38 +593,44 @@ theorem runs_randomizer {P root m : Bytes} (e : ℕ) (R0 : ℕ) (hP : P.length =
     (Spec.Calls.runs_randomizerTries e R0 hP hroot hm attempts c).mono fun r n h ↦
       ⟨by omega, h.2.2⟩
 
-theorem runs_pathFromStarts {P : Bytes} (upper : List (List Bytes))
+theorem runs_pathFromStarts (b : Fin (H + 1)) {P : Bytes} (upper : List (List Bytes))
     (starts : Fin (2 ^ H) → Fin V → Word) (e : ℕ) (hP : P.length = N) :
-    Spec.Calls.Runs (pathFromStarts P upper starts e) fun _ c ↦
+    Spec.Calls.Runs (pathFromStarts b P upper starts e) fun _ c ↦
       c ≤ 2 ^ CACHED * 253 + (2 ^ CACHED - 1) := by
   unfold pathFromStarts
-  have hleaf : ∀ j ∈ List.range (2 ^ CACHED),
-      Spec.Calls.Runs (if h : e / 2 ^ CACHED * 2 ^ CACHED + j < 2 ^ H then
-          wotsPkFromStarts P (starts ⟨e / 2 ^ CACHED * 2 ^ CACHED + j, h⟩)
-            (e / 2 ^ CACHED * 2 ^ CACHED + j)
-        else pure (List.replicate N 0)) fun v c ↦ v.length = N ∧ c ≤ 253 := by
+  dsimp only
+  set c := min CACHED b.val
+  have hleaf : ∀ j ∈ List.range (2 ^ c),
+      Spec.Calls.Runs (if h : e / 2 ^ c * 2 ^ c + j < 2 ^ H then
+          wotsPkFromStarts P (starts ⟨e / 2 ^ c * 2 ^ c + j, h⟩)
+            (e / 2 ^ c * 2 ^ c + j)
+        else pure (List.replicate N 0)) fun v k ↦ v.length = N ∧ k ≤ 253 := by
     intro j _
     split_ifs with h
     · exact (runs_wotsPkFromStarts _ _ hP).mono fun _ _ hv ↦ ⟨hv.1, hv.2.le⟩
     · exact Spec.Calls.Runs.pure _ ⟨by simp, Nat.zero_le _⟩
-  refine (runs_mapM_le (Q := fun _ b ↦ b.length = N) (fun _ ↦ 253) _ hleaf).bind
+  refine (runs_mapM_le (Q := fun _ v ↦ v.length = N) (fun _ ↦ 253) _ hleaf).bind
     fun leaves m hl ↦
-      (Spec.Calls.runs_merkle _ hP CACHED leaves fun v hv ↦
+      (Spec.Calls.runs_merkle _ hP c leaves fun v hv ↦
         (Spec.Calls.Forall₂.mem hl.1 v hv).le).bind fun lower k hk ↦
           Spec.Calls.Runs.pure _ ?_
-  have hm : Spec.Calls.merkleCalls (2 ^ CACHED) CACHED = 2 ^ CACHED - 1 := by decide
-  rw [← hl.1.length_eq, List.length_range, hm] at hk
-  have hsum : ((List.range (2 ^ CACHED)).map (fun _ ↦ 253)).sum = 2 ^ CACHED * 253 := by
+  rw [← hl.1.length_eq, List.length_range, Spec.Calls.merkleCalls_pow c c le_rfl,
+    Nat.sub_self, pow_zero] at hk
+  have hsum : ((List.range (2 ^ c)).map (fun _ ↦ 253)).sum = 2 ^ c * 253 := by
     rw [Spec.Calls.sum_map_const, List.length_range]
   have hle := hl.2
   rw [hsum] at hle
+  have hc : 2 ^ c ≤ 2 ^ CACHED := Nat.pow_le_pow_right (by decide) (min_le_left _ _)
+  have h1 : 1 ≤ 2 ^ c := Nat.one_le_two_pow
   omega
 
-theorem runs_midSign {P prf root : Bytes} (upper : List (List Bytes))
+theorem runs_midSign (b : Fin (H + 1)) {P prf root : Bytes} (upper : List (List Bytes))
     (starts : Fin (2 ^ H) → Fin V → Word) (e : Idx) (m : Msg)
     (hP : P.length = N) (hprf : prf.length = 32) (hroot : root.length ≤ N) :
-    Spec.Calls.Runs (midSign P prf root upper starts e m) fun _ c ↦ c ≤ signCalls := by
+    Spec.Calls.Runs (midSign b P prf root upper starts e m) fun _ c ↦ c ≤ signCalls := by
   unfold midSign
+  split_ifs
+  · exact Spec.Calls.Runs.pure _ (Nat.zero_le _)
   have hm : m.toList.length = MSG_LEN := Vector.length_toList
   have hlen : (prf ++ P ++ FRAME ++ m.toList ++ be 4 e.val).length = 116 := by
     rw [List.length_append, List.length_append, List.length_append, List.length_append,
@@ -567,7 +645,7 @@ theorem runs_midSign {P prf root : Bytes} (upper : List (List Bytes))
     rw [signCalls, Spec.signFixed_eq]
     omega
   · refine (Spec.Calls.Runs.mapM (Q := fun _ _ ↦ True) (fun p ↦ x.getD p.2 0) _ fun p hp ↦ ?_).bind
-      fun _ c3 h3 ↦ (runs_pathFromStarts upper starts e.val hP).bind fun _ c4 h4 ↦
+      fun _ c3 h3 ↦ (runs_pathFromStarts b upper starts e.val hP).bind fun _ c4 h4 ↦
         Spec.Calls.Runs.pure _ ?_
     · rcases p with ⟨start, idx⟩
       have hmem := List.fst_mem_of_mem_zipIdx hp
@@ -597,11 +675,13 @@ theorem runs_midSign {P prf root : Bytes} (upper : List (List Bytes))
       simp only [T] at hc3
       omega
 
-theorem runs_detachedSign {P root : Bytes} (upper : List (List Bytes))
+theorem runs_detachedSign (b : Fin (H + 1)) {P root : Bytes} (upper : List (List Bytes))
     (starts : Fin (2 ^ H) → Fin V → Word) (R0 : Word) (e : Idx) (m : Msg)
     (hP : P.length = N) (hroot : root.length ≤ N) :
-    Spec.Calls.Runs (detachedSign P root upper starts R0 e m) fun _ c ↦ c ≤ signCalls := by
+    Spec.Calls.Runs (detachedSign b P root upper starts R0 e m) fun _ c ↦ c ≤ signCalls := by
   unfold detachedSign
+  split_ifs
+  · exact Spec.Calls.Runs.pure _ (Nat.zero_le _)
   have hm : m.toList.length = MSG_LEN := Vector.length_toList
   refine (runs_randomizer e.val _ hP hroot hm ATTEMPTS 0).bind fun r c2 hr ↦ ?_
   rcases r with _ | ⟨R, x⟩
@@ -610,7 +690,7 @@ theorem runs_detachedSign {P root : Bytes} (upper : List (List Bytes))
     rw [signCalls, Spec.signFixed_eq]
     omega
   · refine (Spec.Calls.Runs.mapM (Q := fun _ _ ↦ True) (fun p ↦ x.getD p.2 0) _ fun p hp ↦ ?_).bind
-      fun _ c3 h3 ↦ (runs_pathFromStarts upper starts e.val hP).bind fun _ c4 h4 ↦
+      fun _ c3 h3 ↦ (runs_pathFromStarts b upper starts e.val hP).bind fun _ c4 h4 ↦
         Spec.Calls.Runs.pure _ ?_
     · rcases p with ⟨start, idx⟩
       have hmem := List.fst_mem_of_mem_zipIdx hp
@@ -639,90 +719,92 @@ theorem runs_detachedSign {P root : Bytes} (upper : List (List Bytes))
       simp only [T] at hc3
       omega
 
-/-- Reference histories for `midHonest n k`. -/
-def midHistories {n : ℕ} (k : MidKey n) (π : Equiv.Perm KeccakState) :
-    Histories n (n * treeCalls) signCalls verifyCalls π (midHonest n k) where
-  key := (List.finRange n).flatMap fun u ↦ trace π (treeFromStarts (k.1 u).toList (k.2.2 u))
+/-- Reference histories for `midHonest b n k`. -/
+def midHistories (b : Fin (H + 1)) {n : ℕ} (k : MidKey n) (π : Equiv.Perm KeccakState) :
+    Histories n (n * treeCalls) signCalls verifyCalls π (midHonest b n k) where
+  key := (List.finRange n).flatMap fun u ↦
+    trace π (treeFromStarts b (k.1 u).toList (k.2.2.1 u) (k.2.2.2 u))
   sign u r :=
-    let t := Spec.runFixed π (treeFromStarts (k.1 u).toList (k.2.2 u))
-    trace π (midSign (k.1 u).toList (k.2.1 u).toList t.1 t.2 (k.2.2 u) r.1 r.2)
+    let t := Spec.runFixed π (treeFromStarts b (k.1 u).toList (k.2.2.1 u) (k.2.2.2 u))
+    trace π (midSign b (k.1 u).toList (k.2.1 u).toList t.1 t.2 (k.2.2.1 u) r.1 r.2)
   verify f :=
-    let root := (Spec.runFixed π (treeFromStarts (k.1 f.1).toList (k.2.2 f.1))).1
+    let root := (Spec.runFixed π (treeFromStarts b (k.1 f.1).toList (k.2.2.1 f.1) (k.2.2.2 f.1))).1
     trace π (Spec.verify ((k.1 f.1).toList ++ root) f.2.1.toList f.2.2)
   key_length := by
     rw [List.length_flatMap]
-    have hmap : ((List.finRange n).map fun u ↦
-        (trace π (treeFromStarts (k.1 u).toList (k.2.2 u))).length) =
-        (List.finRange n).map (fun _ ↦ treeCalls) := by
-      refine List.map_congr_left fun u _ ↦ ?_
-      exact (trace_length_of_runs π (runs_treeFromStarts (k.2.2 u) (by simp))).2
-    rw [hmap, Spec.Calls.sum_map_const, List.length_finRange]
+    calc ((List.finRange n).map fun u ↦
+            (trace π (treeFromStarts b (k.1 u).toList (k.2.2.1 u) (k.2.2.2 u))).length).sum
+        ≤ ((List.finRange n).map (fun _ ↦ treeCalls)).sum :=
+          List.sum_le_sum fun u _ ↦
+            (trace_length_of_runs π (runs_treeFromStarts b (k.2.2.1 u) (k.2.2.2 u) (by simp))).2
+      _ = n * treeCalls := by rw [Spec.Calls.sum_map_const, List.length_finRange]
   sign_length u r := by
     have htr := trace_length_of_runs π
-      (runs_treeFromStarts (P := (k.1 u).toList) (k.2.2 u) Vector.length_toList)
+      (runs_treeFromStarts b (P := (k.1 u).toList) (k.2.2.1 u) (k.2.2.2 u) Vector.length_toList)
     exact trace_length_of_runs π
-      (runs_midSign (P := (k.1 u).toList) (prf := (k.2.1 u).toList) _ (k.2.2 u) r.1 r.2
+      (runs_midSign b (P := (k.1 u).toList) (prf := (k.2.1 u).toList) _ (k.2.2.1 u) r.1 r.2
         Vector.length_toList Vector.length_toList htr.1)
   verify_length f :=
     (trace_length_of_runs π (Spec.Calls.runs_verify _ _ _)).1
   pk τ hkey := funext fun u ↦ by
-    have hu : Preserves π τ (trace π (treeFromStarts (k.1 u).toList (k.2.2 u))) :=
+    have hu : Preserves π τ (trace π (treeFromStarts b (k.1 u).toList (k.2.2.1 u) (k.2.2.2 u))) :=
       fun t ht ↦ hkey t (List.mem_flatMap.2 ⟨u, List.mem_finRange u, ht⟩)
     simp only [midHonest, trace_preserves π τ _ hu]
   signed u r τ hkey hsig := by
-    have hu : Preserves π τ (trace π (treeFromStarts (k.1 u).toList (k.2.2 u))) :=
+    have hu : Preserves π τ (trace π (treeFromStarts b (k.1 u).toList (k.2.2.1 u) (k.2.2.2 u))) :=
       fun t ht ↦ hkey t (List.mem_flatMap.2 ⟨u, List.mem_finRange u, ht⟩)
     have htree := trace_preserves π τ _ hu
     simp only [midHonest]
     rw [← htree]
     exact trace_preserves π τ _ hsig
   checked f τ hkey hver := by
-    have hu : Preserves π τ (trace π (treeFromStarts (k.1 f.1).toList (k.2.2 f.1))) :=
+    have hu : Preserves π τ (trace π (treeFromStarts b (k.1 f.1).toList (k.2.2.1 f.1) (k.2.2.2 f.1))) :=
       fun t ht ↦ hkey t (List.mem_flatMap.2 ⟨f.1, List.mem_finRange f.1, ht⟩)
     have htree := trace_preserves π τ _ hu
     simp only [midHonest]
     rw [← htree]
     exact trace_preserves π τ _ hver
 
-/-- Reference histories for `detachedHonest n k`. -/
-def detachedHistories {n : ℕ} (k : DetachedKey n) (π : Equiv.Perm KeccakState) :
-    Histories n (n * treeCalls) signCalls verifyCalls π (detachedHonest n k) where
-  key := (List.finRange n).flatMap fun u ↦ trace π (treeFromStarts (k.1 u).toList (k.2.1 u))
+/-- Reference histories for `detachedHonest b n k`. -/
+def detachedHistories (b : Fin (H + 1)) {n : ℕ} (k : DetachedKey n) (π : Equiv.Perm KeccakState) :
+    Histories n (n * treeCalls) signCalls verifyCalls π (detachedHonest b n k) where
+  key := (List.finRange n).flatMap fun u ↦
+    trace π (treeFromStarts b (k.1 u).toList (k.2.1 u) (k.2.2.1 u))
   sign u r :=
-    let t := Spec.runFixed π (treeFromStarts (k.1 u).toList (k.2.1 u))
-    trace π (detachedSign (k.1 u).toList t.1 t.2 (k.2.1 u) (k.2.2 u r.1 r.2) r.1 r.2)
+    let t := Spec.runFixed π (treeFromStarts b (k.1 u).toList (k.2.1 u) (k.2.2.1 u))
+    trace π (detachedSign b (k.1 u).toList t.1 t.2 (k.2.1 u) (k.2.2.2 u r.1 r.2) r.1 r.2)
   verify f :=
-    let root := (Spec.runFixed π (treeFromStarts (k.1 f.1).toList (k.2.1 f.1))).1
+    let root := (Spec.runFixed π (treeFromStarts b (k.1 f.1).toList (k.2.1 f.1) (k.2.2.1 f.1))).1
     trace π (Spec.verify ((k.1 f.1).toList ++ root) f.2.1.toList f.2.2)
   key_length := by
     rw [List.length_flatMap]
-    have hmap : ((List.finRange n).map fun u ↦
-        (trace π (treeFromStarts (k.1 u).toList (k.2.1 u))).length) =
-        (List.finRange n).map (fun _ ↦ treeCalls) := by
-      refine List.map_congr_left fun u _ ↦ ?_
-      exact (trace_length_of_runs π (runs_treeFromStarts (k.2.1 u) (by simp))).2
-    rw [hmap, Spec.Calls.sum_map_const, List.length_finRange]
+    calc ((List.finRange n).map fun u ↦
+            (trace π (treeFromStarts b (k.1 u).toList (k.2.1 u) (k.2.2.1 u))).length).sum
+        ≤ ((List.finRange n).map (fun _ ↦ treeCalls)).sum :=
+          List.sum_le_sum fun u _ ↦
+            (trace_length_of_runs π (runs_treeFromStarts b (k.2.1 u) (k.2.2.1 u) (by simp))).2
+      _ = n * treeCalls := by rw [Spec.Calls.sum_map_const, List.length_finRange]
   sign_length u r := by
     have htr := trace_length_of_runs π
-      (runs_treeFromStarts (P := (k.1 u).toList) (k.2.1 u) Vector.length_toList)
+      (runs_treeFromStarts b (P := (k.1 u).toList) (k.2.1 u) (k.2.2.1 u) Vector.length_toList)
     exact trace_length_of_runs π
-      (runs_detachedSign (P := (k.1 u).toList) _ (k.2.1 u) _ r.1 r.2
+      (runs_detachedSign b (P := (k.1 u).toList) _ (k.2.1 u) _ r.1 r.2
         Vector.length_toList htr.1)
   verify_length f :=
     (trace_length_of_runs π (Spec.Calls.runs_verify _ _ _)).1
   pk τ hkey := funext fun u ↦ by
-    have hu : Preserves π τ (trace π (treeFromStarts (k.1 u).toList (k.2.1 u))) :=
+    have hu : Preserves π τ (trace π (treeFromStarts b (k.1 u).toList (k.2.1 u) (k.2.2.1 u))) :=
       fun t ht ↦ hkey t (List.mem_flatMap.2 ⟨u, List.mem_finRange u, ht⟩)
     simp only [detachedHonest, trace_preserves π τ _ hu]
   signed u r τ hkey hsig := by
-    have hu : Preserves π τ (trace π (treeFromStarts (k.1 u).toList (k.2.1 u))) :=
+    have hu : Preserves π τ (trace π (treeFromStarts b (k.1 u).toList (k.2.1 u) (k.2.2.1 u))) :=
       fun t ht ↦ hkey t (List.mem_flatMap.2 ⟨u, List.mem_finRange u, ht⟩)
     have htree := trace_preserves π τ _ hu
     simp only [detachedHonest]
     rw [← htree]
     exact trace_preserves π τ _ hsig
   checked f τ hkey hver := by
-    have hu : Preserves π τ (trace π (treeFromStarts (k.1 f.1).toList (k.2.1 f.1))) :=
+    have hu : Preserves π τ (trace π (treeFromStarts b (k.1 f.1).toList (k.2.1 f.1) (k.2.2.1 f.1))) :=
       fun t ht ↦ hkey t (List.mem_flatMap.2 ⟨f.1, List.mem_finRange f.1, ht⟩)
     have htree := trace_preserves π τ _ hu
     simp only [detachedHonest]

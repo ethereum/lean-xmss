@@ -811,31 +811,31 @@ theorem tsum_countPot_mixRandomizerAux_eq {m : ℕ}
         exact tsum_countPot_mixRandomizerAux_eq π P root e msg w E sel hdisj attempts (c + 1) _
 
 /-- `evalTries` is bounded by `wt ρ` whenever the continuation `K` is bounded by `wt`. -/
-theorem evalTries_le_wt {n m : ℕ} (cfg : RunCfg) (A : ℕ) (isFresh : Bool)
+theorem evalTries_le_wt (b : Fin (H + 1)) {n m : ℕ} (cfg : RunCfg) (A : ℕ) (isFresh : Bool)
     (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
-    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word)
+    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
     (W_tree : Hw QuantumBridge.X QuantumBridge.Z)
     (u : Fin n) (r : Req) (w : Word) (E : QReg)
     (K : Option (Bytes × List ℕ) →
       SubState (QReg.of (QReg.of (U × E) × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) → ℝ≥0∞)
     (hK : ∀ res σ, K res σ ≤ wt σ) :
     ∀ (rem c : ℕ) (ρ : SubState (QReg.of (QReg.of (U × E) × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0)))),
-      evalTries (m := m) cfg A isFresh t₀ π P starts W_tree u r w E K rem c ρ ≤ wt ρ
+      evalTries (m := m) b cfg A isFresh t₀ π P starts surr W_tree u r w E K rem c ρ ≤ wt ρ
   | 0, c, ρ => by
       dsimp only [evalTries]
       split_ifs
       · exact zero_le
       · let d := (mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
           (frameComp E (mixRandomizerAux (S := Unit) (M' := Unit) (m := m) π (P u)
-            (rootVal (spongePerm t₀ π) (P u) (starts u)) r.1.val r.2 (Spec.toNat w.toList) (A - c) c))
+            (rootVal b (spongePerm t₀ π) (P u) (starts u) (surr u)) r.1.val r.2 (Spec.toNat w.toList) (A - c) c))
         let d0 := leafInst d
         have hpost (res : Option (Bytes × List ℕ)) :
             d.post ρ ⟨QReg.of (U × E), ⟨rfl, res⟩⟩ = d0.post ρ res := (post_leafInst d ρ res).symm
         refine (tsum_le_tsum fun res ↦ by rw [hpost res]; exact hK res _).trans (tsum_wt_post_le d0 ρ)
   | rem + 1, c, ρ => by
       dsimp only [evalTries]
-      let x_c := digitsBlock (P u) (rootVal (spongePerm t₀ π) (P u) (starts u)) r.1 r.2 (shiftWord w c)
+      let x_c := digitsBlock (P u) (rootVal b (spongePerm t₀ π) (P u) (starts u) (surr u)) r.1 r.2 (shiftWord w c)
       have hwtK : (∑ ok : Option QuantumBridge.Z,
           wt ((readOptInst (QReg.of (U × E)) (.readK x_c fun m' _ ↦ m')).post ρ ok)) ≤ wt ρ := by
         have h := tsum_wt_post_le (readOptInst (QReg.of (U × E)) (.readK x_c fun m' _ ↦ m')) ρ
@@ -861,13 +861,13 @@ theorem evalTries_le_wt {n m : ℕ} (cfg : RunCfg) (A : ℕ) (isFresh : Bool)
       · rw [ite_eq_left hsum]
         exact (hK _ _).trans (wt_optRetain_le _ _ _)
       · rw [ite_eq_right hsum]
-        exact evalTries_le_wt cfg A isFresh t₀ π P starts W_tree u r w E K hK rem (c + 1) _
+        exact evalTries_le_wt b cfg A isFresh t₀ π P starts surr W_tree u r w E K hK rem (c + 1) _
 
 /-- `evalRun` is bounded by `wt ρ` whenever the leaf functional `F` is bounded by `wt`. -/
-theorem evalRun_le_wt {n m : ℕ} {α : Type} (cfg : RunCfg) (L A : ℕ)
+theorem evalRun_le_wt (b : Fin (H + 1)) {n m : ℕ} {α : Type} (cfg : RunCfg) (L A : ℕ)
     (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
-    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word)
+    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
     (W_tree : Hw QuantumBridge.X QuantumBridge.Z)
     (F : Option α → SlotMemo n →
       SubState (QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) → ℝ≥0∞)
@@ -876,7 +876,7 @@ theorem evalRun_le_wt {n m : ℕ} {α : Type} (cfg : RunCfg) (L A : ℕ)
       (x : QuantumComp LocalSig.instruments.{0} (spec (Rpm m) n) (QuantumComp₂.Leaf U (Option α)) B)
       (sm : SlotMemo n)
       (ρ : SubState (QReg.of (B × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0)))),
-      evalRun (m := m) cfg L A t₀ π P starts W_tree F x sm ρ ≤ wt ρ := by
+      evalRun (m := m) b cfg L A t₀ π P starts surr W_tree F x sm ρ ≤ wt ρ := by
   intro B x
   induction x using QuantumComp.inductionOn with
   | pure C v =>
@@ -900,7 +900,7 @@ theorem evalRun_le_wt {n m : ℕ} {α : Type} (cfg : RunCfg) (L A : ℕ)
           exact (ih () sm _).trans (wt_layerBlock_le π d E ℓ ρ)
       | sign u r =>
           rw [evalRun_queryBind_sign]
-          refine (avg_mono fun w ↦ (evalTries_le_wt (m := m) cfg A _ t₀ π P starts W_tree u r w E _
+          refine (avg_mono fun w ↦ (evalTries_le_wt (m := m) b cfg A _ t₀ π P starts surr W_tree u r w E _
             (fun res σ ↦ ih _ _ σ) L 0 _).trans (wt_optRetain_le _ _ _)).trans ?_
           rw [avg_const]
           exact (wt_relabel_eq (B := QReg.of (U × E)) (D := QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0)) ℓ ρ).le
@@ -1618,14 +1618,14 @@ private theorem avg_diagMass_clearWindowSet_compl_le {n : ℕ} {A : QReg}
 /-- Helper for Cut 1 inside `evalTries`: `cfgUncut` and `cfgWin` run the exact same tries
 with `cutK' = cutH = cutPre = dropTail = false`, preserving linear credit in `(wt, countPot sel)`
 whenever `sel` is disjoint from `(P u, roots u, r.1, r.2)`. -/
-private theorem evalTries_uncut_vs_win {n m : ℕ} (A_cap : ℕ) (isFresh : Bool)
+private theorem evalTries_uncut_vs_win (b : Fin (H + 1)) {n m : ℕ} (A_cap : ℕ) (isFresh : Bool)
     (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
-    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word)
+    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
     (W_tree : Hw QuantumBridge.X QuantumBridge.Z)
     (u : Fin n) (r : Req) (w : Word) (E : QReg)
     (sel : QuantumBridge.X → Prop)
-    (hdisj : ∀ R : Word, ¬sel (digitsBlock (P u) (rootVal (spongePerm t₀ π) (P u) (starts u)) r.1 r.2 R))
+    (hdisj : ∀ R : Word, ¬sel (digitsBlock (P u) (rootVal b (spongePerm t₀ π) (P u) (starts u) (surr u)) r.1 r.2 R))
     (A_wt B_cp : ℝ≥0∞)
     (K1 K2 : Option (Bytes × List ℕ) →
       SubState (QReg.of (QReg.of (U × E) × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) → ℝ≥0∞)
@@ -1636,15 +1636,15 @@ private theorem evalTries_uncut_vs_win {n m : ℕ} (A_cap : ℕ) (isFresh : Bool
       (ρ σ : SubState (QReg.of (QReg.of (U × E) × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))))
       (ε : ℝ≥0∞),
       Twin ρ σ ε →
-      evalTries (m := m) cfgUncut A_cap isFresh t₀ π P starts W_tree u r w E K1 rem c ρ ^ (2⁻¹ : ℝ) ≤
-        evalTries (m := m) cfgWin A_cap isFresh t₀ π P starts W_tree u r w E K2 rem c σ ^ (2⁻¹ : ℝ) +
+      evalTries (m := m) b cfgUncut A_cap isFresh t₀ π P starts surr W_tree u r w E K1 rem c ρ ^ (2⁻¹ : ℝ) ≤
+        evalTries (m := m) b cfgWin A_cap isFresh t₀ π P starts surr W_tree u r w E K2 rem c σ ^ (2⁻¹ : ℝ) +
         (ε + (A_wt * wt ρ + B_cp * countPot sel ρ.matrix)) ^ (2⁻¹ : ℝ)
   | 0, c, ρ, σ, ε, htw => by
       dsimp only [evalTries, cfgUncut, cfgWin]
       simp only [Bool.false_eq_true, ↓reduceIte]
       let d := (mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
         (frameComp E (mixRandomizerAux (S := Unit) (M' := Unit) (m := m) π (P u)
-          (rootVal (spongePerm t₀ π) (P u) (starts u)) r.1.val r.2 (Spec.toNat w.toList) (A_cap - c) c))
+          (rootVal b (spongePerm t₀ π) (P u) (starts u) (surr u)) r.1.val r.2 (Spec.toNat w.toList) (A_cap - c) c))
       let d0 := leafInst d
       have hpost (τ : SubState (QReg.of (QReg.of (U × E) × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))))
           (res : Option (Bytes × List ℕ)) :
@@ -1664,14 +1664,14 @@ private theorem evalTries_uncut_vs_win {n m : ℕ} (A_cap : ℕ) (isFresh : Bool
         tsum_wt_post_le d0 ρ
       have hcp_sum : (∑' res : Option (Bytes × List ℕ),
           countPot sel (d.post ρ ⟨QReg.of (U × E), ⟨rfl, res⟩⟩).matrix) = countPot sel ρ.matrix :=
-        tsum_countPot_mixRandomizerAux_eq π (P u) (rootVal (spongePerm t₀ π) (P u) (starts u))
+        tsum_countPot_mixRandomizerAux_eq π (P u) (rootVal b (spongePerm t₀ π) (P u) (starts u) (surr u))
           r.1 r.2 w E sel hdisj (A_cap - c) c ρ
       rw [hcp_sum]
       exact add_le_add he (add_le_add (mul_le_mul_right hwt_sum _) le_rfl)
   | rem + 1, c, ρ, σ, ε, htw => by
       dsimp only [evalTries, cfgUncut, cfgWin, optRetain]
       simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-      let x_c := digitsBlock (P u) (rootVal (spongePerm t₀ π) (P u) (starts u)) r.1 r.2 (shiftWord w c)
+      let x_c := digitsBlock (P u) (rootVal b (spongePerm t₀ π) (P u) (starts u) (surr u)) r.1 r.2 (shiftWord w c)
       refine (Twin.paired_sum_credit (readOptInst (QReg.of (U × E)) (.readK x_c fun m' _ ↦ m')) htw
         (fun ok ↦ A_wt * wt ((readOptInst (QReg.of (U × E)) (.readK x_c fun m' _ ↦ m')).post ρ ok) +
           B_cp * countPot sel ((readOptInst (QReg.of (U × E)) (.readK x_c fun m' _ ↦ m')).post ρ ok).matrix)
@@ -1692,7 +1692,7 @@ private theorem evalTries_uncut_vs_win {n m : ℕ} (A_cap : ℕ) (isFresh : Bool
             · rw [ite_eq_left hsum, ite_eq_left hsum]
               exact hK _ _ _ e3 ht3
             · rw [ite_eq_right hsum, ite_eq_right hsum]
-              exact evalTries_uncut_vs_win A_cap isFresh t₀ π P starts W_tree u r w E sel hdisj
+              exact evalTries_uncut_vs_win b A_cap isFresh t₀ π P starts surr W_tree u r w E sel hdisj
                 A_wt B_cp K1 K2 hK rem (c + 1) _ _ e3 ht3
           · rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum,
                 sum_countPot_readOptInst_h_eq]
@@ -1800,10 +1800,10 @@ private theorem evalRun_cut1_win_sign_calc {n m : ℕ} {A E : QReg} (L : ℕ)
 /-- **Cut 1 (`cfgUncut → cfgWin`)**: projecting every signing request onto `clearWindowSet` adds
 at most `(L / 2^160) * (countK (unsignedUEM seen) W_tree.2.1 * wt + countPot (unsignedUEM seen) + 6 m q * wt)`
 to the squared Twin error. -/
-theorem evalRun_cut1_win {n m : ℕ} {α : Type} (L A_cap : ℕ)
+theorem evalRun_cut1_win (b : Fin (H + 1)) {n m : ℕ} {α : Type} (L A_cap : ℕ)
     (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
-    (P : Fin n → Word) (hP : GoodP P) (starts : Fin n → Idx → Fin V → Word)
+    (P : Fin n → Word) (hP : GoodP P) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
     (W_tree : Hw QuantumBridge.X QuantumBridge.Z)
     (F : Option α → SlotMemo n →
       SubState (QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) → ℝ≥0∞)
@@ -1814,15 +1814,15 @@ theorem evalRun_cut1_win {n m : ℕ} {α : Type} (L A_cap : ℕ)
       (_ : IFreeM.IsChargeBound x (charge directPort) q)
       (ρ σ : SubState (QReg.of (B × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))))
       (ε : ℝ≥0∞) (_ : Twin ρ σ ε),
-      let roots := fun u' ↦ rootVal (spongePerm t₀ π) (P u') (starts u')
-      evalRun (m := m) cfgUncut L A_cap t₀ π P starts W_tree F x sm ρ ^ (2⁻¹ : ℝ) ≤
-        evalRun (m := m) cfgWin L A_cap t₀ π P starts W_tree F x sm σ ^ (2⁻¹ : ℝ) +
+      let roots := fun u' ↦ rootVal b (spongePerm t₀ π) (P u') (starts u') (surr u')
+      evalRun (m := m) b cfgUncut L A_cap t₀ π P starts surr W_tree F x sm ρ ^ (2⁻¹ : ℝ) ≤
+        evalRun (m := m) b cfgWin L A_cap t₀ π P starts surr W_tree F x sm σ ^ (2⁻¹ : ℝ) +
         (ε + (L : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹ *
           ((countK (unsignedUEM P roots seen) W_tree.2.1 : ℝ≥0∞) * wt ρ +
            countPot (unsignedUEM P roots seen) ρ.matrix +
            ((6 * m * q : ℕ) : ℝ≥0∞) * wt ρ)) ^ (2⁻¹ : ℝ)
   | B, x, seen, hfresh, sm, q, hq, ρ, σ, ε, htw => by
-      let roots := fun u' ↦ rootVal (spongePerm t₀ π) (P u') (starts u')
+      let roots := fun u' ↦ rootVal b (spongePerm t₀ π) (P u') (starts u') (surr u')
       let cWin : ℝ≥0∞ := (L : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹
       induction x using QuantumComp.inductionOn generalizing seen sm q ε with
       | pure A v =>
@@ -1835,7 +1835,7 @@ theorem evalRun_cut1_win {n m : ℕ} {α : Type} (L A_cap : ℕ)
           let dF : DSubInstrument (QReg.of (A × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) Ω
               (fun ω ↦ (QReg.of (nextO ω × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))).carrier) :=
             ins.frame (QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))
-          change (∑' ω : Ω, evalRun (m := m) cfgUncut L A_cap t₀ π P starts W_tree F (next ω) sm (dF.post ρ ω)) ^ (2⁻¹ : ℝ) ≤ _
+          change (∑' ω : Ω, evalRun (m := m) b cfgUncut L A_cap t₀ π P starts surr W_tree F (next ω) sm (dF.post ρ ω)) ^ (2⁻¹ : ℝ) ≤ _
           refine (Twin.paired_credit dF htw
             (fun ω ↦ cWin * ((countK (unsignedUEM P roots seen) W_tree.2.1 : ℝ≥0∞) *
                 wt (A := QReg.of (nextO ω × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) (dF.post ρ ω) +
@@ -1905,25 +1905,25 @@ theorem evalRun_cut1_win {n m : ℕ} {α : Type} (L A_cap : ℕ)
               let σ0 := dRel.post σ ()
               have htw0 : Twin ρ0 σ0 ε := Twin.post_unique dRel htw ()
               have hper_w (w : Word) :
-                  evalTries (m := m) cfgUncut A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts W_tree u r w E
-                    (fun res ρ_end ↦ evalRun (m := m) cfgUncut L A_cap t₀ π P starts W_tree F
-                      (next (res.map fun p ↦ assembleSig t₀ π P starts u r.1 p.1 p.2))
+                  evalTries (m := m) b cfgUncut A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts surr W_tree u r w E
+                    (fun res ρ_end ↦ evalRun (m := m) b cfgUncut L A_cap t₀ π P starts surr W_tree F
+                      (next (res.map fun p ↦ assembleSig b t₀ π P starts surr u r.1 p.1 p.2))
                       (updateSlotMemo sm u r.1 r.2 res) ρ_end)
                     L 0 ρ0 ^ (2⁻¹ : ℝ) ≤
-                  evalTries (m := m) cfgWin A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts W_tree u r w E
-                    (fun res ρ_end ↦ evalRun (m := m) cfgWin L A_cap t₀ π P starts W_tree F
-                      (next (res.map fun p ↦ assembleSig t₀ π P starts u r.1 p.1 p.2))
+                  evalTries (m := m) b cfgWin A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts surr W_tree u r w E
+                    (fun res ρ_end ↦ evalRun (m := m) b cfgWin L A_cap t₀ π P starts surr W_tree F
+                      (next (res.map fun p ↦ assembleSig b t₀ π P starts surr u r.1 p.1 p.2))
                       (updateSlotMemo sm u r.1 r.2 res) ρ_end)
                     L 0 (Window.retain (liftHwSet (A := QReg.of (U × E)) (clearWindowSet P roots W_tree u r.1 r.2 L w)) σ0) ^ (2⁻¹ : ℝ) +
                   ((ε + diagMass (liftHwSet (A := QReg.of (U × E)) (clearWindowSet P roots W_tree u r.1 r.2 L w))ᶜ ρ0.matrix) +
                     (cWin * ((countK sel_rem W_tree.2.1 : ℝ≥0∞) + ((6 * m * q : ℕ) : ℝ≥0∞)) * wt ρ0 +
                      cWin * countPot sel_rem ρ0.matrix)) ^ (2⁻¹ : ℝ) := by
                 have htw_w := htw0.retain (liftHwSet (A := QReg.of (U × E)) (clearWindowSet P roots W_tree u r.1 r.2 L w))
-                refine evalTries_uncut_vs_win A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts W_tree u r w E
+                refine evalTries_uncut_vs_win b A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts surr W_tree u r w E
                   sel_rem (fun R h ↦ hdisj_sr _ ⟨⟨R, rfl⟩, h⟩)
                   (cWin * ((countK sel_rem W_tree.2.1 : ℝ≥0∞) + ((6 * m * q : ℕ) : ℝ≥0∞))) cWin _ _
                   (fun res ρ' σ' e' ht' ↦ ?_) L 0 ρ0 _ _ htw_w
-                have hih := ih (res.map fun p ↦ assembleSig t₀ π P starts u r.1 p.1 p.2) seen'
+                have hih := ih (res.map fun p ↦ assembleSig b t₀ π P starts surr u r.1 p.1 p.2) seen'
                   (hfresh.2 ⟨_⟩) (updateSlotMemo sm u r.1 r.2 res) q
                   (by simpa [charge, directPort, QuantumComp.toIPFunctor, QuantumComp.onDown, QuantumComp.Cmd.next] using hq'.2 ⟨_⟩) ρ' σ' e' ht'
                 refine hih.trans (add_le_add le_rfl (ENNReal.rpow_le_rpow (le_of_eq ?_) (by norm_num)))
@@ -2054,10 +2054,10 @@ private theorem sum_diagMass_emptyK'Set_compl_le {A : QReg}
     exact_mod_cast hc
 
 /-- Helper for Cut 2 inside `evalTries` (`cfgWin → cfgFreshK'`). -/
-private theorem evalTries_win_vs_freshK' {n m : ℕ} (L A_cap : ℕ) (hL160 : L ≤ 2 ^ 160) (isFresh : Bool)
+private theorem evalTries_win_vs_freshK' (b : Fin (H + 1)) {n m : ℕ} (L A_cap : ℕ) (hL160 : L ≤ 2 ^ 160) (isFresh : Bool)
     (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (hπ : PermGood π 18)
-    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word)
+    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
     (W_tree : Hw QuantumBridge.X QuantumBridge.Z)
     (u : Fin n) (r : Req) (w : Word) (E : QReg)
     (G_max : ℕ) (A_wt : ℝ≥0∞)
@@ -2071,10 +2071,10 @@ private theorem evalTries_win_vs_freshK' {n m : ℕ} (L A_cap : ℕ) (hL160 : L 
       (ρ σ : SubState (QReg.of (QReg.of (U × E) × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))))
       (_hsupp : SupportedW W_tree G_cur ρ)
       (_hclr : QuerySupportedOn (fun p : (U × E) × HwReg QuantumBridge.X QuantumBridge.Z M0 ↦ p.2)
-        (ClearFrom P (fun u' ↦ rootVal (spongePerm t₀ π) (P u') (starts u')) W_tree u r.1 r.2 L c w) ρ.matrix)
+        (ClearFrom P (fun u' ↦ rootVal b (spongePerm t₀ π) (P u') (starts u') (surr u')) W_tree u r.1 r.2 L c w) ρ.matrix)
       (ε : ℝ≥0∞) (_htw : Twin ρ σ ε),
-      evalTries (m := m) cfgWin A_cap isFresh t₀ π P starts W_tree u r w E K1 rem c ρ ^ (2⁻¹ : ℝ) ≤
-        evalTries (m := m) cfgFreshK' A_cap isFresh t₀ π P starts W_tree u r w E K2 rem c σ ^ (2⁻¹ : ℝ) +
+      evalTries (m := m) b cfgWin A_cap isFresh t₀ π P starts surr W_tree u r w E K1 rem c ρ ^ (2⁻¹ : ℝ) ≤
+        evalTries (m := m) b cfgFreshK' A_cap isFresh t₀ π P starts surr W_tree u r w E K2 rem c σ ^ (2⁻¹ : ℝ) +
         (ε + A_wt * wt ρ +
           (rem : ℝ≥0∞) * (((36 * (hwGrade W_tree + G_max) : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹) * wt ρ) ^ (2⁻¹ : ℝ)
   | 0, c, G_cur, _, _, hGT, ρ, σ, hsupp, _, ε, htw => by
@@ -2082,7 +2082,7 @@ private theorem evalTries_win_vs_freshK' {n m : ℕ} (L A_cap : ℕ) (hL160 : L 
       simp only [Bool.false_eq_true, ↓reduceIte, Nat.cast_zero, zero_mul, add_zero]
       let d := (mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
         (frameComp E (mixRandomizerAux (S := Unit) (M' := Unit) (m := m) π (P u)
-          (rootVal (spongePerm t₀ π) (P u) (starts u)) r.1.val r.2 (Spec.toNat w.toList) (A_cap - c) c))
+          (rootVal b (spongePerm t₀ π) (P u) (starts u) (surr u)) r.1.val r.2 (Spec.toNat w.toList) (A_cap - c) c))
       let d0 := leafInst d
       have hpost (τ : SubState (QReg.of (QReg.of (U × E) × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))))
           (res : Option (Bytes × List ℕ)) :
@@ -2092,7 +2092,7 @@ private theorem evalTries_win_vs_freshK' {n m : ℕ} (L A_cap : ℕ) (hL160 : L 
           K1 res (d.post ρ ⟨QReg.of (U × E), ⟨rfl, res⟩⟩) ^ (2⁻¹ : ℝ) ≤
           K2 res (d.post σ ⟨QReg.of (U × E), ⟨rfl, res⟩⟩) ^ (2⁻¹ : ℝ) +
             (e res + A_wt * wt (d0.post ρ res)) ^ (2⁻¹ : ℝ) := by
-        have hsp := supportedW_mixRandomizerAux (m := m) π (P u) (rootVal (spongePerm t₀ π) (P u) (starts u))
+        have hsp := supportedW_mixRandomizerAux (m := m) π (P u) (rootVal b (spongePerm t₀ π) (P u) (starts u) (surr u))
           r.1 r.2 w E (A_cap - c) c G_cur hsupp res
         rw [hpost ρ res, hpost σ res]
         exact hK res (G_cur + 3 * (A_cap - c)) _ _ _ (by rwa [← hpost ρ res]) hGT (ht res)
@@ -2103,7 +2103,7 @@ private theorem evalTries_win_vs_freshK' {n m : ℕ} (L A_cap : ℕ) (hL160 : L 
   | rem + 1, c, G_cur, hrcL, hLA, hGT, ρ, σ, hsupp, hclr, ε, htw => by
       dsimp only [evalTries, cfgWin, cfgFreshK', optRetain]
       simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-      let roots := fun u' ↦ rootVal (spongePerm t₀ π) (P u') (starts u')
+      let roots := fun u' ↦ rootVal b (spongePerm t₀ π) (P u') (starts u') (surr u')
       let x_c := digitsBlock (P u) (roots u) r.1 r.2 (shiftWord w c)
       let cK' : ℝ≥0∞ := ((36 * (hwGrade W_tree + G_max) : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹
       have hcL : c < L := by omega
@@ -2168,7 +2168,7 @@ private theorem evalTries_win_vs_freshK' {n m : ℕ} (L A_cap : ℕ) (hL160 : L 
                 (add_le_add le_rfl (ENNReal.rpow_le_rpow ?_ (by norm_num)))
               rw [add_mul]; exact add_le_add le_rfl le_self_add
             · rw [ite_eq_right hsum, ite_eq_right hsum]
-              have hih := evalTries_win_vs_freshK' (m := m) L A_cap hL160 isFresh t₀ π hπ P starts W_tree u r w E
+              have hih := evalTries_win_vs_freshK' (m := m) b L A_cap hL160 isFresh t₀ π hπ P starts surr W_tree u r w E
                 G_max A_wt K1 K2 hK rem (c + 1) (G_cur + 1 + 1 + 1) (by omega) hLA (by omega)
                 ρ3 _ hsupp3 hclr3 e3 ht3
               refine hih.trans (add_le_add le_rfl (ENNReal.rpow_le_rpow (le_of_eq ?_) (by norm_num)))
@@ -2205,10 +2205,10 @@ private theorem evalTries_win_vs_freshK' {n m : ℕ} (L A_cap : ℕ) (hL160 : L 
 
 /-- **Cut 2 (`cfgWin → cfgFreshK'`)**: projecting every try onto `emptyK'Set` adds at most
 `s * L * (36 * T_tot / 2^512) * wt ρ` to the squared Twin error. -/
-theorem evalRun_cut2_freshK' {n m : ℕ} {α : Type} (L A_cap : ℕ) (hL160 : L ≤ 2 ^ 160) (hLA : L ≤ A_cap)
+theorem evalRun_cut2_freshK' (b : Fin (H + 1)) {n m : ℕ} {α : Type} (L A_cap : ℕ) (hL160 : L ≤ 2 ^ 160) (hLA : L ≤ A_cap)
     (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (hπ : PermGood π 18)
-    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word)
+    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
     (W_tree : Hw QuantumBridge.X QuantumBridge.Z)
     (F : Option α → SlotMemo n →
       SubState (QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) → ℝ≥0∞)
@@ -2221,8 +2221,8 @@ theorem evalRun_cut2_freshK' {n m : ℕ} {α : Type} (L A_cap : ℕ) (hL160 : L 
       (_ : hwGrade W_tree + G + 6 * m * q + 3 * s * A_cap ≤ T_tot)
       (ρ σ : SubState (QReg.of (B × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))))
       (_ : SupportedW W_tree G ρ) (ε : ℝ≥0∞) (_ : Twin ρ σ ε),
-      evalRun (m := m) cfgWin L A_cap t₀ π P starts W_tree F x sm ρ ^ (2⁻¹ : ℝ) ≤
-        evalRun (m := m) cfgFreshK' L A_cap t₀ π P starts W_tree F x sm σ ^ (2⁻¹ : ℝ) +
+      evalRun (m := m) b cfgWin L A_cap t₀ π P starts surr W_tree F x sm ρ ^ (2⁻¹ : ℝ) ≤
+        evalRun (m := m) b cfgFreshK' L A_cap t₀ π P starts surr W_tree F x sm σ ^ (2⁻¹ : ℝ) +
         (ε + (s * L : ℝ≥0∞) * (((36 * T_tot : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹) * wt ρ) ^ (2⁻¹ : ℝ)
   | B, x, sm, q, s, G, hq, hs, hT, ρ, σ, hsupp, ε, htw => by
       let cK' : ℝ≥0∞ := ((36 * T_tot : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹
@@ -2238,7 +2238,7 @@ theorem evalRun_cut2_freshK' {n m : ℕ} {α : Type} (L A_cap : ℕ) (hL160 : L 
           let dF : DSubInstrument (QReg.of (A × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) Ω
               (fun ω ↦ (QReg.of (nextO ω × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))).carrier) :=
             ins.frame (QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))
-          change (∑' ω : Ω, evalRun (m := m) cfgWin L A_cap t₀ π P starts W_tree F (next ω) sm (dF.post ρ ω)) ^ (2⁻¹ : ℝ) ≤ _
+          change (∑' ω : Ω, evalRun (m := m) b cfgWin L A_cap t₀ π P starts surr W_tree F (next ω) sm (dF.post ρ ω)) ^ (2⁻¹ : ℝ) ≤ _
           refine (Twin.paired_credit dF htw
             (fun ω ↦ (s * L : ℝ≥0∞) * cK' *
               wt (A := QReg.of (nextO ω × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) (dF.post ρ ω))
@@ -2279,7 +2279,7 @@ theorem evalRun_cut2_freshK' {n m : ℕ} {α : Type} (L A_cap : ℕ) (hL160 : L 
               have hq' := (IFreeM.isChargeBound_liftBind_iff _ _ _).1 hq
               have hs' := (IFreeM.isChargeBound_liftBind_iff _ _ _).1 hs
               have hs1 : 1 ≤ s := by simpa [charge, signPort] using hs'.1
-              let roots := fun u' ↦ rootVal (spongePerm t₀ π) (P u') (starts u')
+              let roots := fun u' ↦ rootVal b (spongePerm t₀ π) (P u') (starts u') (surr u')
               let dRel : DSubInstrument (QReg.of (A × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) PUnit
                   (fun _ ↦ (QReg.of (QReg.of (U × E) × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))).carrier) :=
                 (SubInstrument.relabel (B := QReg.of (U × E)) ℓ).frame (QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))
@@ -2290,14 +2290,14 @@ theorem evalRun_cut2_freshK' {n m : ℕ} {α : Type} (L A_cap : ℕ) (hL160 : L 
               rw [evalRun_queryBind_sign, evalRun_queryBind_sign]
               simp only [cfgWin, cfgFreshK', optRetain, ↓reduceIte]
               have hper_w (w : Word) :
-                  evalTries (m := m) cfgWin A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts W_tree u r w E
-                    (fun res ρ_end ↦ evalRun (m := m) cfgWin L A_cap t₀ π P starts W_tree F
-                      (next (res.map fun p ↦ assembleSig t₀ π P starts u r.1 p.1 p.2))
+                  evalTries (m := m) b cfgWin A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts surr W_tree u r w E
+                    (fun res ρ_end ↦ evalRun (m := m) b cfgWin L A_cap t₀ π P starts surr W_tree F
+                      (next (res.map fun p ↦ assembleSig b t₀ π P starts surr u r.1 p.1 p.2))
                       (updateSlotMemo sm u r.1 r.2 res) ρ_end) L 0
                     (Window.retain (liftHwSet (A := QReg.of (U × E)) (clearWindowSet P roots W_tree u r.1 r.2 L w)) ρ0) ^ (2⁻¹ : ℝ) ≤
-                  evalTries (m := m) cfgFreshK' A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts W_tree u r w E
-                    (fun res ρ_end ↦ evalRun (m := m) cfgFreshK' L A_cap t₀ π P starts W_tree F
-                      (next (res.map fun p ↦ assembleSig t₀ π P starts u r.1 p.1 p.2))
+                  evalTries (m := m) b cfgFreshK' A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts surr W_tree u r w E
+                    (fun res ρ_end ↦ evalRun (m := m) b cfgFreshK' L A_cap t₀ π P starts surr W_tree F
+                      (next (res.map fun p ↦ assembleSig b t₀ π P starts surr u r.1 p.1 p.2))
                       (updateSlotMemo sm u r.1 r.2 res) ρ_end) L 0
                     (Window.retain (liftHwSet (A := QReg.of (U × E)) (clearWindowSet P roots W_tree u r.1 r.2 L w)) σ0) ^ (2⁻¹ : ℝ) +
                   (ε + (((s - 1 : ℕ) : ℝ≥0∞) * (L : ℝ≥0∞) * cK') * wt ρ0 +
@@ -2308,12 +2308,12 @@ theorem evalRun_cut2_freshK' {n m : ℕ} {α : Type} (L A_cap : ℕ) (hL160 : L 
                   intro p q hne
                   obtain ⟨hp, hq_m⟩ := querySupportedOn_retain_mem _ ρ0 p q hne
                   exact ⟨fun c' _ hc'L ↦ hp c' hc'L, fun c' _ hc'L ↦ hq_m c' hc'L⟩
-                have htr := evalTries_win_vs_freshK' (m := m) L A_cap hL160 (decide (sm (u, r.1) = .fresh)) t₀ π hπ
-                  P starts W_tree u r w E (G + 3 * A_cap) (((s - 1 : ℕ) : ℝ≥0∞) * (L : ℝ≥0∞) * cK') _ _
+                have htr := evalTries_win_vs_freshK' (m := m) b L A_cap hL160 (decide (sm (u, r.1) = .fresh)) t₀ π hπ
+                  P starts surr W_tree u r w E (G + 3 * A_cap) (((s - 1 : ℕ) : ℝ≥0∞) * (L : ℝ≥0∞) * cK') _ _
                   (fun res G_end ρ' σ' e' hsupp' hG_end ht' ↦ by
                     have hT_end : hwGrade W_tree + G_end + 6 * m * q + 3 * (s - 1) * A_cap ≤ T_tot := by
                       have h := Nat.sub_add_cancel hs1; nlinarith
-                    exact ih (res.map fun p ↦ assembleSig t₀ π P starts u r.1 p.1 p.2)
+                    exact ih (res.map fun p ↦ assembleSig b t₀ π P starts surr u r.1 p.1 p.2)
                       (updateSlotMemo sm u r.1 r.2 res) q (s - 1) G_end
                       (by simpa [charge, directPort, QuantumComp.toIPFunctor, QuantumComp.onDown, QuantumComp.Cmd.next] using hq'.2 ⟨_⟩)
                       (by simpa [charge, signPort, QuantumComp.toIPFunctor, QuantumComp.onDown, QuantumComp.Cmd.next] using hs'.2 ⟨_⟩) hT_end ρ' σ' hsupp' e' ht')
@@ -2461,10 +2461,10 @@ private theorem sum_diagMass_freshHSet_compl_le {A : QReg}
     exact_mod_cast hc
 
 /-- Helper for Cut 3 inside `evalTries` (`cfgFreshK' → cfgFreshH`). -/
-private theorem evalTries_freshK'_vs_freshH {n m : ℕ} (L A_cap : ℕ) (isFresh : Bool)
+private theorem evalTries_freshK'_vs_freshH (b : Fin (H + 1)) {n m : ℕ} (L A_cap : ℕ) (isFresh : Bool)
     (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
-    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word)
+    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
     (W_tree : Hw QuantumBridge.X QuantumBridge.Z)
     (u : Fin n) (r : Req) (w : Word) (E : QReg)
     (G_max : ℕ) (A_wt : ℝ≥0∞)
@@ -2477,8 +2477,8 @@ private theorem evalTries_freshK'_vs_freshH {n m : ℕ} (L A_cap : ℕ) (isFresh
       (_hGT : G_cur + 3 * (A_cap - c) ≤ G_max)
       (ρ σ : SubState (QReg.of (QReg.of (U × E) × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))))
       (_hsupp : SupportedW W_tree G_cur ρ) (ε : ℝ≥0∞) (_htw : Twin ρ σ ε),
-      evalTries (m := m) cfgFreshK' A_cap isFresh t₀ π P starts W_tree u r w E K1 rem c ρ ^ (2⁻¹ : ℝ) ≤
-        evalTries (m := m) cfgFreshH A_cap isFresh t₀ π P starts W_tree u r w E K2 rem c σ ^ (2⁻¹ : ℝ) +
+      evalTries (m := m) b cfgFreshK' A_cap isFresh t₀ π P starts surr W_tree u r w E K1 rem c ρ ^ (2⁻¹ : ℝ) ≤
+        evalTries (m := m) b cfgFreshH A_cap isFresh t₀ π P starts surr W_tree u r w E K2 rem c σ ^ (2⁻¹ : ℝ) +
         (ε + A_wt * wt ρ +
           (rem : ℝ≥0∞) * (((2 * (hwGrade W_tree + G_max) : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹) * wt ρ) ^ (2⁻¹ : ℝ)
   | 0, c, G_cur, _, _, hGT, ρ, σ, hsupp, ε, htw => by
@@ -2486,7 +2486,7 @@ private theorem evalTries_freshK'_vs_freshH {n m : ℕ} (L A_cap : ℕ) (isFresh
       simp only [Bool.false_eq_true, ↓reduceIte, Nat.cast_zero, zero_mul, add_zero]
       let d := (mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
         (frameComp E (mixRandomizerAux (S := Unit) (M' := Unit) (m := m) π (P u)
-          (rootVal (spongePerm t₀ π) (P u) (starts u)) r.1.val r.2 (Spec.toNat w.toList) (A_cap - c) c))
+          (rootVal b (spongePerm t₀ π) (P u) (starts u) (surr u)) r.1.val r.2 (Spec.toNat w.toList) (A_cap - c) c))
       let d0 := leafInst d
       have hpost (τ : SubState (QReg.of (QReg.of (U × E) × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))))
           (res : Option (Bytes × List ℕ)) :
@@ -2496,7 +2496,7 @@ private theorem evalTries_freshK'_vs_freshH {n m : ℕ} (L A_cap : ℕ) (isFresh
           K1 res (d.post ρ ⟨QReg.of (U × E), ⟨rfl, res⟩⟩) ^ (2⁻¹ : ℝ) ≤
           K2 res (d.post σ ⟨QReg.of (U × E), ⟨rfl, res⟩⟩) ^ (2⁻¹ : ℝ) +
             (e res + A_wt * wt (d0.post ρ res)) ^ (2⁻¹ : ℝ) := by
-        have hsp := supportedW_mixRandomizerAux (m := m) π (P u) (rootVal (spongePerm t₀ π) (P u) (starts u))
+        have hsp := supportedW_mixRandomizerAux (m := m) π (P u) (rootVal b (spongePerm t₀ π) (P u) (starts u) (surr u))
           r.1 r.2 w E (A_cap - c) c G_cur hsupp res
         rw [hpost ρ res, hpost σ res]
         exact hK res (G_cur + 3 * (A_cap - c)) _ _ _ (by rwa [← hpost ρ res]) hGT (ht res)
@@ -2507,7 +2507,7 @@ private theorem evalTries_freshK'_vs_freshH {n m : ℕ} (L A_cap : ℕ) (isFresh
   | rem + 1, c, G_cur, hrcL, hLA, hGT, ρ, σ, hsupp, ε, htw => by
       dsimp only [evalTries, cfgFreshK', cfgFreshH, optRetain]
       simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-      let roots := fun u' ↦ rootVal (spongePerm t₀ π) (P u') (starts u')
+      let roots := fun u' ↦ rootVal b (spongePerm t₀ π) (P u') (starts u') (surr u')
       let x_c := digitsBlock (P u) (roots u) r.1 r.2 (shiftWord w c)
       let cH : ℝ≥0∞ := ((2 * (hwGrade W_tree + G_max) : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹
       refine (Twin.paired_sum_credit (readOptInst (QReg.of (U × E)) (.readK x_c fun m' _ ↦ m')) htw
@@ -2547,7 +2547,7 @@ private theorem evalTries_freshK'_vs_freshH {n m : ℕ} (L A_cap : ℕ) (isFresh
                 (add_le_add le_rfl (ENNReal.rpow_le_rpow ?_ (by norm_num)))
               rw [add_mul]; exact add_le_add le_rfl le_self_add
             · rw [ite_eq_right hsum, ite_eq_right hsum]
-              have hih := evalTries_freshK'_vs_freshH (m := m) L A_cap isFresh t₀ π P starts W_tree u r w E
+              have hih := evalTries_freshK'_vs_freshH (m := m) b L A_cap isFresh t₀ π P starts surr W_tree u r w E
                 G_max A_wt K1 K2 hK rem (c + 1) (G_cur + 1 + 1 + 1) (by omega) hLA (by omega)
                 ρ3 _ hsupp3 e3 ht3
               refine hih.trans (add_le_add le_rfl (ENNReal.rpow_le_rpow (le_of_eq ?_) (by norm_num)))
@@ -2594,10 +2594,10 @@ private theorem evalTries_freshK'_vs_freshH {n m : ℕ} (L A_cap : ℕ) (isFresh
 
 /-- **Cut 3 (`cfgFreshK' → cfgFreshH`)**: projecting every try onto `freshHSet` adds at most
 `s * L * (2 * T_tot / 2^512) * wt ρ` to the squared Twin error. -/
-theorem evalRun_cut3_freshH {n m : ℕ} {α : Type} (L A_cap : ℕ) (hLA : L ≤ A_cap)
+theorem evalRun_cut3_freshH (b : Fin (H + 1)) {n m : ℕ} {α : Type} (L A_cap : ℕ) (hLA : L ≤ A_cap)
     (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
-    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word)
+    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
     (W_tree : Hw QuantumBridge.X QuantumBridge.Z)
     (F : Option α → SlotMemo n →
       SubState (QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) → ℝ≥0∞)
@@ -2610,8 +2610,8 @@ theorem evalRun_cut3_freshH {n m : ℕ} {α : Type} (L A_cap : ℕ) (hLA : L ≤
       (_ : hwGrade W_tree + G + 6 * m * q + 3 * s * A_cap ≤ T_tot)
       (ρ σ : SubState (QReg.of (B × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))))
       (_ : SupportedW W_tree G ρ) (ε : ℝ≥0∞) (_ : Twin ρ σ ε),
-      evalRun (m := m) cfgFreshK' L A_cap t₀ π P starts W_tree F x sm ρ ^ (2⁻¹ : ℝ) ≤
-        evalRun (m := m) cfgFreshH L A_cap t₀ π P starts W_tree F x sm σ ^ (2⁻¹ : ℝ) +
+      evalRun (m := m) b cfgFreshK' L A_cap t₀ π P starts surr W_tree F x sm ρ ^ (2⁻¹ : ℝ) ≤
+        evalRun (m := m) b cfgFreshH L A_cap t₀ π P starts surr W_tree F x sm σ ^ (2⁻¹ : ℝ) +
         (ε + (s * L : ℝ≥0∞) * (((2 * T_tot : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹) * wt ρ) ^ (2⁻¹ : ℝ)
   | B, x, sm, q, s, G, hq, hs, hT, ρ, σ, hsupp, ε, htw => by
       let cH : ℝ≥0∞ := ((2 * T_tot : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹
@@ -2627,7 +2627,7 @@ theorem evalRun_cut3_freshH {n m : ℕ} {α : Type} (L A_cap : ℕ) (hLA : L ≤
           let dF : DSubInstrument (QReg.of (A × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) Ω
               (fun ω ↦ (QReg.of (nextO ω × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))).carrier) :=
             ins.frame (QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))
-          change (∑' ω : Ω, evalRun (m := m) cfgFreshK' L A_cap t₀ π P starts W_tree F (next ω) sm (dF.post ρ ω)) ^ (2⁻¹ : ℝ) ≤ _
+          change (∑' ω : Ω, evalRun (m := m) b cfgFreshK' L A_cap t₀ π P starts surr W_tree F (next ω) sm (dF.post ρ ω)) ^ (2⁻¹ : ℝ) ≤ _
           refine (Twin.paired_credit dF htw
             (fun ω ↦ (s * L : ℝ≥0∞) * cH *
               wt (A := QReg.of (nextO ω × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) (dF.post ρ ω))
@@ -2668,7 +2668,7 @@ theorem evalRun_cut3_freshH {n m : ℕ} {α : Type} (L A_cap : ℕ) (hLA : L ≤
               have hq' := (IFreeM.isChargeBound_liftBind_iff _ _ _).1 hq
               have hs' := (IFreeM.isChargeBound_liftBind_iff _ _ _).1 hs
               have hs1 : 1 ≤ s := by simpa [charge, signPort] using hs'.1
-              let roots := fun u' ↦ rootVal (spongePerm t₀ π) (P u') (starts u')
+              let roots := fun u' ↦ rootVal b (spongePerm t₀ π) (P u') (starts u') (surr u')
               let dRel : DSubInstrument (QReg.of (A × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) PUnit
                   (fun _ ↦ (QReg.of (QReg.of (U × E) × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))).carrier) :=
                 (SubInstrument.relabel (B := QReg.of (U × E)) ℓ).frame (QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))
@@ -2679,25 +2679,25 @@ theorem evalRun_cut3_freshH {n m : ℕ} {α : Type} (L A_cap : ℕ) (hLA : L ≤
               rw [evalRun_queryBind_sign, evalRun_queryBind_sign]
               simp only [cfgFreshK', cfgFreshH, optRetain, ↓reduceIte]
               have hper_w (w : Word) :
-                  evalTries (m := m) cfgFreshK' A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts W_tree u r w E
-                    (fun res ρ_end ↦ evalRun (m := m) cfgFreshK' L A_cap t₀ π P starts W_tree F
-                      (next (res.map fun p ↦ assembleSig t₀ π P starts u r.1 p.1 p.2))
+                  evalTries (m := m) b cfgFreshK' A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts surr W_tree u r w E
+                    (fun res ρ_end ↦ evalRun (m := m) b cfgFreshK' L A_cap t₀ π P starts surr W_tree F
+                      (next (res.map fun p ↦ assembleSig b t₀ π P starts surr u r.1 p.1 p.2))
                       (updateSlotMemo sm u r.1 r.2 res) ρ_end) L 0
                     (Window.retain (liftHwSet (A := QReg.of (U × E)) (clearWindowSet P roots W_tree u r.1 r.2 L w)) ρ0) ^ (2⁻¹ : ℝ) ≤
-                  evalTries (m := m) cfgFreshH A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts W_tree u r w E
-                    (fun res ρ_end ↦ evalRun (m := m) cfgFreshH L A_cap t₀ π P starts W_tree F
-                      (next (res.map fun p ↦ assembleSig t₀ π P starts u r.1 p.1 p.2))
+                  evalTries (m := m) b cfgFreshH A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts surr W_tree u r w E
+                    (fun res ρ_end ↦ evalRun (m := m) b cfgFreshH L A_cap t₀ π P starts surr W_tree F
+                      (next (res.map fun p ↦ assembleSig b t₀ π P starts surr u r.1 p.1 p.2))
                       (updateSlotMemo sm u r.1 r.2 res) ρ_end) L 0
                     (Window.retain (liftHwSet (A := QReg.of (U × E)) (clearWindowSet P roots W_tree u r.1 r.2 L w)) σ0) ^ (2⁻¹ : ℝ) +
                   (ε + (((s - 1 : ℕ) : ℝ≥0∞) * (L : ℝ≥0∞) * cH) * wt ρ0 +
                     (L : ℝ≥0∞) * cH * wt ρ0) ^ (2⁻¹ : ℝ) := by
                 let S_w := liftHwSet (A := QReg.of (U × E)) (clearWindowSet P roots W_tree u r.1 r.2 L w)
-                have htr := evalTries_freshK'_vs_freshH (m := m) L A_cap (decide (sm (u, r.1) = .fresh)) t₀ π
-                  P starts W_tree u r w E (G + 3 * A_cap) (((s - 1 : ℕ) : ℝ≥0∞) * (L : ℝ≥0∞) * cH) _ _
+                have htr := evalTries_freshK'_vs_freshH (m := m) b L A_cap (decide (sm (u, r.1) = .fresh)) t₀ π
+                  P starts surr W_tree u r w E (G + 3 * A_cap) (((s - 1 : ℕ) : ℝ≥0∞) * (L : ℝ≥0∞) * cH) _ _
                   (fun res G_end ρ' σ' e' hsupp' hG_end ht' ↦ by
                     have hT_end : hwGrade W_tree + G_end + 6 * m * q + 3 * (s - 1) * A_cap ≤ T_tot := by
                       have h := Nat.sub_add_cancel hs1; nlinarith
-                    exact ih (res.map fun p ↦ assembleSig t₀ π P starts u r.1 p.1 p.2)
+                    exact ih (res.map fun p ↦ assembleSig b t₀ π P starts surr u r.1 p.1 p.2)
                       (updateSlotMemo sm u r.1 r.2 res) q (s - 1) G_end
                       (by simpa [charge, directPort, QuantumComp.toIPFunctor, QuantumComp.onDown, QuantumComp.Cmd.next] using hq'.2 ⟨_⟩)
                       (by simpa [charge, signPort, QuantumComp.toIPFunctor, QuantumComp.onDown, QuantumComp.Cmd.next] using hs'.2 ⟨_⟩) hT_end ρ' σ' hsupp' e' ht')
@@ -3178,14 +3178,14 @@ private theorem evalTries_freshH_vs_clean_sumH {n : ℕ} {A : QReg} (isFresh : B
           gcongr
 
 /-- Helper for Cut 4 inside `evalTries` (`cfgFreshH → cfgClean`). -/
-private theorem evalTries_freshH_vs_clean {n m : ℕ} (A_cap : ℕ) (isFresh : Bool)
+private theorem evalTries_freshH_vs_clean (b : Fin (H + 1)) {n m : ℕ} (A_cap : ℕ) (isFresh : Bool)
     (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
-    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word)
+    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
     (W_tree : Hw QuantumBridge.X QuantumBridge.Z)
     (u : Fin n) (r : Req) (w : Word) (E : QReg)
     (sel_rem : QuantumBridge.X → Prop)
-    (hdisj_rem : ∀ R : Word, ¬sel_rem (digitsBlock (P u) (rootVal (spongePerm t₀ π) (P u) (starts u)) r.1 r.2 R))
+    (hdisj_rem : ∀ R : Word, ¬sel_rem (digitsBlock (P u) (rootVal b (spongePerm t₀ π) (P u) (starts u) (surr u)) r.1 r.2 R))
     (A_wt B_cp : ℝ≥0∞)
     (K1 K2 : Option (Bytes × List ℕ) →
       SubState (QReg.of (QReg.of (U × E) × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) → ℝ≥0∞)
@@ -3195,14 +3195,14 @@ private theorem evalTries_freshH_vs_clean {n m : ℕ} (A_cap : ℕ) (isFresh : B
       Twin ρ' σ' e' →
       K1 res ρ' ^ (2⁻¹ : ℝ) ≤ K2 res σ' ^ (2⁻¹ : ℝ) +
         (e' + (A_wt * wt ρ' + B_cp * countPot sel_rem ρ'.matrix)) ^ (2⁻¹ : ℝ)) :
-    let roots := fun u' ↦ rootVal (spongePerm t₀ π) (P u') (starts u')
+    let roots := fun u' ↦ rootVal b (spongePerm t₀ π) (P u') (starts u') (surr u')
     let sel_cur := isDigitsUE P roots u r.1
     ∀ (rem c : ℕ)
       (ρ σ : SubState (QReg.of (QReg.of (U × E) × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))))
       (_hsuppW : QuerySupportedOn (fun p : (U × E) × HwReg QuantumBridge.X QuantumBridge.Z M0 ↦ p.2.2.1) {W_tree} ρ.matrix)
       (ε : ℝ≥0∞) (_htw : Twin ρ σ ε),
-      evalTries (m := m) cfgFreshH A_cap isFresh t₀ π P starts W_tree u r w E K1 rem c ρ ^ (2⁻¹ : ℝ) ≤
-        evalTries (m := m) cfgClean A_cap isFresh t₀ π P starts W_tree u r w E K2 rem c σ ^ (2⁻¹ : ℝ) +
+      evalTries (m := m) b cfgFreshH A_cap isFresh t₀ π P starts surr W_tree u r w E K1 rem c ρ ^ (2⁻¹ : ℝ) ≤
+        evalTries (m := m) b cfgClean A_cap isFresh t₀ π P starts surr W_tree u r w E K2 rem c σ ^ (2⁻¹ : ℝ) +
         (ε + (A_wt * wt ρ + B_cp * countPot sel_rem ρ.matrix + qFail ^ rem * wt ρ +
           if isFresh then
             (∑ i ∈ Finset.range rem, qFail ^ i) * ((2 : ℝ≥0∞) ^ 160)⁻¹ *
@@ -3213,14 +3213,14 @@ private theorem evalTries_freshH_vs_clean {n m : ℕ} (A_cap : ℕ) (isFresh : B
       simp only [Bool.false_eq_true, ↓reduceIte, pow_zero, one_mul, Finset.range_zero,
         Finset.sum_empty, zero_mul, ite_self, add_zero, ENNReal.zero_rpow_of_pos (by norm_num : (0 : ℝ) < 2⁻¹),
         zero_add]
-      have hle := evalTries_le_wt (m := m) cfgFreshH A_cap isFresh t₀ π P starts W_tree u r w E K1 hK1_le 0 c ρ
+      have hle := evalTries_le_wt (m := m) b cfgFreshH A_cap isFresh t₀ π P starts surr W_tree u r w E K1 hK1_le 0 c ρ
       dsimp only [evalTries, cfgFreshH] at hle
       simp only [Bool.false_eq_true, ↓reduceIte] at hle
       refine ENNReal.rpow_le_rpow (hle.trans ?_) (by norm_num)
       calc wt ρ ≤ A_wt * wt ρ + B_cp * countPot sel_rem ρ.matrix + wt ρ := le_add_self
         _ ≤ ε + (A_wt * wt ρ + B_cp * countPot sel_rem ρ.matrix + wt ρ) := le_add_self
   | rem + 1, c, ρ, σ, hsuppW, ε, htw => by
-      let roots := fun u' ↦ rootVal (spongePerm t₀ π) (P u') (starts u')
+      let roots := fun u' ↦ rootVal b (spongePerm t₀ π) (P u') (starts u') (surr u')
       let sel_cur := isDigitsUE P roots u r.1
       let x_c := digitsBlock (P u) (roots u) r.1 r.2 (shiftWord w c)
       let S_rem : ℝ≥0∞ := ∑ i ∈ Finset.range rem, qFail ^ i
@@ -3345,7 +3345,7 @@ private theorem evalTries_freshH_vs_clean {n m : ℕ} (A_cap : ℕ) (isFresh : B
                   refine (hK _ ρ3 _ _ hsuppW3 ht3').trans (add_le_add le_rfl (ENNReal.rpow_le_rpow (le_of_eq ?_) (by norm_num)))
                   ring
             · dsimp only [C_h]; rw [ite_eq_right hsum, ite_eq_right hsum, ite_eq_right hsum]
-              exact evalTries_freshH_vs_clean A_cap isFresh t₀ π P starts W_tree u r w E
+              exact evalTries_freshH_vs_clean b A_cap isFresh t₀ π P starts surr W_tree u r w E
                 sel_rem hdisj_rem A_wt B_cp K1 K2 hK1_le hK rem (c + 1) ρ3 _ hsuppW3 e3 ht3
           · exact add_le_add le_rfl (evalTries_freshH_vs_clean_sumH isFresh π P roots W_tree u r.1
               x_c p.1 z_out sel_rem A_wt B_cp rem ρ2 hsuppW2' hcut2_2' hcut3_2')
@@ -3445,10 +3445,10 @@ private theorem ennreal_alg_cut4_nonfresh (kr mq s1 qf cw w pr : ℝ≥0∞) :
 the `rem = 0` tail adds at most
 `((countK (unsignedUE sm) W_tree.2.1 * wt + countPot (unsignedUE sm) + (6 m q + s L) * wt) / codeWords + s * qFail^L * wt)`
 to the squared Twin error. -/
-theorem evalRun_cut4_clean {n m : ℕ} {α : Type} (L A_cap : ℕ)
+theorem evalRun_cut4_clean (b : Fin (H + 1)) {n m : ℕ} {α : Type} (L A_cap : ℕ)
     (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
-    (P : Fin n → Word) (hP : GoodP P) (starts : Fin n → Idx → Fin V → Word)
+    (P : Fin n → Word) (hP : GoodP P) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
     (W_tree : Hw QuantumBridge.X QuantumBridge.Z)
     (F : Option α → SlotMemo n →
       SubState (QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) → ℝ≥0∞)
@@ -3461,15 +3461,15 @@ theorem evalRun_cut4_clean {n m : ℕ} {α : Type} (L A_cap : ℕ)
       (ρ σ : SubState (QReg.of (B × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))))
       (_ : QuerySupportedOn (fun p : B × HwReg QuantumBridge.X QuantumBridge.Z M0 ↦ p.2.2.1) {W_tree} ρ.matrix)
       (ε : ℝ≥0∞) (_ : Twin ρ σ ε),
-      let roots := fun u' ↦ rootVal (spongePerm t₀ π) (P u') (starts u')
-      evalRun (m := m) cfgFreshH L A_cap t₀ π P starts W_tree F x sm ρ ^ (2⁻¹ : ℝ) ≤
-        evalRun (m := m) cfgClean L A_cap t₀ π P starts W_tree F x sm σ ^ (2⁻¹ : ℝ) +
+      let roots := fun u' ↦ rootVal b (spongePerm t₀ π) (P u') (starts u') (surr u')
+      evalRun (m := m) b cfgFreshH L A_cap t₀ π P starts surr W_tree F x sm ρ ^ (2⁻¹ : ℝ) ≤
+        evalRun (m := m) b cfgClean L A_cap t₀ π P starts surr W_tree F x sm σ ^ (2⁻¹ : ℝ) +
         (ε + (((countK (unsignedUE P roots sm) W_tree.2.1 : ℝ≥0∞) * wt ρ +
               countPot (unsignedUE P roots sm) ρ.matrix +
               ((6 * m * q + s * L : ℕ) : ℝ≥0∞) * wt ρ) * (Spec.Gen.codeWords : ℝ≥0∞)⁻¹ +
               (s : ℝ≥0∞) * qFail ^ L * wt ρ)) ^ (2⁻¹ : ℝ)
   | B, x, sm, q, s, hq, hs, ρ, σ, hsuppW, ε, htw => by
-      let roots := fun u' ↦ rootVal (spongePerm t₀ π) (P u') (starts u')
+      let roots := fun u' ↦ rootVal b (spongePerm t₀ π) (P u') (starts u') (surr u')
       let cwInv : ℝ≥0∞ := (Spec.Gen.codeWords : ℝ≥0∞)⁻¹
       induction x using QuantumComp.inductionOn generalizing sm q s ε with
       | pure A v =>
@@ -3483,7 +3483,7 @@ theorem evalRun_cut4_clean {n m : ℕ} {α : Type} (L A_cap : ℕ)
           let dF : DSubInstrument (QReg.of (A × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) Ω
               (fun ω ↦ (QReg.of (nextO ω × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))).carrier) :=
             ins.frame (QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))
-          change (∑' ω : Ω, evalRun (m := m) cfgFreshH L A_cap t₀ π P starts W_tree F (next ω) sm (dF.post ρ ω)) ^ (2⁻¹ : ℝ) ≤ _
+          change (∑' ω : Ω, evalRun (m := m) b cfgFreshH L A_cap t₀ π P starts surr W_tree F (next ω) sm (dF.post ρ ω)) ^ (2⁻¹ : ℝ) ≤ _
           have hsuppW_frame (ω : Ω) :
               QuerySupportedOn (fun p : nextO ω × HwReg QuantumBridge.X QuantumBridge.Z M0 ↦ p.2.2.1)
                 {W_tree} (dF.post ρ ω).matrix := by
@@ -3627,14 +3627,14 @@ theorem evalRun_cut4_clean {n m : ℕ} {α : Type} (L A_cap : ℕ)
               let A_wt : ℝ≥0∞ := ((countK sel_rem W_tree.2.1 : ℝ≥0∞) + ((6 * m * q + (s - 1) * L : ℕ) : ℝ≥0∞)) * cwInv +
                 ((s - 1 : ℕ) : ℝ≥0∞) * qFail ^ L
               have hper_w (w : Word) :
-                  evalTries (m := m) cfgFreshH A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts W_tree u r w E
-                    (fun res ρ_end ↦ evalRun (m := m) cfgFreshH L A_cap t₀ π P starts W_tree F
-                      (next (res.map fun p ↦ assembleSig t₀ π P starts u r.1 p.1 p.2))
+                  evalTries (m := m) b cfgFreshH A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts surr W_tree u r w E
+                    (fun res ρ_end ↦ evalRun (m := m) b cfgFreshH L A_cap t₀ π P starts surr W_tree F
+                      (next (res.map fun p ↦ assembleSig b t₀ π P starts surr u r.1 p.1 p.2))
                       (smAfter res) ρ_end) L 0
                     (Window.retain (liftHwSet (A := QReg.of (U × E)) (clearWindowSet P roots W_tree u r.1 r.2 L w)) ρ0) ^ (2⁻¹ : ℝ) ≤
-                  evalTries (m := m) cfgClean A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts W_tree u r w E
-                    (fun res ρ_end ↦ evalRun (m := m) cfgClean L A_cap t₀ π P starts W_tree F
-                      (next (res.map fun p ↦ assembleSig t₀ π P starts u r.1 p.1 p.2))
+                  evalTries (m := m) b cfgClean A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts surr W_tree u r w E
+                    (fun res ρ_end ↦ evalRun (m := m) b cfgClean L A_cap t₀ π P starts surr W_tree F
+                      (next (res.map fun p ↦ assembleSig b t₀ π P starts surr u r.1 p.1 p.2))
                       (smAfter res) ρ_end) L 0
                     (Window.retain (liftHwSet (A := QReg.of (U × E)) (clearWindowSet P roots W_tree u r.1 r.2 L w)) σ0) ^ (2⁻¹ : ℝ) +
                   (ε + (((countK (unsignedUE P roots sm) W_tree.2.1 : ℝ≥0∞) * wt ρ0 +
@@ -3645,11 +3645,11 @@ theorem evalRun_cut4_clean {n m : ℕ} {α : Type} (L A_cap : ℕ)
                 have hsuppW0' : QuerySupportedOn (fun p : (U × E) × HwReg QuantumBridge.X QuantumBridge.Z M0 ↦ p.2.2.1)
                     {W_tree} ρ0'.matrix :=
                   querySupportedOn_retain (A := QReg.of (QReg.of (U × E) × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) hsuppW0
-                have htr := evalTries_freshH_vs_clean (m := m) A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts W_tree
+                have htr := evalTries_freshH_vs_clean (m := m) b A_cap (decide (sm (u, r.1) = .fresh)) t₀ π P starts surr W_tree
                   u r w E sel_rem hdisj_rem A_wt cwInv _ _
-                  (fun res τ ↦ evalRun_le_wt cfgFreshH L A_cap t₀ π P starts W_tree F hF_le (next _) _ τ)
+                  (fun res τ ↦ evalRun_le_wt b cfgFreshH L A_cap t₀ π P starts surr W_tree F hF_le (next _) _ τ)
                   (fun res ρ' σ' e' hsuppW' ht' ↦ by
-                    have hih := ih (res.map fun p ↦ assembleSig t₀ π P starts u r.1 p.1 p.2)
+                    have hih := ih (res.map fun p ↦ assembleSig b t₀ π P starts surr u r.1 p.1 p.2)
                       (smAfter res) q (s - 1)
                       (by simpa [charge, directPort, QuantumComp.toIPFunctor, QuantumComp.onDown, QuantumComp.Cmd.next] using hq'.2 ⟨_⟩)
                       (by simpa [charge, signPort, QuantumComp.toIPFunctor, QuantumComp.onDown, QuantumComp.Cmd.next] using hs'.2 ⟨_⟩) ρ' σ' hsuppW' e' ht'
@@ -3756,11 +3756,11 @@ end Cuts3And4
 section WindowCleanMaster
 
 /-- On `cfgClean` (`dropTail := true`), `evalTries` never invokes `K none`. -/
-private theorem evalTries_dropTail_eq_congr {n m : ℕ} (cfg : RunCfg) (hdrop : cfg.dropTail = true)
+private theorem evalTries_dropTail_eq_congr (b : Fin (H + 1)) {n m : ℕ} (cfg : RunCfg) (hdrop : cfg.dropTail = true)
     (A : ℕ) (isFresh : Bool)
     (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
-    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word)
+    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
     (W_tree : Hw QuantumBridge.X QuantumBridge.Z)
     (u : Fin n) (r : Req) (w : Word) (E : QReg)
     (K₁ K₂ : Option (Bytes × List ℕ) →
@@ -3768,8 +3768,8 @@ private theorem evalTries_dropTail_eq_congr {n m : ℕ} (cfg : RunCfg) (hdrop : 
     (hK : ∀ p σ, K₁ (some p) σ = K₂ (some p) σ) :
     ∀ (rem c : ℕ)
       (ρ : SubState (QReg.of (QReg.of (U × E) × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0)))),
-      evalTries (m := m) cfg A isFresh t₀ π P starts W_tree u r w E K₁ rem c ρ =
-      evalTries (m := m) cfg A isFresh t₀ π P starts W_tree u r w E K₂ rem c ρ
+      evalTries (m := m) b cfg A isFresh t₀ π P starts surr W_tree u r w E K₁ rem c ρ =
+      evalTries (m := m) b cfg A isFresh t₀ π P starts surr W_tree u r w E K₂ rem c ρ
   | 0, c, ρ => by simp [evalTries, hdrop]
   | rem + 1, c, ρ => by
       dsimp only [evalTries]
@@ -3777,7 +3777,7 @@ private theorem evalTries_dropTail_eq_congr {n m : ℕ} (cfg : RunCfg) (hdrop : 
         Finset.sum_congr rfl fun oh _ ↦ ?_
       split_ifs
       · exact hK _ _
-      · exact evalTries_dropTail_eq_congr cfg hdrop A isFresh t₀ π P starts W_tree u r w E K₁ K₂ hK rem (c + 1) _
+      · exact evalTries_dropTail_eq_congr b cfg hdrop A isFresh t₀ π P starts surr W_tree u r w E K₁ K₂ hK rem (c + 1) _
 
 /-- On `cfgClean` (`dropTail := true`), `memoAbort x memo` never emits `none`, so `evalRun cfgClean`
 is invariant under changing `F none`. -/
@@ -3822,10 +3822,10 @@ private theorem memoAbort_sign_eq {n m : ℕ} {α : Type} {A E : QReg} (u : Fin 
                 memoAbort (next (some sig)) (Function.update memo (u, r.1, r.2) (some sig))) = _
   rfl
 
-theorem evalRun_clean_memoAbort_congr_some {n m : ℕ} {α : Type} (L A_cap : ℕ)
+theorem evalRun_clean_memoAbort_congr_some (b : Fin (H + 1)) {n m : ℕ} {α : Type} (L A_cap : ℕ)
     (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
-    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word)
+    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
     (W_tree : Hw QuantumBridge.X QuantumBridge.Z)
     (F₁ F₂ : Option α → SlotMemo n →
       SubState (QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) → ℝ≥0∞)
@@ -3834,8 +3834,8 @@ theorem evalRun_clean_memoAbort_congr_some {n m : ℕ} {α : Type} (L A_cap : �
       (x : QuantumComp LocalSig.instruments.{0} (spec (Rpm m) n) (QuantumComp₂.Leaf U α) B)
       (memo : SigMemo n) (sm : SlotMemo n)
       (ρ : SubState (QReg.of (B × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0)))),
-      evalRun (m := m) cfgClean L A_cap t₀ π P starts W_tree F₁ (memoAbort x memo) sm ρ =
-      evalRun (m := m) cfgClean L A_cap t₀ π P starts W_tree F₂ (memoAbort x memo) sm ρ := by
+      evalRun (m := m) b cfgClean L A_cap t₀ π P starts surr W_tree F₁ (memoAbort x memo) sm ρ =
+      evalRun (m := m) b cfgClean L A_cap t₀ π P starts surr W_tree F₂ (memoAbort x memo) sm ρ := by
   intro B x
   induction x using QuantumComp.inductionOn with
   | pure A v =>
@@ -3862,10 +3862,10 @@ theorem evalRun_clean_memoAbort_congr_some {n m : ℕ} {α : Type} (L A_cap : �
               exact tsum_congr fun _ ↦ ih (some sig) memo sm _
           | none =>
               rw [evalRun_queryBind_sign, evalRun_queryBind_sign]
-              refine avg_congr fun w ↦ evalTries_dropTail_eq_congr cfgClean rfl A_cap _ t₀ π P starts
+              refine avg_congr fun w ↦ evalTries_dropTail_eq_congr b cfgClean rfl A_cap _ t₀ π P starts surr
                 W_tree u r w E _ _ (fun p σ ↦ ?_) L 0 _
-              exact ih (some (assembleSig t₀ π P starts u r.1 p.1 p.2))
-                (Function.update memo (u, r.1, r.2) (some (assembleSig t₀ π P starts u r.1 p.1 p.2)))
+              exact ih (some (assembleSig b t₀ π P starts surr u r.1 p.1 p.2))
+                (Function.update memo (u, r.1, r.2) (some (assembleSig b t₀ π P starts surr u r.1 p.1 p.2)))
                 (updateSlotMemo sm u r.1 r.2 (some p)) σ
 
 private theorem wt_run_zero_poly {sp : QuantumOracleSpec.{0, 0}} (R : QuantumRuntime sp)
@@ -3949,11 +3949,11 @@ private theorem countK_le_hwGrade {X Z : Type} [Fintype X] [DecidableEq X] [Fint
 
 /-- **Combined 4-cut bound (`cfgUncut → cfgClean`)** for symbolic `(L, A_cap)` starting from
 `ρ₀ := (SubState.basis ()).prod (initAt W_tree)`. -/
-theorem evalRun_uncut_to_clean_bound {n m : ℕ} {α : Type} (L A_cap : ℕ)
+theorem evalRun_uncut_to_clean_bound (b : Fin (H + 1)) {n m : ℕ} {α : Type} (L A_cap : ℕ)
     (hL160 : L ≤ 2 ^ 160) (hLA : L ≤ A_cap)
     (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (hπ : PermGood π 18)
-    (P : Fin n → Word) (hP : GoodP P) (starts : Fin n → Idx → Fin V → Word)
+    (P : Fin n → Word) (hP : GoodP P) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
     (W_tree : Hw QuantumBridge.X QuantumBridge.Z)
     (F : Option α → SlotMemo n →
       SubState (QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) → ℝ≥0∞)
@@ -3965,8 +3965,8 @@ theorem evalRun_uncut_to_clean_bound {n m : ℕ} {α : Type} (L A_cap : ℕ)
       (SubState.basis ()).prod (initAt W_tree)
     let x' := memoAbort x (fun _ ↦ none)
     let T_tot := hwGrade W_tree + 6 * m * q + 3 * s * A_cap
-    evalRun (m := m) cfgUncut L A_cap t₀ π P starts W_tree F x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) ≤
-      evalRun (m := m) cfgClean L A_cap t₀ π P starts W_tree F x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) +
+    evalRun (m := m) b cfgUncut L A_cap t₀ π P starts surr W_tree F x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) ≤
+      evalRun (m := m) b cfgClean L A_cap t₀ π P starts surr W_tree F x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) +
       (((L : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹ * ((hwGrade W_tree : ℝ≥0∞) + ((6 * m * q : ℕ) : ℝ≥0∞))) ^ (2⁻¹ : ℝ) +
        ((s * L : ℝ≥0∞) * (((36 * T_tot : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹)) ^ (2⁻¹ : ℝ) +
        ((s * L : ℝ≥0∞) * (((2 * T_tot : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹)) ^ (2⁻¹ : ℝ) +
@@ -3984,52 +3984,52 @@ theorem evalRun_uncut_to_clean_bound {n m : ℕ} {α : Type} (L A_cap : ℕ)
     fun p q h ↦ let ⟨h1, h2⟩ := hsupp0 p q h; ⟨h1.1, h2.1⟩
   have hwt0 : wt ρ₀ = 1 := wt_initAt_prod W_tree
   have htw0 : Twin ρ₀ ρ₀ 0 := Twin.refl ρ₀
-  have h1 := evalRun_cut1_win L A_cap t₀ π P hP starts W_tree F hF x' ∅ hfresh (initSlotMemo n) q hq' ρ₀ ρ₀ 0 htw0
-  have h2 := evalRun_cut2_freshK' L A_cap hL160 hLA t₀ π hπ P starts W_tree F hF T_tot x' (initSlotMemo n) q s 0 hq' hs'
+  have h1 := evalRun_cut1_win b L A_cap t₀ π P hP starts surr W_tree F hF x' ∅ hfresh (initSlotMemo n) q hq' ρ₀ ρ₀ 0 htw0
+  have h2 := evalRun_cut2_freshK' b L A_cap hL160 hLA t₀ π hπ P starts surr W_tree F hF T_tot x' (initSlotMemo n) q s 0 hq' hs'
     (by dsimp only [T_tot]; omega) ρ₀ ρ₀ hsupp0 0 htw0
-  have h3 := evalRun_cut3_freshH L A_cap hLA t₀ π P starts W_tree F hF T_tot x' (initSlotMemo n) q s 0 hq' hs'
+  have h3 := evalRun_cut3_freshH b L A_cap hLA t₀ π P starts surr W_tree F hF T_tot x' (initSlotMemo n) q s 0 hq' hs'
     (by dsimp only [T_tot]; omega) ρ₀ ρ₀ hsupp0 0 htw0
-  have h4 := evalRun_cut4_clean L A_cap t₀ π P hP starts W_tree F hF hF_le x' (initSlotMemo n) q s hq' hs'
+  have h4 := evalRun_cut4_clean b L A_cap t₀ π P hP starts surr W_tree F hF hF_le x' (initSlotMemo n) q s hq' hs'
     ρ₀ ρ₀ hsuppW0 0 htw0
   have hcp0 (sel : QuantumBridge.X → Prop) : countPot sel ρ₀.matrix = 0 := countPot_initAt_prod sel W_tree
   dsimp only at h1 h4
   rw [hwt0, hcp0, zero_add, add_zero, mul_one, mul_one] at h1
   rw [hwt0, zero_add, mul_one] at h2 h3
   rw [hwt0, hcp0, zero_add, add_zero, mul_one, mul_one, mul_one] at h4
-  have h1' : evalRun (m := m) cfgUncut L A_cap t₀ π P starts W_tree F x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) ≤
-      evalRun (m := m) cfgWin L A_cap t₀ π P starts W_tree F x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) +
+  have h1' : evalRun (m := m) b cfgUncut L A_cap t₀ π P starts surr W_tree F x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) ≤
+      evalRun (m := m) b cfgWin L A_cap t₀ π P starts surr W_tree F x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) +
       ((L : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹ * ((hwGrade W_tree : ℝ≥0∞) + ((6 * m * q : ℕ) : ℝ≥0∞))) ^ (2⁻¹ : ℝ) := by
     refine h1.trans (add_le_add le_rfl (ENNReal.rpow_le_rpow ?_ (by norm_num)))
     gcongr; exact_mod_cast countK_le_hwGrade _ W_tree
-  have h4' : evalRun (m := m) cfgFreshH L A_cap t₀ π P starts W_tree F x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) ≤
-      evalRun (m := m) cfgClean L A_cap t₀ π P starts W_tree F x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) +
+  have h4' : evalRun (m := m) b cfgFreshH L A_cap t₀ π P starts surr W_tree F x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) ≤
+      evalRun (m := m) b cfgClean L A_cap t₀ π P starts surr W_tree F x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) +
       (((hwGrade W_tree : ℝ≥0∞) + ((6 * m * q + s * L : ℕ) : ℝ≥0∞)) * (Spec.Gen.codeWords : ℝ≥0∞)⁻¹ +
         (s : ℝ≥0∞) * qFail ^ L) ^ (2⁻¹ : ℝ) := by
     refine h4.trans (add_le_add le_rfl (ENNReal.rpow_le_rpow ?_ (by norm_num)))
     gcongr; exact_mod_cast countK_le_hwGrade _ W_tree
-  calc evalRun (m := m) cfgUncut L A_cap t₀ π P starts W_tree F x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ)
-      ≤ evalRun (m := m) cfgWin L A_cap t₀ π P starts W_tree F x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) + _ := h1'
-    _ ≤ (evalRun (m := m) cfgFreshK' L A_cap t₀ π P starts W_tree F x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) + _) + _ :=
+  calc evalRun (m := m) b cfgUncut L A_cap t₀ π P starts surr W_tree F x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ)
+      ≤ evalRun (m := m) b cfgWin L A_cap t₀ π P starts surr W_tree F x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) + _ := h1'
+    _ ≤ (evalRun (m := m) b cfgFreshK' L A_cap t₀ π P starts surr W_tree F x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) + _) + _ :=
         add_le_add h2 le_rfl
-    _ ≤ ((evalRun (m := m) cfgFreshH L A_cap t₀ π P starts W_tree F x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) + _) + _) + _ :=
+    _ ≤ ((evalRun (m := m) b cfgFreshH L A_cap t₀ π P starts surr W_tree F x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) + _) + _) + _ :=
         add_le_add (add_le_add h3 le_rfl) le_rfl
-    _ ≤ (((evalRun (m := m) cfgClean L A_cap t₀ π P starts W_tree F x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) + _) + _) + _) + _ :=
+    _ ≤ (((evalRun (m := m) b cfgClean L A_cap t₀ π P starts surr W_tree F x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) + _) + _) + _) + _ :=
         add_le_add (add_le_add (add_le_add h4' le_rfl) le_rfl) le_rfl
     _ = _ := by ring
 
 /-- First half of `window_clean_bound`: average over `(R0, t)` is bounded by `evalRun cfgUncut`. -/
-theorem window_clean_bound_hle_uncut {n m : ℕ} {α : Type}
+theorem window_clean_bound_hle_uncut (b : Fin (H + 1)) {n m : ℕ} {α : Type}
     (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
-    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word)
-    (x : QComp (spec (Rpm m) n) U U α)
+    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
+    (x : QComp (spec (Rpm m) n) U U α) (hvalid : OnlyValidSign b x)
     (post : α → QComp (mixSpec QuantumBridge.X QuantumBridge.Z Unit Unit m) U U Bool)
     (g : Triple QuantumBridge.X QuantumBridge.Z → α → Bool)
     (hpost_ports : ∀ a, OnlyPorts (NoProgPort (X := QuantumBridge.X) (Z := QuantumBridge.Z) (m := m)) (post a))
-    (hpost_det : ∀ t : ConsistentT QuantumBridge.X QuantumBridge.Z (treeHw π P starts t₀),
+    (hpost_det : ∀ t : ConsistentT QuantumBridge.X QuantumBridge.Z (treeHw b π P starts surr t₀),
       ∀ a, DetOn (m := m) t.val m0 (post a) (g t.val a)) :
     let _ : MeasurableSpace α := ⊤
-    let W_tree := treeHw π P starts t₀
+    let W_tree := treeHw b π P starts surr t₀
     let ρ₀ : SubState (QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) :=
       (SubState.basis ()).prod (initAt W_tree)
     let x' := memoAbort x (fun _ ↦ none)
@@ -4041,9 +4041,9 @@ theorem window_clean_bound_hle_uncut {n m : ℕ} {α : Type}
     (avg fun R0 : Fin n → Idx → Msg → Word ↦
       avg fun t : ConsistentT QuantumBridge.X QuantumBridge.Z W_tree ↦
         (runtimeOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t.val π))))
-          (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t.val π))).sign).evalDist₂
+          (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t.val π))).sign).evalDist₂
           .instruments x (SubState.basis ()) {a | g t.val a = true}) ≤
-      evalRun (m := m) cfgUncut Spec.Gen.triesBound ATTEMPTS t₀ π P starts W_tree
+      evalRun (m := m) b cfgUncut Spec.Gen.triesBound ATTEMPTS t₀ π P starts surr W_tree
         (fun oa _ σ ↦ F_uncut oa σ) x' (initSlotMemo n) ρ₀ := by
   dsimp only
   let _ : MeasurableSpace α := ⊤
@@ -4052,7 +4052,7 @@ theorem window_clean_bound_hle_uncut {n m : ℕ} {α : Type}
   let _ : MeasurableSpace (Σ u, QuantumComp₂.Leaf U α u) := ⊤
   let _ : MeasurableSpace (Σ u, QuantumComp₂.Leaf U (Option α) u) := ⊤
   let _ : MeasurableSpace (Σ u, QuantumComp₂.Leaf U Bool u) := ⊤
-  let W_tree := treeHw π P starts t₀
+  let W_tree := treeHw b π P starts surr t₀
   let ρ₀ : SubState (QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) :=
     (SubState.basis ()).prod (initAt W_tree)
   let x' := memoAbort x (fun _ ↦ none)
@@ -4066,7 +4066,7 @@ theorem window_clean_bound_hle_uncut {n m : ℕ} {α : Type}
   let F_uncut : Option α → SubState (QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) → ℝ≥0∞ :=
     fun oa σ ↦ wt (A := QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0)))
       (((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments (postOpt oa)).post σ ⟨U, ⟨rfl, true⟩⟩)
-  -- Step 1: `memoAbort_coupling` + `detachedSign_eq_assembleSig` (with `ATTEMPTS = ATTEMPTS`!).
+  -- Step 1: `run_runtimeOf_congr_validSign` + `memoAbort_coupling` + `detachedSign_eq_assembleSig`.
   let eR0 : (Fin n → Idx → Msg → Word) ≃ (Fin n × Idx × Msg → Word) :=
     { toFun := fun R0 p ↦ R0 p.1 p.2.1 p.2.2
       invFun := fun R0 u e msg ↦ R0 (u, e, msg)
@@ -4075,43 +4075,53 @@ theorem window_clean_bound_hle_uncut {n m : ℕ} {α : Type}
   have hstep1 (R0 : Fin n × Idx × Msg → Word)
       (t : ConsistentT QuantumBridge.X QuantumBridge.Z W_tree) :
       (runtimeOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t.val π))))
-        (detachedHonest n (P, starts, eR0.symm R0) (spongeViewInv (spongePerm t.val π))).sign).evalDist₂
+        (detachedHonest b n (P, starts, surr, eR0.symm R0) (spongeViewInv (spongePerm t.val π))).sign).evalDist₂
         .instruments x (SubState.basis ()) {a | g t.val a = true} ≤
       (fnMixR (m := m) t.val m0).evalDistMap .instruments
         ((mixProgList (S := Unit) (M' := Unit) (entriesOfHw W_tree)).bind fun _ ↦
           (compileMix (S := Unit) (M' := Unit) π
-            (fun u r ↦ signBlockOf (m := m) t₀ π P starts ATTEMPTS u r (R0 (u, r.1, r.2))) x').bind postOpt)
+            (fun u r ↦ signBlockOf (m := m) b t₀ π P starts surr ATTEMPTS u r (R0 (u, r.1, r.2))) x').bind postOpt)
         (SubState.basis ()) (fun p ↦ p.2.2) {true} := by
     let φ := spongePerm t.val π
     let O := unitaryOracle (rpmPAct m (spongeViewInv φ))
-    let realSign := (detachedHonest n (P, starts, eR0.symm R0) (spongeViewInv φ)).sign
-    have hsign_eq (u : Fin n) (r : Req) :
-        realSign u r =
-          (Spec.runFixed (spongeViewInv φ)
-            (Spec.randomizer (P u).toList (rootVal (spongePerm t₀ π) (P u) (starts u)).toList
-              r.1.val r.2.toList (Spec.toNat (R0 (u, r.1, r.2)).toList) ATTEMPTS 0)).map
-            fun p ↦ assembleSig t₀ π P starts u r.1 p.1 p.2 :=
-      detachedSign_eq_assembleSig t.consistent u r
-    -- Couple `x` against `realSign` with `x' = memoAbort x (fun _ ↦ none)` against `realSign`!
-    have hmc := memoAbort_coupling O realSign realSign (fun _ _ _ h ↦ h) (fun a ↦ g t.val a = true)
-      x (fun _ ↦ none) (fun _ _ _ h ↦ nomatch h) ((SubState.basis ()).prod O.init)
+    let realSign := (detachedHonest b n (P, starts, surr, eR0.symm R0) (spongeViewInv φ)).sign
+    let unprunedSign (u : Fin n) (r : Req) : QuantumGame.Resp :=
+      (Spec.runFixed (spongeViewInv φ)
+        (Spec.randomizer (P u).toList (rootVal b (spongePerm t₀ π) (P u) (starts u) (surr u)).toList
+          r.1.val r.2.toList (Spec.toNat (R0 (u, r.1, r.2)).toList) ATTEMPTS 0)).map
+        fun p ↦ assembleSig b t₀ π P starts surr u r.1 p.1 p.2
+    have hsign_eq (u : Fin n) (r : Req) (he : r.1.val < 2 ^ b.val) :
+        realSign u r = unprunedSign u r :=
+      detachedSign_eq_assembleSig t.consistent u r he
+    let x0 : QuantumComp LocalSig.instruments (spec (Rpm m) n) (QuantumComp₂.Leaf U α) U := x
+    have hrun_eq : (runtimeOf O realSign).run .instruments x0 =
+        (runtimeOf O unprunedSign).run .instruments x0 :=
+      run_runtimeOf_congr_validSign O realSign unprunedSign hsign_eq x0 hvalid
+    -- Couple `x` against `unprunedSign` with `x' = memoAbort x (fun _ ↦ none)` against `unprunedSign`!
+    have hmc := memoAbort_coupling O unprunedSign unprunedSign (fun _ _ _ h ↦ h) (fun a ↦ g t.val a = true)
+      x0 (fun _ ↦ none) (fun _ _ _ h ↦ nomatch h) ((SubState.basis ()).prod O.init)
     have hleft : (runtimeOf O realSign).evalDist₂ .instruments x (SubState.basis ()) {a | g t.val a = true} =
-        ((runtimeOf O realSign).run .instruments x).outcomeMeasure
+        ((runtimeOf O unprunedSign).run .instruments x0).outcomeMeasure
           ((SubState.basis ()).prod O.init) {p | g t.val p.2.2 = true} := by
-      rw [QuantumRuntime.evalDist₂_eq_evalDistMap]
-      let x0 : QuantumComp LocalSig.instruments (spec (Rpm m) n) (QuantumComp₂.Leaf U α) U := x
-      change (runtimeOf O realSign).evalDistMap .instruments x0 (SubState.basis ())
-        (QuantumComp₂.leafEquiv U α).symm {a | g t.val a = true} = _
-      rw [QuantumRuntime.evalDistMap_apply _ _ _ _ _ MeasurableSpace.measurableSet_top,
-          DSubInstrument.outcomeMeasure_apply _ _ MeasurableSpace.measurableSet_top]
-      refine tsum_congr fun p ↦ ?_
-      have heq : (QuantumComp₂.leafEquiv U α).symm p = p.2.2 := by
-        rcases p with ⟨u, ⟨hEq, a⟩⟩; subst hEq; rfl
-      rw [heq]; rfl
-    have hright : ((runtimeOf O realSign).run .instruments x').outcomeMeasure
+      have hleft_real : (runtimeOf O realSign).evalDist₂ .instruments x (SubState.basis ()) {a | g t.val a = true} =
+          ((runtimeOf O realSign).run .instruments x0).outcomeMeasure
+            ((SubState.basis ()).prod O.init) {p | g t.val p.2.2 = true} := by
+        rw [QuantumRuntime.evalDist₂_eq_evalDistMap]
+        change (runtimeOf O realSign).evalDistMap .instruments x0 (SubState.basis ())
+          (QuantumComp₂.leafEquiv U α).symm {a | g t.val a = true} = _
+        rw [QuantumRuntime.evalDistMap_apply _ _ _ _ _ MeasurableSpace.measurableSet_top,
+            DSubInstrument.outcomeMeasure_apply _ _ MeasurableSpace.measurableSet_top]
+        refine tsum_congr fun p ↦ ?_
+        have heq : (QuantumComp₂.leafEquiv U α).symm p = p.2.2 := by
+          rcases p with ⟨u, ⟨hEq, a⟩⟩; subst hEq; rfl
+        rw [heq]; rfl
+      exact hleft_real.trans (congrArg
+        (fun d : DSubInstrument (U × O.D) (Σ u, QuantumComp₂.Leaf U α u) (fun p ↦ p.1 × O.D) ↦
+          d.outcomeMeasure ((SubState.basis ()).prod O.init) {p | g t.val p.2.2 = true}) hrun_eq)
+    have hright : ((runtimeOf O unprunedSign).run .instruments x').outcomeMeasure
           ((SubState.basis ()).prod O.init)
           {p | p.2.2 = none ∨ ∃ a, p.2.2 = some a ∧ g t.val a = true} =
-        (runtimeOf O realSign).evalDistMap .instruments x' (SubState.basis ())
+        (runtimeOf O unprunedSign).evalDistMap .instruments x' (SubState.basis ())
           (fun p ↦ gOpt t.val p.2.2) {true} := by
       rw [QuantumRuntime.evalDistMap_apply _ _ _ _ _ MeasurableSpace.measurableSet_top,
           DSubInstrument.outcomeMeasure_apply _ _ MeasurableSpace.measurableSet_top]
@@ -4128,20 +4138,19 @@ theorem window_clean_bound_hle_uncut {n m : ℕ} {α : Type}
         mem_entriesOfHw_matches W_tree t.consistent e he).toDetOn
     have hdet_sign (u : Fin n) (r : Req) :
         DetOn (m := m) t.val m0
-          (signBlockOf (m := m) t₀ π P starts ATTEMPTS u r (R0 (u, r.1, r.2))) (realSign u r) := by
-      rw [hsign_eq u r]
-      unfold signBlockOf
+          (signBlockOf (m := m) b t₀ π P starts surr ATTEMPTS u r (R0 (u, r.1, r.2))) (unprunedSign u r) := by
+      unfold signBlockOf unprunedSign
       refine detOn_bind ?_ (detOn_pure _ _ _)
       exact (detOnLabel_mixRandomizerAux (S := Unit) (M' := Unit) (m := m) t.val m0 π (P u)
-        (rootVal (spongePerm t₀ π) (P u) (starts u)) r.1.val r.2
+        (rootVal b (spongePerm t₀ π) (P u) (starts u) (surr u)) r.1.val r.2
         (Spec.toNat (R0 (u, r.1, r.2)).toList) ATTEMPTS 0).toDetOn
     have hdet_post (oa : Option α) : DetOn (m := m) t.val m0 (postOpt oa) (gOpt t.val oa) := by
       cases oa with
       | none => exact detOn_pure t.val m0 true
       | some a => exact hpost_det t a
     have hcomp := congrArg (fun μ ↦ μ {true})
-      (evalDistMap_pre_compileMix_post_fnMixR t.val m0 π realSign
-        (fun u r ↦ signBlockOf (m := m) t₀ π P starts ATTEMPTS u r (R0 (u, r.1, r.2))) hdet_sign
+      (evalDistMap_pre_compileMix_post_fnMixR t.val m0 π unprunedSign
+        (fun u r ↦ signBlockOf (m := m) b t₀ π P starts surr ATTEMPTS u r (R0 (u, r.1, r.2))) hdet_sign
         (mixProgList (S := Unit) (M' := Unit) (entriesOfHw W_tree)) hdet_pre x' postOpt (gOpt t.val)
         hdet_post (SubState.basis ()) id)
     rw [hleft]
@@ -4153,18 +4162,18 @@ theorem window_clean_bound_hle_uncut {n m : ℕ} {α : Type}
         (fnMixR (m := m) t.val m0).evalDistMap .instruments
           ((mixProgList (S := Unit) (M' := Unit) (entriesOfHw W_tree)).bind fun _ ↦
             (compileMix (S := Unit) (M' := Unit) π
-              (fun u r ↦ signBlockOf (m := m) t₀ π P starts ATTEMPTS u r (R0 (u, r.1, r.2))) x').bind postOpt)
+              (fun u r ↦ signBlockOf (m := m) b t₀ π P starts surr ATTEMPTS u r (R0 (u, r.1, r.2))) x').bind postOpt)
           (SubState.basis ()) (fun p ↦ p.2.2) {true}) =
       ∑' oa : Option α,
         F_uncut oa (((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
           (compileMixAux (S := Unit) (M' := Unit) π
-            (fun u r ↦ signBlockOf (m := m) t₀ π P starts ATTEMPTS u r (R0 (u, r.1, r.2))) x')).post
+            (fun u r ↦ signBlockOf (m := m) b t₀ π P starts surr ATTEMPTS u r (R0 (u, r.1, r.2))) x')).post
           ρ₀ ⟨U, ⟨rfl, oa⟩⟩) := by
     let y := (compileMix (S := Unit) (M' := Unit) π
-      (fun u r ↦ signBlockOf (m := m) t₀ π P starts ATTEMPTS u r (R0 (u, r.1, r.2))) x').bind postOpt
+      (fun u r ↦ signBlockOf (m := m) b t₀ π P starts surr ATTEMPTS u r (R0 (u, r.1, r.2))) x').bind postOpt
     have hy : OnlyPorts (NoProgPort (X := QuantumBridge.X) (Z := QuantumBridge.Z) (m := m)) y :=
       onlyPorts_qcomp_bind
-        (onlyPorts_noProg_compileMixAux π _ (fun u r ↦ onlyPorts_noProg_signBlockOf t₀ π P starts ATTEMPTS u r _) x')
+        (onlyPorts_noProg_compileMixAux π _ (fun u r ↦ onlyPorts_noProg_signBlockOf b t₀ π P starts surr ATTEMPTS u r _) x')
         fun oa ↦ by cases oa with | none => trivial | some a => exact hpost_ports a
     have hbr := avg_consistent_fnMixR_eq_mixR_initAt W_tree y hy ({true} : Set Bool)
     refine hbr.trans ?_
@@ -4180,7 +4189,7 @@ theorem window_clean_bound_hle_uncut {n m : ℕ} {α : Type}
     -- Expand `run (compileMixAux ... x' >>= postOpt)` into `∑' oa, F_uncut oa (...)`!
     let R := mixR QuantumBridge.X QuantumBridge.Z m m0
     let Pmid := R.run .instruments (compileMixAux (S := Unit) (M' := Unit) π
-      (fun u r ↦ signBlockOf (m := m) t₀ π P starts ATTEMPTS u r (R0 (u, r.1, r.2))) x')
+      (fun u r ↦ signBlockOf (m := m) b t₀ π P starts surr ATTEMPTS u r (R0 (u, r.1, r.2))) x')
     let Kpost : (p : Σ u, QuantumComp₂.Leaf U (Option α) u) →
         DSubInstrument (p.1 × R.D) (Σ u, QuantumComp₂.Leaf U Bool u) (fun q ↦ q.1 × R.D) :=
       fun p ↦ match p with | ⟨_, ⟨hEq, oa⟩⟩ => by subst hEq; exact R.run .instruments (postOpt oa)
@@ -4221,11 +4230,11 @@ theorem window_clean_bound_hle_uncut {n m : ℕ} {α : Type}
   have huncut_eq : (avg fun R0 : Fin n × Idx × Msg → Word ↦
       ∑' oa : Option α, F_uncut oa (((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
         (compileMixAux (S := Unit) (M' := Unit) π
-          (fun u r ↦ signBlockOf (m := m) t₀ π P starts ATTEMPTS u r (R0 (u, r.1, r.2))) x')).post
+          (fun u r ↦ signBlockOf (m := m) b t₀ π P starts surr ATTEMPTS u r (R0 (u, r.1, r.2))) x')).post
         ρ₀ ⟨U, ⟨rfl, oa⟩⟩)) =
-      evalRun (m := m) cfgUncut L ATTEMPTS t₀ π P starts W_tree (fun oa _ σ ↦ F_uncut oa σ)
+      evalRun (m := m) b cfgUncut L ATTEMPTS t₀ π P starts surr W_tree (fun oa _ σ ↦ F_uncut oa σ)
         x' (initSlotMemo n) ρ₀ :=
-    avg_R0_mixR_eq_evalRun_uncut L ATTEMPTS hLA t₀ π P starts W_tree F_uncut hF0 hFadd hFtsum
+    avg_R0_mixR_eq_evalRun_uncut b L ATTEMPTS hLA t₀ π P starts surr W_tree F_uncut hF0 hFadd hFtsum
       x' ∅ hfresh (initSlotMemo n) ρ₀
   rw [← huncut_eq, ← avg_equiv eR0.symm]
   refine avg_mono fun R0 ↦ ?_
@@ -4233,26 +4242,27 @@ theorem window_clean_bound_hle_uncut {n m : ℕ} {α : Type}
   exact avg_mono fun t ↦ hstep1 R0 t
 
 /-- **Run-2 Master Clean-Window Bridge**:
-For fixed `π` (`PermGood π 18`), `P` (`GoodP P`), `starts`, `t₀`, `W_tree := treeHw π P starts t₀`,
+For fixed `b`, `π` (`PermGood π 18`), `P` (`GoodP P`), `starts`, `surr`, `t₀`,
+`W_tree := treeHw b π P starts surr t₀`, an `OnlyValidSign b` program `x`,
 and any deterministic non-programming classical post-processor `post : α → QComp (mixSpec ...) U U Bool`
 computing `g t a : Bool` on every `t` consistent with `W_tree`, the square-root probability over
 uniform `(R0, t : ConsistentT W_tree)` that `x` produces `a` with `g t a = true` is bounded by
-`evalRun cfgClean triesBound ATTEMPTS` with leaf functional `F_clean` (zero on `none`, `post a = true`
+`evalRun b cfgClean triesBound ATTEMPTS` with leaf functional `F_clean` (zero on `none`, `post a = true`
 weight on `some a`) plus the four explicit square-root cut errors! -/
-theorem window_clean_bound {n m : ℕ} {α : Type}
+theorem window_clean_bound (b : Fin (H + 1)) {n m : ℕ} {α : Type}
     (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (hπ : PermGood π 18)
-    (P : Fin n → Word) (hP : GoodP P) (starts : Fin n → Idx → Fin V → Word)
-    (x : QComp (spec (Rpm m) n) U U α) (q s : ℕ)
+    (P : Fin n → Word) (hP : GoodP P) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
+    (x : QComp (spec (Rpm m) n) U U α) (hvalid : OnlyValidSign b x) (q s : ℕ)
     (hq : IFreeM.IsChargeBound x (charge directPort) q)
     (hs : IFreeM.IsChargeBound x (charge signPort) s)
     (post : α → QComp (mixSpec QuantumBridge.X QuantumBridge.Z Unit Unit m) U U Bool)
     (g : Triple QuantumBridge.X QuantumBridge.Z → α → Bool)
     (hpost_ports : ∀ a, OnlyPorts (NoProgPort (X := QuantumBridge.X) (Z := QuantumBridge.Z) (m := m)) (post a))
-    (hpost_det : ∀ t : ConsistentT QuantumBridge.X QuantumBridge.Z (treeHw π P starts t₀),
+    (hpost_det : ∀ t : ConsistentT QuantumBridge.X QuantumBridge.Z (treeHw b π P starts surr t₀),
       ∀ a, DetOn (m := m) t.val m0 (post a) (g t.val a)) :
     let _ : MeasurableSpace α := ⊤
-    let W_tree := treeHw π P starts t₀
+    let W_tree := treeHw b π P starts surr t₀
     let ρ₀ : SubState (QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) :=
       (SubState.basis ()).prod (initAt W_tree)
     let x' := memoAbort x (fun _ ↦ none)
@@ -4268,16 +4278,16 @@ theorem window_clean_bound {n m : ℕ} {α : Type}
     (avg fun R0 : Fin n → Idx → Msg → Word ↦
       avg fun t : ConsistentT QuantumBridge.X QuantumBridge.Z W_tree ↦
         (runtimeOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t.val π))))
-          (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t.val π))).sign).evalDist₂
+          (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t.val π))).sign).evalDist₂
           .instruments x (SubState.basis ()) {a | g t.val a = true}) ^ (2⁻¹ : ℝ) ≤
-      evalRun (m := m) cfgClean L ATTEMPTS t₀ π P starts W_tree F_clean x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) +
+      evalRun (m := m) b cfgClean L ATTEMPTS t₀ π P starts surr W_tree F_clean x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) +
       (((L : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹ * ((hwGrade W_tree : ℝ≥0∞) + ((6 * m * q : ℕ) : ℝ≥0∞))) ^ (2⁻¹ : ℝ) +
        ((s * L : ℝ≥0∞) * (((36 * T_tot : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹)) ^ (2⁻¹ : ℝ) +
        ((s * L : ℝ≥0∞) * (((2 * T_tot : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹)) ^ (2⁻¹ : ℝ) +
        ((((hwGrade W_tree : ℝ≥0∞) + ((6 * m * q + s * L : ℕ) : ℝ≥0∞)) * (Spec.Gen.codeWords : ℝ≥0∞)⁻¹ +
          (s : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹)) ^ (2⁻¹ : ℝ)) := by
   dsimp only
-  let W_tree := treeHw π P starts t₀
+  let W_tree := treeHw b π P starts surr t₀
   let ρ₀ : SubState (QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) :=
     (SubState.basis ()).prod (initAt W_tree)
   let x' := memoAbort x (fun _ ↦ none)
@@ -4314,13 +4324,13 @@ theorem window_clean_bound {n m : ℕ} {α : Type}
     exact (le_tsum (fun b ↦ wt (d0.post σ b)) true).trans (tsum_wt_post_le d0 σ)
   have hL160 : L ≤ 2 ^ 160 := by norm_num [L, Spec.Gen.triesBound]
   have hLA : L ≤ ATTEMPTS := by norm_num [L, Spec.Gen.triesBound, ATTEMPTS]
-  have hle_uncut := window_clean_bound_hle_uncut t₀ π P starts x post g hpost_ports hpost_det
-  have h4cut := evalRun_uncut_to_clean_bound L ATTEMPTS hL160 hLA t₀ π hπ P hP starts W_tree
+  have hle_uncut := window_clean_bound_hle_uncut b t₀ π P starts surr x hvalid post g hpost_ports hpost_det
+  have h4cut := evalRun_uncut_to_clean_bound b L ATTEMPTS hL160 hLA t₀ π hπ P hP starts surr W_tree
     (fun oa _ σ ↦ F_uncut oa σ) hF_tw hF_le x q s hq hs
-  have hclean_eq : evalRun (m := m) cfgClean L ATTEMPTS t₀ π P starts W_tree (fun oa _ σ ↦ F_uncut oa σ)
+  have hclean_eq : evalRun (m := m) b cfgClean L ATTEMPTS t₀ π P starts surr W_tree (fun oa _ σ ↦ F_uncut oa σ)
       x' (initSlotMemo n) ρ₀ =
-      evalRun (m := m) cfgClean L ATTEMPTS t₀ π P starts W_tree F_clean x' (initSlotMemo n) ρ₀ :=
-    evalRun_clean_memoAbort_congr_some L ATTEMPTS t₀ π P starts W_tree
+      evalRun (m := m) b cfgClean L ATTEMPTS t₀ π P starts surr W_tree F_clean x' (initSlotMemo n) ρ₀ :=
+    evalRun_clean_memoAbort_congr_some b L ATTEMPTS t₀ π P starts surr W_tree
       (fun oa _ σ ↦ F_uncut oa σ) F_clean (fun _ _ _ ↦ rfl) x (fun _ ↦ none) (initSlotMemo n) ρ₀
   refine (ENNReal.rpow_le_rpow hle_uncut (by norm_num)).trans (h4cut.trans ?_)
   rw [hclean_eq]

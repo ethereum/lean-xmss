@@ -1658,29 +1658,41 @@ private theorem absorb_tail_eq_of_consistent {X Z : Type} [Fintype X] [Decidable
       have hih := absorb_tail_eq_of_consistent π t₀ t bs (pre ++ [b]) W1 hc1_0 hct' hs1_eq htl1_eq
       simpa only [List.append_assoc, List.singleton_append] using hih
 
-/-- Any triple `t` consistent with `treeHw π P starts t₀` produces the exact same 13-block
-`WOTS_PK` sponge tail `honWotsPkTail t₀ π P starts u e`. -/
-theorem treeHw_wotsPk_absorbTail_eq {n : ℕ} {π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)}
-    {P : Fin n → Word} {starts : Fin n → Idx → Fin V → Word}
+/-- Any triple `t` consistent with `treeHw b π P starts surr t₀` produces the exact same 13-block
+`WOTS_PK` sponge tail `honWotsPkTail t₀ π P starts u e` for every active leaf `e < 2^b`. -/
+theorem treeHw_wotsPk_absorbTail_eq {b : Fin (H + 1)} {n : ℕ}
+    {π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)}
+    {P : Fin n → Word} {starts : Fin n → Idx → Fin V → Word} {surr : Fin n → Fin H → Word}
     {t₀ t : Triple QuantumBridge.X QuantumBridge.Z}
-    (hc : Consistent (treeHw π P starts t₀) t) (u : Fin n) (e : Idx) :
+    (hc : Consistent (treeHw b π P starts surr t₀) t) (u : Fin n) (e : Idx)
+    (he : e.val < 2 ^ b.val) :
     absorbTail (spongePerm t π)
       (blocks (wotsPkInput (P u) e.val (endsBytes fun i ↦ chainVal (spongePerm t₀ π) (P u) (starts u) e i 3))) =
       honWotsPkTail t₀ π P starts u e := by
   have hc_empty : Consistent (hwEmpty QuantumBridge.X QuantumBridge.Z) t₀ := rfl
   obtain ⟨Wu, hcu, _, hsub_u⟩ :=
-    forFinRec_step_subHw n (fun u' ↦ userTreeFullRun π (P u') (starts u')) u t₀ _ hc_empty
-  have hc_u_end : Consistent ((userTreeFullRun π (P u) (starts u)).run t₀ Wu).1 t :=
+    forFinRec_step_subHw n (fun u' ↦ userTreeFullRun b π (P u') (starts u') (surr u')) u t₀ _ hc_empty
+  have hc_u_end : Consistent ((userTreeFullRun b π (P u) (starts u) (surr u)).run t₀ Wu).1 t :=
     consistent_of_subHw hsub_u hc
-  let rL := userLeavesFullRun π (P u) (starts u)
+  let rL := userLeavesFullRun b π (P u) (starts u)
   let WL := (rL.run t₀ Wu).1
   have hc_L0 : Consistent WL t₀ := rL.cons t₀ Wu hcu
-  have hsub_L : SubHw WL ((userTreeFullRun π (P u) (starts u)).run t₀ Wu).1 := by
-    have hm := (merkleLevelsRunRec π (P u) (fun e' ↦ ((rL.run t₀ Wu).2 e').2) H le_rfl).mono t₀ WL hc_L0
-    simpa only [userTreeFullRun, HwRun.castCost, HwRun.bind, HwRun.pure, rL, WL] using hm
-  have hc_Lt : Consistent WL t := consistent_of_subHw hsub_L hc_u_end
+  let rM := merkleLevelsRunRec b π (P u) (fun e' ↦ ((rL.run t₀ Wu).2 e').2) b.val le_rfl
+  let WM := (rM.run t₀ WL).1
+  have hc_M0 : Consistent WM t₀ := rM.cons t₀ WL hc_L0
+  have hsub_LM : SubHw WL WM := rM.mono t₀ WL hc_L0
+  have hsub_Mu : SubHw WM ((userTreeFullRun b π (P u) (starts u) (surr u)).run t₀ Wu).1 := by
+    have hm := (spineRunRec π (P u) (surr u) (H - b.val) b.val
+      ((rM.run t₀ WL).2 ⟨b.val, Nat.lt_succ_self _⟩ ⟨0, by simp⟩)).mono t₀ WM hc_M0
+    dsimp only [userTreeFullRun, HwRun.castCost, HwRun.bind, HwRun.pure]
+    exact hm
+  have hc_Mt : Consistent WM t := consistent_of_subHw hsub_Mu hc_u_end
+  have hc_Lt : Consistent WL t := consistent_of_subHw hsub_LM hc_Mt
   obtain ⟨We, hce, _, hsub_e⟩ :=
-    forFinRec_step_subHw (2 ^ H) (fun e' ↦ userLeafFullRun π (P u) (starts u) e') e t₀ Wu hcu
+    forFinRec_step_subHw (2 ^ b.val) (fun e' ↦ userLeafFullRun π (P u) (starts u) (prunedIdx b e'))
+      ⟨e.val, he⟩ t₀ Wu hcu
+  have hpr : prunedIdx b ⟨e.val, he⟩ = e := Fin.ext rfl
+  rw [hpr] at hsub_e
   have hc_et : Consistent ((userLeafFullRun π (P u) (starts u) e).run t₀ We).1 t :=
     consistent_of_subHw hsub_e hc_Lt
   let rCh := forFinRec V fun i ↦ singleChainRun π (P u) e i (starts u e i)
@@ -1708,8 +1720,10 @@ theorem treeHw_wotsPk_absorbTail_eq {n : ℕ} {π : Equiv.Perm (QuantumBridge.X 
 /-! ### Classical `KeepUpd`-read verification suffix `verSuffixLog` and pure `verPred` -/
 
 /-- Walk `k` chain steps from position `j`, recording all reads in `log` and flagging any
-1-block `CHAIN` second preimage against `chainVal (spongePerm t₀ π) (P u) (starts u) e i (j+1)`. -/
-noncomputable def verChainStepLoop {n m : ℕ} (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
+1-block `CHAIN` second preimage against `chainVal (spongePerm t₀ π) (P u) (starts u) e i (j+1)`
+for active leaves `e < 2^b`. -/
+noncomputable def verChainStepLoop (b : Fin (H + 1)) {n m : ℕ}
+    (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (P : Fin n → Word)
     (starts : Fin n → Idx → Fin V → Word) (u : Fin n) (e : Idx) (i : Fin V) :
     ℕ → ℕ → Word → Bool → OracleSpec.QueryLog (spongeOSpec QuantumBridge.X QuantumBridge.Z) →
@@ -1721,12 +1735,14 @@ noncomputable def verChainStepLoop {n m : ℕ} (t₀ : Triple QuantumBridge.X Qu
       let bs := blocks (chainInput (P u) e.val i.val j cur.toList)
       (logSpongeHash (m := m) π log bs).bind fun r ↦
         let next := xmssOut r.1
-        let isHit := decide (j < 3 ∧ cur ≠ chainVal φ₀ (P u) (starts u) e i j ∧
+        let isHit := decide (e.val < 2 ^ b.val ∧ j < 3 ∧
+          cur ≠ chainVal φ₀ (P u) (starts u) e i j ∧
           next = chainVal φ₀ (P u) (starts u) e i (j + 1))
-        verChainStepLoop t₀ π P starts u e i (j + 1) k next (hit || isHit) r.2.2.2
+        verChainStepLoop b t₀ π P starts u e i (j + 1) k next (hit || isHit) r.2.2.2
 
 /-- Walk all remaining WOTS chains `idx .. idx + rem - 1`, filling `ends`. -/
-noncomputable def verChainLoop {n m : ℕ} (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
+noncomputable def verChainLoop (b : Fin (H + 1)) {n m : ℕ}
+    (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (P : Fin n → Word)
     (starts : Fin n → Idx → Fin V → Word) (u : Fin n) (e : Idx) (x : List ℕ) (vals : Fin V → Word) :
     ℕ → ℕ → (Fin V → Word) → Bool →
@@ -1738,15 +1754,19 @@ noncomputable def verChainLoop {n m : ℕ} (t₀ : Triple QuantumBridge.X Quantu
       if hidx : idx < V then
         let fi : Fin V := ⟨idx, hidx⟩
         let d := x.getD idx 0
-        (verChainStepLoop (m := m) t₀ π P starts u e fi d (3 - d) (vals fi) hit log).bind fun r ↦
-          verChainLoop t₀ π P starts u e x vals (idx + 1) rem
+        (verChainStepLoop (m := m) b t₀ π P starts u e fi d (3 - d) (vals fi) hit log).bind fun r ↦
+          verChainLoop b t₀ π P starts u e x vals (idx + 1) rem
             (Function.update ends fi r.1) r.2.1 r.2.2
       else IFreeM.pure ⟨rfl, (ends, hit, log)⟩
 
-/-- Climb `rem` Merkle levels from height `z`, flagging any 1-block `TREE` second preimage. -/
-noncomputable def verTreeLoop {n m : ℕ} (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
+open scoped Classical in
+/-- Climb `rem` Merkle levels from height `z`, flagging any 1-block `TREE` second preimage on an
+active node or preimage of a surrogate sibling node. -/
+noncomputable def verTreeLoop (b : Fin (H + 1)) {n m : ℕ}
+    (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (P : Fin n → Word)
-    (starts : Fin n → Idx → Fin V → Word) (u : Fin n) (e : Idx) (path : Fin H → Word) :
+    (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
+    (u : Fin n) (e : Idx) (path : Fin H → Word) :
     ℕ → ℕ → Word → Bool → OracleSpec.QueryLog (spongeOSpec QuantumBridge.X QuantumBridge.Z) →
       QComp (mixSpec QuantumBridge.X QuantumBridge.Z Unit Unit m) U U
         (Word × Bool × OracleSpec.QueryLog (spongeOSpec QuantumBridge.X QuantumBridge.Z))
@@ -1761,17 +1781,21 @@ noncomputable def verTreeLoop {n m : ℕ} (t₀ : Triple QuantumBridge.X Quantum
         let bs := blocks (treeInput (P u) (z + 1) j (lr.1.toList ++ lr.2.toList))
         (logSpongeHash (m := m) π log bs).bind fun r ↦
           let next := xmssOut r.1
-          let isHit := decide (lr ≠ (nodeVal φ₀ (P u) (starts u) z (2 * j),
-            nodeVal φ₀ (P u) (starts u) z (2 * j + 1)) ∧
-            next = nodeVal φ₀ (P u) (starts u) (z + 1) j)
-          verTreeLoop t₀ π P starts u e path (z + 1) rem next (hit || isHit) r.2.2.2
+          let isHit := decide (
+            ((IsActiveNode b (z + 1) j ∧
+              lr ≠ (nodeVal b φ₀ (P u) (starts u) (surr u) z (2 * j),
+                    nodeVal b φ₀ (P u) (starts u) (surr u) z (2 * j + 1))) ∨
+             IsSurrogateNode b (z + 1) j) ∧
+            next = nodeVal b φ₀ (P u) (starts u) (surr u) (z + 1) j)
+          verTreeLoop b t₀ π P starts surr u e path (z + 1) rem next (hit || isHit) r.2.2.2
       else IFreeM.pure ⟨rfl, (cur, hit, log)⟩
 
 open scoped Classical in
 /-- Classical `KeepUpd`-read verification suffix returning `(hit, log)` (≤ 286 blocks = 858 reads). -/
-noncomputable def verSuffixLog {n m : ℕ} (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
+noncomputable def verSuffixLog (b : Fin (H + 1)) {n m : ℕ}
+    (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (P : Fin n → Word)
-    (starts : Fin n → Idx → Fin V → Word) (o : Output n) :
+    (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word) (o : Output n) :
     QComp (mixSpec QuantumBridge.X QuantumBridge.Z Unit Unit m) U U
       (Bool × OracleSpec.QueryLog (spongeOSpec QuantumBridge.X QuantumBridge.Z)) :=
   let φ₀ := spongePerm t₀ π
@@ -1781,7 +1805,7 @@ noncomputable def verSuffixLog {n m : ℕ} (t₀ : Triple QuantumBridge.X Quantu
   let tlog := o.2
   let e := sigIdx sig
   let R := sigRand sig
-  let rt := rootVal φ₀ (P u) (starts u)
+  let rt := rootVal b φ₀ (P u) (starts u) (surr u)
   let bsDig := blocks (digitsInput R.toList (P u).toList rt.toList msg.toList e.val)
   (logSpongeHash (m := m) π [] bsDig).bind fun r1 ↦
     let hDig := xmssOut r1.1
@@ -1791,27 +1815,31 @@ noncomputable def verSuffixLog {n m : ℕ} (t₀ : Triple QuantumBridge.X Quantu
         ∃ sig_s, entry.2 = some sig_s ∧
           (msg, R) ≠ (entry.1.2.2, sigRand sig_s) ∧
           hDig = wordOfDigits (recoverDigits t₀ π P starts u e sig_s))
-    (verChainLoop (m := m) t₀ π P starts u e x (sigVals sig) 0 V
+    (verChainLoop (m := m) b t₀ π P starts u e x (sigVals sig) 0 V
       (fun _ ↦ Vector.replicate N 0) digHit r1.2.2.2).bind fun r2 ↦
       let ends := r2.1
       let bsPk := blocks (wotsPkInput (P u) e.val (endsBytes ends))
       (logSpongeHash (m := m) π r2.2.2 bsPk).bind fun r3 ↦
         let leaf := xmssOut r3.1
-        let leafHit := decide (ends ≠ (fun i ↦ chainVal φ₀ (P u) (starts u) e i 3) ∧
-          leaf = leafVal φ₀ (P u) (starts u) e)
-        (verTreeLoop (m := m) t₀ π P starts u e (sigPath sig) 0 H leaf
+        let leafHit := decide (
+          ((e.val < 2 ^ b.val ∧ ends ≠ (fun i ↦ chainVal φ₀ (P u) (starts u) e i 3)) ∨
+           (b.val = 0 ∧ e.val = 1)) ∧
+          leaf = nodeVal b φ₀ (P u) (starts u) (surr u) 0 e.val)
+        (verTreeLoop (m := m) b t₀ π P starts surr u e (sigPath sig) 0 H leaf
           (r2.2.1 || leafHit) r3.2.2.2).bind fun r4 ↦
           IFreeM.pure ⟨rfl, (r4.2.1, r4.2.2)⟩
 
 /-- Verification suffix projecting `(hit, log)` down to `hit : Bool`. -/
-noncomputable def verSuffix {n m : ℕ} (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
+noncomputable def verSuffix (b : Fin (H + 1)) {n m : ℕ}
+    (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (P : Fin n → Word)
-    (starts : Fin n → Idx → Fin V → Word) (o : Output n) :
+    (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word) (o : Output n) :
     QComp (mixSpec QuantumBridge.X QuantumBridge.Z Unit Unit m) U U Bool :=
-  (verSuffixLog (m := m) t₀ π P starts o).bind fun p ↦ IFreeM.pure ⟨rfl, p.1⟩
+  (verSuffixLog (m := m) b t₀ π P starts surr o).bind fun p ↦ IFreeM.pure ⟨rfl, p.1⟩
 
 /-- Pure deterministic predicate corresponding to `verChainStepLoop` on triple `t`. -/
-noncomputable def verChainStepPred {n : ℕ} (t₀ t : Triple QuantumBridge.X QuantumBridge.Z)
+noncomputable def verChainStepPred (b : Fin (H + 1)) {n : ℕ}
+    (t₀ t : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (P : Fin n → Word)
     (starts : Fin n → Idx → Fin V → Word) (u : Fin n) (e : Idx) (i : Fin V) :
     ℕ → ℕ → Word → Bool → Word × Bool
@@ -1820,12 +1848,14 @@ noncomputable def verChainStepPred {n : ℕ} (t₀ t : Triple QuantumBridge.X Qu
       let φ₀ := spongePerm t₀ π
       let φ := spongePerm t π
       let next := chainStep φ (P u) e.val i.val j cur
-      let isHit := decide (j < 3 ∧ cur ≠ chainVal φ₀ (P u) (starts u) e i j ∧
+      let isHit := decide (e.val < 2 ^ b.val ∧ j < 3 ∧
+        cur ≠ chainVal φ₀ (P u) (starts u) e i j ∧
         next = chainVal φ₀ (P u) (starts u) e i (j + 1))
-      verChainStepPred t₀ t π P starts u e i (j + 1) k next (hit || isHit)
+      verChainStepPred b t₀ t π P starts u e i (j + 1) k next (hit || isHit)
 
 /-- Pure deterministic predicate corresponding to `verChainLoop` on triple `t`. -/
-noncomputable def verChainPred {n : ℕ} (t₀ t : Triple QuantumBridge.X QuantumBridge.Z)
+noncomputable def verChainPred (b : Fin (H + 1)) {n : ℕ}
+    (t₀ t : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (P : Fin n → Word)
     (starts : Fin n → Idx → Fin V → Word) (u : Fin n) (e : Idx) (x : List ℕ) (vals : Fin V → Word) :
     ℕ → ℕ → (Fin V → Word) → Bool → (Fin V → Word) × Bool
@@ -1834,14 +1864,17 @@ noncomputable def verChainPred {n : ℕ} (t₀ t : Triple QuantumBridge.X Quantu
       if hidx : idx < V then
         let fi : Fin V := ⟨idx, hidx⟩
         let d := x.getD idx 0
-        let r := verChainStepPred t₀ t π P starts u e fi d (3 - d) (vals fi) hit
-        verChainPred t₀ t π P starts u e x vals (idx + 1) rem (Function.update ends fi r.1) r.2
+        let r := verChainStepPred b t₀ t π P starts u e fi d (3 - d) (vals fi) hit
+        verChainPred b t₀ t π P starts u e x vals (idx + 1) rem (Function.update ends fi r.1) r.2
       else (ends, hit)
 
+open scoped Classical in
 /-- Pure deterministic predicate corresponding to `verTreeLoop` on triple `t`. -/
-noncomputable def verTreePred {n : ℕ} (t₀ t : Triple QuantumBridge.X QuantumBridge.Z)
+noncomputable def verTreePred (b : Fin (H + 1)) {n : ℕ}
+    (t₀ t : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (P : Fin n → Word)
-    (starts : Fin n → Idx → Fin V → Word) (u : Fin n) (e : Idx) (path : Fin H → Word) :
+    (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
+    (u : Fin n) (e : Idx) (path : Fin H → Word) :
     ℕ → ℕ → Word → Bool → Word × Bool
   | _, 0, cur, hit => (cur, hit)
   | z, rem + 1, cur, hit =>
@@ -1853,18 +1886,21 @@ noncomputable def verTreePred {n : ℕ} (t₀ t : Triple QuantumBridge.X Quantum
         let j := idx / 2
         let lr := if idx % 2 = 0 then (cur, sib) else (sib, cur)
         let next := H160 φ (treeInput (P u) (z + 1) j (lr.1.toList ++ lr.2.toList))
-        let isHit := decide (lr ≠ (nodeVal φ₀ (P u) (starts u) z (2 * j),
-          nodeVal φ₀ (P u) (starts u) z (2 * j + 1)) ∧
-          next = nodeVal φ₀ (P u) (starts u) (z + 1) j)
-        verTreePred t₀ t π P starts u e path (z + 1) rem next (hit || isHit)
+        let isHit := decide (
+          ((IsActiveNode b (z + 1) j ∧
+            lr ≠ (nodeVal b φ₀ (P u) (starts u) (surr u) z (2 * j),
+                  nodeVal b φ₀ (P u) (starts u) (surr u) z (2 * j + 1))) ∨
+           IsSurrogateNode b (z + 1) j) ∧
+          next = nodeVal b φ₀ (P u) (starts u) (surr u) (z + 1) j)
+        verTreePred b t₀ t π P starts surr u e path (z + 1) rem next (hit || isHit)
       else (cur, hit)
 
 open scoped Classical in
 /-- Pure deterministic predicate computed by `verSuffix` on triple `t`. -/
-noncomputable def verPred {n : ℕ} (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
+noncomputable def verPred (b : Fin (H + 1)) {n : ℕ} (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (P : Fin n → Word)
-    (starts : Fin n → Idx → Fin V → Word) (t : Triple QuantumBridge.X QuantumBridge.Z)
-    (o : Output n) : Bool :=
+    (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
+    (t : Triple QuantumBridge.X QuantumBridge.Z) (o : Output n) : Bool :=
   let φ₀ := spongePerm t₀ π
   let φ := spongePerm t π
   let u := o.1.1
@@ -1873,7 +1909,7 @@ noncomputable def verPred {n : ℕ} (t₀ : Triple QuantumBridge.X QuantumBridge
   let tlog := o.2
   let e := sigIdx sig
   let R := sigRand sig
-  let rt := rootVal φ₀ (P u) (starts u)
+  let rt := rootVal b φ₀ (P u) (starts u) (surr u)
   let hDig := H160 φ (digitsInput R.toList (P u).toList rt.toList msg.toList e.val)
   let x := digitsOfWord hDig
   let digHit := decide (NoTargetIndexReused u tlog ∧
@@ -1881,73 +1917,81 @@ noncomputable def verPred {n : ℕ} (t₀ : Triple QuantumBridge.X QuantumBridge
       ∃ sig_s, entry.2 = some sig_s ∧
         (msg, R) ≠ (entry.1.2.2, sigRand sig_s) ∧
         hDig = wordOfDigits (recoverDigits t₀ π P starts u e sig_s))
-  let r2 := verChainPred t₀ t π P starts u e x (sigVals sig) 0 V (fun _ ↦ Vector.replicate N 0) digHit
+  let r2 := verChainPred b t₀ t π P starts u e x (sigVals sig) 0 V (fun _ ↦ Vector.replicate N 0) digHit
   let ends := r2.1
   let leaf := H160 φ (wotsPkInput (P u) e.val (endsBytes ends))
-  let leafHit := decide (ends ≠ (fun i ↦ chainVal φ₀ (P u) (starts u) e i 3) ∧
-    leaf = leafVal φ₀ (P u) (starts u) e)
-  (verTreePred t₀ t π P starts u e (sigPath sig) 0 H leaf (r2.2 || leafHit)).2
+  let leafHit := decide (
+    ((e.val < 2 ^ b.val ∧ ends ≠ (fun i ↦ chainVal φ₀ (P u) (starts u) e i 3)) ∨
+     (b.val = 0 ∧ e.val = 1)) ∧
+    leaf = nodeVal b φ₀ (P u) (starts u) (surr u) 0 e.val)
+  (verTreePred b t₀ t π P starts surr u e (sigPath sig) 0 H leaf (r2.2 || leafHit)).2
 
 /-! ### `OnlyPorts` and `IsChargeBound` for `verSuffixLog` and `verSuffix` -/
 
-theorem onlyPorts_verChainStepLoop {n m : ℕ} (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
+theorem onlyPorts_verChainStepLoop (b : Fin (H + 1)) {n m : ℕ}
+    (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (P : Fin n → Word)
     (starts : Fin n → Idx → Fin V → Word) (u : Fin n) (e : Idx) (i : Fin V) :
     ∀ (j k : ℕ) (cur : Word) (hit : Bool) (log : OracleSpec.QueryLog (spongeOSpec QuantumBridge.X QuantumBridge.Z)),
       OnlyPorts (KeepReadOnlyPort (X := QuantumBridge.X) (Z := QuantumBridge.Z) (m := m))
-        (verChainStepLoop (m := m) t₀ π P starts u e i j k cur hit log)
+        (verChainStepLoop (m := m) b t₀ π P starts u e i j k cur hit log)
   | _, 0, _, _, _ => trivial
   | j, k + 1, _, _, log =>
       onlyPorts_qcomp_bind (onlyPorts_logSpongeHash π log _) fun r ↦
-        onlyPorts_verChainStepLoop t₀ π P starts u e i (j + 1) k _ _ r.2.2.2
+        onlyPorts_verChainStepLoop b t₀ π P starts u e i (j + 1) k _ _ r.2.2.2
 
-theorem onlyPorts_verChainLoop {n m : ℕ} (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
+theorem onlyPorts_verChainLoop (b : Fin (H + 1)) {n m : ℕ}
+    (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (P : Fin n → Word)
     (starts : Fin n → Idx → Fin V → Word) (u : Fin n) (e : Idx) (x : List ℕ) (vals : Fin V → Word) :
     ∀ (idx rem : ℕ) (ends : Fin V → Word) (hit : Bool)
       (log : OracleSpec.QueryLog (spongeOSpec QuantumBridge.X QuantumBridge.Z)),
       OnlyPorts (KeepReadOnlyPort (X := QuantumBridge.X) (Z := QuantumBridge.Z) (m := m))
-        (verChainLoop (m := m) t₀ π P starts u e x vals idx rem ends hit log)
+        (verChainLoop (m := m) b t₀ π P starts u e x vals idx rem ends hit log)
   | _, 0, _, _, _ => trivial
   | idx, rem + 1, ends, hit, log => by
       unfold verChainLoop
       by_cases hidx : idx < V
       · erw [dite_eq_left hidx]
-        exact onlyPorts_qcomp_bind (onlyPorts_verChainStepLoop t₀ π P starts u e ⟨idx, hidx⟩ _ _ _ _ _)
-          fun r ↦ onlyPorts_verChainLoop t₀ π P starts u e x vals (idx + 1) rem _ r.2.1 r.2.2
+        exact onlyPorts_qcomp_bind (onlyPorts_verChainStepLoop b t₀ π P starts u e ⟨idx, hidx⟩ _ _ _ _ _)
+          fun r ↦ onlyPorts_verChainLoop b t₀ π P starts u e x vals (idx + 1) rem _ r.2.1 r.2.2
       · erw [dite_eq_right hidx]; trivial
 
-theorem onlyPorts_verTreeLoop {n m : ℕ} (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
+theorem onlyPorts_verTreeLoop (b : Fin (H + 1)) {n m : ℕ}
+    (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (P : Fin n → Word)
-    (starts : Fin n → Idx → Fin V → Word) (u : Fin n) (e : Idx) (path : Fin H → Word) :
+    (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
+    (u : Fin n) (e : Idx) (path : Fin H → Word) :
     ∀ (z rem : ℕ) (cur : Word) (hit : Bool)
       (log : OracleSpec.QueryLog (spongeOSpec QuantumBridge.X QuantumBridge.Z)),
       OnlyPorts (KeepReadOnlyPort (X := QuantumBridge.X) (Z := QuantumBridge.Z) (m := m))
-        (verTreeLoop (m := m) t₀ π P starts u e path z rem cur hit log)
+        (verTreeLoop (m := m) b t₀ π P starts surr u e path z rem cur hit log)
   | _, 0, _, _, _ => trivial
   | z, rem + 1, cur, hit, log => by
       unfold verTreeLoop
       by_cases hz : z < H
       · erw [dite_eq_left hz]
         exact onlyPorts_qcomp_bind (onlyPorts_logSpongeHash π log _) fun r ↦
-          onlyPorts_verTreeLoop t₀ π P starts u e path (z + 1) rem _ _ r.2.2.2
+          onlyPorts_verTreeLoop b t₀ π P starts surr u e path (z + 1) rem _ _ r.2.2.2
       · erw [dite_eq_right hz]; trivial
 
-theorem onlyPorts_verSuffixLog {n m : ℕ} (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
+theorem onlyPorts_verSuffixLog (b : Fin (H + 1)) {n m : ℕ}
+    (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (P : Fin n → Word)
-    (starts : Fin n → Idx → Fin V → Word) (o : Output n) :
+    (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word) (o : Output n) :
     OnlyPorts (KeepReadOnlyPort (X := QuantumBridge.X) (Z := QuantumBridge.Z) (m := m))
-      (verSuffixLog (m := m) t₀ π P starts o) :=
+      (verSuffixLog (m := m) b t₀ π P starts surr o) :=
   onlyPorts_qcomp_bind (onlyPorts_logSpongeHash π [] _) fun _ ↦
-    onlyPorts_qcomp_bind (onlyPorts_verChainLoop t₀ π P starts _ _ _ _ 0 V _ _ _) fun _ ↦
+    onlyPorts_qcomp_bind (onlyPorts_verChainLoop b t₀ π P starts _ _ _ _ 0 V _ _ _) fun _ ↦
       onlyPorts_qcomp_bind (onlyPorts_logSpongeHash π _ _) fun _ ↦
-        onlyPorts_qcomp_bind (onlyPorts_verTreeLoop t₀ π P starts _ _ _ 0 H _ _ _) fun _ ↦ trivial
+        onlyPorts_qcomp_bind (onlyPorts_verTreeLoop b t₀ π P starts surr _ _ _ 0 H _ _ _) fun _ ↦ trivial
 
-theorem onlyPorts_verSuffix {n m : ℕ} (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
+theorem onlyPorts_verSuffix (b : Fin (H + 1)) {n m : ℕ}
+    (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (P : Fin n → Word)
-    (starts : Fin n → Idx → Fin V → Word) (o : Output n) :
+    (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word) (o : Output n) :
     OnlyPorts (NoProgPort (X := QuantumBridge.X) (Z := QuantumBridge.Z) (m := m))
-      (verSuffix (m := m) t₀ π P starts o) :=
+      (verSuffix (m := m) b t₀ π P starts surr o) :=
   onlyPorts_mono
     (fun i hi ↦ by
       cases i with
@@ -1962,13 +2006,14 @@ theorem onlyPorts_verSuffix {n m : ℕ} (t₀ : Triple QuantumBridge.X QuantumBr
                   cases i3 with
                   | inl _ => exact hi.elim
                   | inr _ => exact trivial)
-    (onlyPorts_qcomp_bind (onlyPorts_verSuffixLog t₀ π P starts o) fun _ ↦ trivial)
+    (onlyPorts_qcomp_bind (onlyPorts_verSuffixLog b t₀ π P starts surr o) fun _ ↦ trivial)
 
-theorem isChargeBound_verChainStepLoop {n m : ℕ} (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
+theorem isChargeBound_verChainStepLoop (b : Fin (H + 1)) {n m : ℕ}
+    (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (P : Fin n → Word)
     (starts : Fin n → Idx → Fin V → Word) (u : Fin n) (e : Idx) (i : Fin V) :
     ∀ (j k : ℕ) (cur : Word) (hit : Bool) (log : OracleSpec.QueryLog (spongeOSpec QuantumBridge.X QuantumBridge.Z)),
-      IFreeM.IsChargeBound (verChainStepLoop (m := m) t₀ π P starts u e i j k cur hit log)
+      IFreeM.IsChargeBound (verChainStepLoop (m := m) b t₀ π P starts u e i j k cur hit log)
         (portCharge fun _ ↦ 1) (3 * k)
   | _, 0, _, _, _ => IFreeM.isChargeBound_pure _ _
   | j, k + 1, cur, hit, log => by
@@ -1976,15 +2021,16 @@ theorem isChargeBound_verChainStepLoop {n m : ℕ} (t₀ : Triple QuantumBridge.
       have hlen : (blocks (chainInput (P u) e.val i.val j cur.toList)).length = 1 :=
         blocks_chain_length (P u) e.val i.val j Vector.length_toList
       refine (FreeM₂.isChargeBound_bind (isChargeBound_logSpongeHash π log _) fun r ↦
-        isChargeBound_verChainStepLoop t₀ π P starts u e i (j + 1) k _ _ r.2.2.2).mono ?_
+        isChargeBound_verChainStepLoop b t₀ π P starts u e i (j + 1) k _ _ r.2.2.2).mono ?_
       rw [hlen]; omega
 
-theorem isChargeBound_verChainLoop {n m : ℕ} (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
+theorem isChargeBound_verChainLoop (b : Fin (H + 1)) {n m : ℕ}
+    (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (P : Fin n → Word)
     (starts : Fin n → Idx → Fin V → Word) (u : Fin n) (e : Idx) (x : List ℕ) (vals : Fin V → Word) :
     ∀ (idx rem : ℕ) (ends : Fin V → Word) (hit : Bool)
       (log : OracleSpec.QueryLog (spongeOSpec QuantumBridge.X QuantumBridge.Z)),
-      IFreeM.IsChargeBound (verChainLoop (m := m) t₀ π P starts u e x vals idx rem ends hit log)
+      IFreeM.IsChargeBound (verChainLoop (m := m) b t₀ π P starts u e x vals idx rem ends hit log)
         (portCharge fun _ ↦ 1) (9 * rem)
   | _, 0, _, _, _ => IFreeM.isChargeBound_pure _ _
   | idx, rem + 1, ends, hit, log => by
@@ -1992,50 +2038,53 @@ theorem isChargeBound_verChainLoop {n m : ℕ} (t₀ : Triple QuantumBridge.X Qu
       by_cases hidx : idx < V
       · erw [dite_eq_left hidx]
         refine (FreeM₂.isChargeBound_bind
-          (isChargeBound_verChainStepLoop t₀ π P starts u e ⟨idx, hidx⟩ (x.getD idx 0) (3 - x.getD idx 0) _ hit log)
-          fun r ↦ isChargeBound_verChainLoop t₀ π P starts u e x vals (idx + 1) rem _ r.2.1 r.2.2).mono ?_
+          (isChargeBound_verChainStepLoop b t₀ π P starts u e ⟨idx, hidx⟩ (x.getD idx 0) (3 - x.getD idx 0) _ hit log)
+          fun r ↦ isChargeBound_verChainLoop b t₀ π P starts u e x vals (idx + 1) rem _ r.2.1 r.2.2).mono ?_
         omega
       · erw [dite_eq_right hidx]; exact IFreeM.isChargeBound_pure _ _
 
-theorem isChargeBound_verTreeLoop {n m : ℕ} (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
+theorem isChargeBound_verTreeLoop (b : Fin (H + 1)) {n m : ℕ}
+    (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (P : Fin n → Word)
-    (starts : Fin n → Idx → Fin V → Word) (u : Fin n) (e : Idx) (path : Fin H → Word) :
+    (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
+    (u : Fin n) (e : Idx) (path : Fin H → Word) :
     ∀ (z rem : ℕ) (cur : Word) (hit : Bool)
       (log : OracleSpec.QueryLog (spongeOSpec QuantumBridge.X QuantumBridge.Z)),
-      IFreeM.IsChargeBound (verTreeLoop (m := m) t₀ π P starts u e path z rem cur hit log)
+      IFreeM.IsChargeBound (verTreeLoop (m := m) b t₀ π P starts surr u e path z rem cur hit log)
         (portCharge fun _ ↦ 1) (3 * rem)
   | _, 0, _, _, _ => IFreeM.isChargeBound_pure _ _
   | z, rem + 1, cur, hit, log => by
       unfold verTreeLoop
       by_cases hz : z < H
       · erw [dite_eq_left hz]
-        have hlr : ∀ a b : Word, (a.toList ++ b.toList).length = 2 * N := fun a b ↦ by
+        have hlr : ∀ a c : Word, (a.toList ++ c.toList).length = 2 * N := fun a c ↦ by
           rw [List.length_append, Vector.length_toList, Vector.length_toList]; omega
         have hlen : (blocks (treeInput (P u) (z + 1) (e.val / 2 ^ z / 2)
             ((if e.val / 2 ^ z % 2 = 0 then (cur, path ⟨z, hz⟩) else (path ⟨z, hz⟩, cur)).1.toList ++
              (if e.val / 2 ^ z % 2 = 0 then (cur, path ⟨z, hz⟩) else (path ⟨z, hz⟩, cur)).2.toList))).length = 1 :=
           blocks_tree_length (P u) (z + 1) _ (hlr _ _)
         refine (FreeM₂.isChargeBound_bind (isChargeBound_logSpongeHash π log _) fun r ↦
-          isChargeBound_verTreeLoop t₀ π P starts u e path (z + 1) rem _ _ r.2.2.2).mono ?_
+          isChargeBound_verTreeLoop b t₀ π P starts surr u e path (z + 1) rem _ _ r.2.2.2).mono ?_
         rw [hlen]; omega
       · erw [dite_eq_right hz]; exact IFreeM.isChargeBound_pure _ _
 
-theorem isChargeBound_verSuffixLog {n m : ℕ} (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
+theorem isChargeBound_verSuffixLog (b : Fin (H + 1)) {n m : ℕ}
+    (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (P : Fin n → Word)
-    (starts : Fin n → Idx → Fin V → Word) (o : Output n) :
-    IFreeM.IsChargeBound (verSuffixLog (m := m) t₀ π P starts o) (portCharge fun _ ↦ 1) verReads := by
+    (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word) (o : Output n) :
+    IFreeM.IsChargeBound (verSuffixLog (m := m) b t₀ π P starts surr o) (portCharge fun _ ↦ 1) verReads := by
   dsimp only [verSuffixLog]
   have hdig : (blocks (digitsInput (sigRand o.1.2.2).toList (P o.1.1).toList
-      (rootVal (spongePerm t₀ π) (P o.1.1) (starts o.1.1)).toList o.1.2.1.toList (sigIdx o.1.2.2).val)).length = 1 :=
+      (rootVal b (spongePerm t₀ π) (P o.1.1) (starts o.1.1) (surr o.1.1)).toList o.1.2.1.toList (sigIdx o.1.2.2).val)).length = 1 :=
     blocks_digits_length Vector.length_toList Vector.length_toList
       Vector.length_toList Vector.length_toList (sigIdx o.1.2.2).val
   have hpk : ∀ ends : Fin V → Word, (blocks (wotsPkInput (P o.1.1) (sigIdx o.1.2.2).val (endsBytes ends))).length = 13 :=
     fun ends ↦ blocks_wotsPk_length (P o.1.1) (sigIdx o.1.2.2).val (wordsBytes_length ends)
   refine (FreeM₂.isChargeBound_bind (isChargeBound_logSpongeHash π [] _) fun r1 ↦
-    FreeM₂.isChargeBound_bind (isChargeBound_verChainLoop t₀ π P starts _ _ _ _ 0 V _ _ r1.2.2.2) fun r2 ↦
+    FreeM₂.isChargeBound_bind (isChargeBound_verChainLoop b t₀ π P starts _ _ _ _ 0 V _ _ r1.2.2.2) fun r2 ↦
       (FreeM₂.isChargeBound_bind
         ((isChargeBound_logSpongeHash π r2.2.2 _).mono (by rw [hpk r2.1] : 3 * _ ≤ 3 * 13)) fun r3 ↦
-        (FreeM₂.isChargeBound_bind (isChargeBound_verTreeLoop t₀ π P starts _ _ _ 0 H _ _ r3.2.2.2) fun _ ↦
+        (FreeM₂.isChargeBound_bind (isChargeBound_verTreeLoop b t₀ π P starts surr _ _ _ 0 H _ _ r3.2.2.2) fun _ ↦
           IFreeM.isChargeBound_pure _ 0).mono (by omega : 3 * H + 0 ≤ 3 * H)).mono
         (le_rfl : 3 * 13 + 3 * H ≤ 3 * 13 + 3 * H)).mono ?_
   rw [hdig]
@@ -2043,66 +2092,71 @@ theorem isChargeBound_verSuffixLog {n m : ℕ} (t₀ : Triple QuantumBridge.X Qu
 
 /-! ### `DetOn` for `verSuffixLog` and `verSuffix`, and classification completeness -/
 
-private theorem detOn_verChainStepLoop {n m : ℕ} (t₀ t : Triple QuantumBridge.X QuantumBridge.Z)
+private theorem detOn_verChainStepLoop (b : Fin (H + 1)) {n m : ℕ}
+    (t₀ t : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (P : Fin n → Word)
     (starts : Fin n → Idx → Fin V → Word) (u : Fin n) (e : Idx) (i : Fin V) :
     ∀ (j k : ℕ) (cur : Word) (hit : Bool) (log : OracleSpec.QueryLog (spongeOSpec QuantumBridge.X QuantumBridge.Z)),
-      ∃ log', DetOn (m := m) t m0 (verChainStepLoop (m := m) t₀ π P starts u e i j k cur hit log)
-        ((verChainStepPred t₀ t π P starts u e i j k cur hit).1,
-         (verChainStepPred t₀ t π P starts u e i j k cur hit).2, log')
+      ∃ log', DetOn (m := m) t m0 (verChainStepLoop (m := m) b t₀ π P starts u e i j k cur hit log)
+        ((verChainStepPred b t₀ t π P starts u e i j k cur hit).1,
+         (verChainStepPred b t₀ t π P starts u e i j k cur hit).2, log')
   | _, 0, _, _, log => ⟨log, detOn_pure t m0 _⟩
   | j, k + 1, cur, hit, log => by
       unfold verChainStepLoop verChainStepPred
-      obtain ⟨log', hih⟩ := detOn_verChainStepLoop (m := m) t₀ t π P starts u e i (j + 1) k
+      obtain ⟨log', hih⟩ := detOn_verChainStepLoop (m := m) b t₀ t π P starts u e i (j + 1) k
         (chainStep (spongePerm t π) (P u) e.val i.val j cur) _
         (detLogAbsorb π t (0, 0) log (blocks (chainInput (P u) e.val i.val j cur.toList)))
       exact ⟨log', detOn_bind (detOn_logSpongeHash π t log _) hih⟩
 
-private theorem detOn_verChainLoop {n m : ℕ} (t₀ t : Triple QuantumBridge.X QuantumBridge.Z)
+private theorem detOn_verChainLoop (b : Fin (H + 1)) {n m : ℕ}
+    (t₀ t : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (P : Fin n → Word)
     (starts : Fin n → Idx → Fin V → Word) (u : Fin n) (e : Idx) (x : List ℕ) (vals : Fin V → Word) :
     ∀ (idx rem : ℕ) (ends : Fin V → Word) (hit : Bool)
       (log : OracleSpec.QueryLog (spongeOSpec QuantumBridge.X QuantumBridge.Z)),
-      ∃ log', DetOn (m := m) t m0 (verChainLoop (m := m) t₀ π P starts u e x vals idx rem ends hit log)
-        ((verChainPred t₀ t π P starts u e x vals idx rem ends hit).1,
-         (verChainPred t₀ t π P starts u e x vals idx rem ends hit).2, log')
+      ∃ log', DetOn (m := m) t m0 (verChainLoop (m := m) b t₀ π P starts u e x vals idx rem ends hit log)
+        ((verChainPred b t₀ t π P starts u e x vals idx rem ends hit).1,
+         (verChainPred b t₀ t π P starts u e x vals idx rem ends hit).2, log')
   | _, 0, _, _, log => ⟨log, detOn_pure t m0 _⟩
   | idx, rem + 1, ends, hit, log => by
       unfold verChainLoop verChainPred
       by_cases hidx : idx < V
       · rw [dite_eq_left hidx]; erw [dite_eq_left hidx]
-        obtain ⟨log1, h1⟩ := detOn_verChainStepLoop (m := m) t₀ t π P starts u e ⟨idx, hidx⟩
+        obtain ⟨log1, h1⟩ := detOn_verChainStepLoop (m := m) b t₀ t π P starts u e ⟨idx, hidx⟩
           (x.getD idx 0) (3 - x.getD idx 0) (vals ⟨idx, hidx⟩) hit log
-        obtain ⟨log2, h2⟩ := detOn_verChainLoop (m := m) t₀ t π P starts u e x vals
+        obtain ⟨log2, h2⟩ := detOn_verChainLoop (m := m) b t₀ t π P starts u e x vals
           (idx + 1) rem _ _ log1
         exact ⟨log2, detOn_bind h1 h2⟩
       · rw [dite_eq_right hidx]; erw [dite_eq_right hidx]
         exact ⟨log, detOn_pure t m0 _⟩
 
-private theorem detOn_verTreeLoop {n m : ℕ} (t₀ t : Triple QuantumBridge.X QuantumBridge.Z)
+private theorem detOn_verTreeLoop (b : Fin (H + 1)) {n m : ℕ}
+    (t₀ t : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (P : Fin n → Word)
-    (starts : Fin n → Idx → Fin V → Word) (u : Fin n) (e : Idx) (path : Fin H → Word) :
+    (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
+    (u : Fin n) (e : Idx) (path : Fin H → Word) :
     ∀ (z rem : ℕ) (cur : Word) (hit : Bool)
       (log : OracleSpec.QueryLog (spongeOSpec QuantumBridge.X QuantumBridge.Z)),
-      ∃ log', DetOn (m := m) t m0 (verTreeLoop (m := m) t₀ π P starts u e path z rem cur hit log)
-        ((verTreePred t₀ t π P starts u e path z rem cur hit).1,
-         (verTreePred t₀ t π P starts u e path z rem cur hit).2, log')
+      ∃ log', DetOn (m := m) t m0 (verTreeLoop (m := m) b t₀ π P starts surr u e path z rem cur hit log)
+        ((verTreePred b t₀ t π P starts surr u e path z rem cur hit).1,
+         (verTreePred b t₀ t π P starts surr u e path z rem cur hit).2, log')
   | _, 0, _, _, log => ⟨log, detOn_pure t m0 _⟩
   | z, rem + 1, cur, hit, log => by
       unfold verTreeLoop verTreePred
       by_cases hz : z < H
       · rw [dite_eq_left hz]; erw [dite_eq_left hz]
-        obtain ⟨log', hih⟩ := detOn_verTreeLoop (m := m) t₀ t π P starts u e path (z + 1) rem _ _
+        obtain ⟨log', hih⟩ := detOn_verTreeLoop (m := m) b t₀ t π P starts surr u e path (z + 1) rem _ _
           (detLogAbsorb π t (0, 0) log _)
         exact ⟨log', detOn_bind (detOn_logSpongeHash π t log _) hih⟩
       · rw [dite_eq_right hz]; erw [dite_eq_right hz]
         exact ⟨log, detOn_pure t m0 _⟩
 
 open scoped Classical in
-theorem detOn_verSuffix {n m : ℕ} (t₀ t : Triple QuantumBridge.X QuantumBridge.Z)
+theorem detOn_verSuffix (b : Fin (H + 1)) {n m : ℕ} (t₀ t : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (P : Fin n → Word)
-    (starts : Fin n → Idx → Fin V → Word) (o : Output n) :
-    DetOn (m := m) t m0 (verSuffix (m := m) t₀ π P starts o) (verPred t₀ π P starts t o) := by
+    (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word) (o : Output n) :
+    DetOn (m := m) t m0 (verSuffix (m := m) b t₀ π P starts surr o)
+      (verPred b t₀ π P starts surr t o) := by
   let φ₀ := spongePerm t₀ π
   let φ := spongePerm t π
   let u := o.1.1
@@ -2110,7 +2164,7 @@ theorem detOn_verSuffix {n m : ℕ} (t₀ t : Triple QuantumBridge.X QuantumBrid
   let sig := o.1.2.2
   let e := sigIdx sig
   let R := sigRand sig
-  let rt := rootVal φ₀ (P u) (starts u)
+  let rt := rootVal b φ₀ (P u) (starts u) (surr u)
   let bsDig := blocks (digitsInput R.toList (P u).toList rt.toList msg.toList e.val)
   let hDig := H160 φ (digitsInput R.toList (P u).toList rt.toList msg.toList e.val)
   let x := digitsOfWord hDig
@@ -2120,17 +2174,20 @@ theorem detOn_verSuffix {n m : ℕ} (t₀ t : Triple QuantumBridge.X QuantumBrid
         (msg, R) ≠ (entry.1.2.2, sigRand sig_s) ∧
         hDig = wordOfDigits (recoverDigits t₀ π P starts u e sig_s))
   let log1 := detLogAbsorb π t (0, 0) [] bsDig
-  obtain ⟨log2, h2⟩ := detOn_verChainLoop (m := m) t₀ t π P starts u e x (sigVals sig)
+  obtain ⟨log2, h2⟩ := detOn_verChainLoop (m := m) b t₀ t π P starts u e x (sigVals sig)
     0 V (fun _ ↦ Vector.replicate N 0) digHit log1
-  let r2 := verChainPred t₀ t π P starts u e x (sigVals sig) 0 V (fun _ ↦ Vector.replicate N 0) digHit
+  let r2 := verChainPred b t₀ t π P starts u e x (sigVals sig) 0 V (fun _ ↦ Vector.replicate N 0) digHit
   let bsPk := blocks (wotsPkInput (P u) e.val (endsBytes r2.1))
   let leaf := H160 φ (wotsPkInput (P u) e.val (endsBytes r2.1))
-  let leafHit := decide (r2.1 ≠ (fun i ↦ chainVal φ₀ (P u) (starts u) e i 3) ∧
-    leaf = leafVal φ₀ (P u) (starts u) e)
+  let leafHit := decide (
+    ((e.val < 2 ^ b.val ∧ r2.1 ≠ (fun i ↦ chainVal φ₀ (P u) (starts u) e i 3)) ∨
+     (b.val = 0 ∧ e.val = 1)) ∧
+    leaf = nodeVal b φ₀ (P u) (starts u) (surr u) 0 e.val)
   let log3 := detLogAbsorb π t (0, 0) log2 bsPk
-  obtain ⟨log4, h4⟩ := detOn_verTreeLoop (m := m) t₀ t π P starts u e (sigPath sig)
+  obtain ⟨log4, h4⟩ := detOn_verTreeLoop (m := m) b t₀ t π P starts surr u e (sigPath sig)
     0 H leaf (r2.2 || leafHit) log3
-  have hlog : DetOn (m := m) t m0 (verSuffixLog (m := m) t₀ π P starts o) (verPred t₀ π P starts t o, log4) :=
+  have hlog : DetOn (m := m) t m0 (verSuffixLog (m := m) b t₀ π P starts surr o)
+      (verPred b t₀ π P starts surr t o, log4) :=
     detOn_bind (detOn_logSpongeHash π t [] bsDig)
       (detOn_bind h2
         (detOn_bind (detOn_logSpongeHash π t log2 bsPk)
@@ -2139,25 +2196,26 @@ theorem detOn_verSuffix {n m : ℕ} (t₀ t : Triple QuantumBridge.X QuantumBrid
 
 /-! ### Completeness: winning forgery without `UnopenedChainHit` forces `verPred = true` -/
 
-private theorem verChainStepPred_spec {n : ℕ} (t₀ t : Triple QuantumBridge.X QuantumBridge.Z)
+private theorem verChainStepPred_spec (b : Fin (H + 1)) {n : ℕ}
+    (t₀ t : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (P : Fin n → Word)
     (starts : Fin n → Idx → Fin V → Word) (u : Fin n) (e : Idx) (i : Fin V) :
     ∀ (k j : ℕ) (cur : Word) (hit : Bool),
-      (verChainStepPred t₀ t π P starts u e i j k cur hit).1 =
+      (verChainStepPred b t₀ t π P starts u e i j k cur hit).1 =
         walkChain (spongePerm t π) (P u) e.val i.val j k cur ∧
-      ((hit = true → (verChainStepPred t₀ t π P starts u e i j k cur hit).2 = true) ∧
-       (∀ s : ℕ, s < k → j + s < 3 →
+      ((hit = true → (verChainStepPred b t₀ t π P starts u e i j k cur hit).2 = true) ∧
+       (e.val < 2 ^ b.val → ∀ s : ℕ, s < k → j + s < 3 →
          let w := walkChain (spongePerm t π) (P u) e.val i.val j s cur
          w ≠ chainVal (spongePerm t₀ π) (P u) (starts u) e i (j + s) →
          chainStep (spongePerm t π) (P u) e.val i.val (j + s) w =
            chainVal (spongePerm t₀ π) (P u) (starts u) e i (j + s + 1) →
-         (verChainStepPred t₀ t π P starts u e i j k cur hit).2 = true))
-  | 0, _, _, _ => ⟨rfl, ⟨fun h ↦ h, fun _ hs ↦ by omega⟩⟩
+         (verChainStepPred b t₀ t π P starts u e i j k cur hit).2 = true))
+  | 0, _, _, _ => ⟨rfl, ⟨fun h ↦ h, fun _ _ hs ↦ by omega⟩⟩
   | k + 1, j, cur, hit => by
       unfold verChainStepPred
       set next := chainStep (spongePerm t π) (P u) e.val i.val j cur
-      obtain ⟨hval, hmono, hhit⟩ := verChainStepPred_spec t₀ t π P starts u e i k (j + 1) next _
-      refine ⟨?_, ⟨fun hh ↦ hmono (by simp [hh]), fun s hs hjs hne hstep ↦ ?_⟩⟩
+      obtain ⟨hval, hmono, hhit⟩ := verChainStepPred_spec b t₀ t π P starts u e i k (j + 1) next _
+      refine ⟨?_, ⟨fun hh ↦ hmono (by simp [hh]), fun he s hs hjs hne hstep ↦ ?_⟩⟩
       · rw [hval]
         have h1 := walkChain_add (spongePerm t π) (P u) e.val i.val j 1 k cur
         rw [Nat.add_comm 1 k] at h1
@@ -2166,7 +2224,7 @@ private theorem verChainStepPred_spec {n : ℕ} (t₀ t : Triple QuantumBridge.X
         | zero =>
             apply hmono
             simp only [Bool.or_eq_true, decide_eq_true_eq]
-            exact Or.inr ⟨hjs, hne, hstep⟩
+            exact Or.inr ⟨he, hjs, hne, hstep⟩
         | succ s' =>
             have hw : walkChain (spongePerm t π) (P u) e.val i.val (j + 1) s' next =
                 walkChain (spongePerm t π) (P u) e.val i.val j (s' + 1) cur := by
@@ -2181,25 +2239,26 @@ private theorem verChainStepPred_spec {n : ℕ} (t₀ t : Triple QuantumBridge.X
                 (walkChain (spongePerm t π) (P u) e.val i.val (j + 1) s' next) =
                 chainVal (spongePerm t₀ π) (P u) (starts u) e i (j + 1 + s' + 1) := by
               rw [hw, hjs']; exact hstep
-            exact hhit s' (by omega) (by omega) hne' hstep'
+            exact hhit he s' (by omega) (by omega) hne' hstep'
 
-private theorem verChainPred_spec {n : ℕ} (t₀ t : Triple QuantumBridge.X QuantumBridge.Z)
+private theorem verChainPred_spec (b : Fin (H + 1)) {n : ℕ}
+    (t₀ t : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (P : Fin n → Word)
     (starts : Fin n → Idx → Fin V → Word) (u : Fin n) (e : Idx) (x : List ℕ) (vals : Fin V → Word) :
     ∀ (rem idx : ℕ), idx + rem = V → ∀ (ends : Fin V → Word) (hit : Bool),
       (∀ i : Fin V, idx ≤ i.val →
-        (verChainPred t₀ t π P starts u e x vals idx rem ends hit).1 i =
+        (verChainPred b t₀ t π P starts u e x vals idx rem ends hit).1 i =
           walkChain (spongePerm t π) (P u) e.val i.val (x.getD i.val 0) (3 - x.getD i.val 0) (vals i)) ∧
       (∀ i : Fin V, i.val < idx →
-        (verChainPred t₀ t π P starts u e x vals idx rem ends hit).1 i = ends i) ∧
-      (hit = true → (verChainPred t₀ t π P starts u e x vals idx rem ends hit).2 = true) ∧
-      (∀ (i : Fin V) (j : Fin 3), idx ≤ i.val → x.getD i.val 0 ≤ j.val →
+        (verChainPred b t₀ t π P starts u e x vals idx rem ends hit).1 i = ends i) ∧
+      (hit = true → (verChainPred b t₀ t π P starts u e x vals idx rem ends hit).2 = true) ∧
+      (e.val < 2 ^ b.val → ∀ (i : Fin V) (j : Fin 3), idx ≤ i.val → x.getD i.val 0 ≤ j.val →
         let w := walkChain (spongePerm t π) (P u) e.val i.val (x.getD i.val 0) (j.val - x.getD i.val 0) (vals i)
         w ≠ chainVal (spongePerm t₀ π) (P u) (starts u) e i j.val →
         chainStep (spongePerm t π) (P u) e.val i.val j.val w =
           chainVal (spongePerm t₀ π) (P u) (starts u) e i (j.val + 1) →
-        (verChainPred t₀ t π P starts u e x vals idx rem ends hit).2 = true)
-  | 0, idx, hsum, _, _ => ⟨fun i hi ↦ by omega, fun _ _ ↦ rfl, fun h ↦ h, fun i _ hi ↦ by omega⟩
+        (verChainPred b t₀ t π P starts u e x vals idx rem ends hit).2 = true)
+  | 0, idx, hsum, _, _ => ⟨fun i hi ↦ by omega, fun _ _ ↦ rfl, fun h ↦ h, fun _ i _ hi ↦ by omega⟩
   | rem + 1, idx, hsum, ends, hit => by
       unfold verChainPred
       have hidx : idx < V := by omega
@@ -2207,12 +2266,12 @@ private theorem verChainPred_spec {n : ℕ} (t₀ t : Triple QuantumBridge.X Qua
       let fi : Fin V := ⟨idx, hidx⟩
       let d := x.getD idx 0
       obtain ⟨hstep_val, hstep_mono, hstep_hit⟩ :=
-        verChainStepPred_spec t₀ t π P starts u e fi (3 - d) d (vals fi) hit
+        verChainStepPred_spec b t₀ t π P starts u e fi (3 - d) d (vals fi) hit
       obtain ⟨hge, hlt, hmono, hhit⟩ :=
-        verChainPred_spec t₀ t π P starts u e x vals rem (idx + 1) (by omega)
-          (Function.update ends fi (verChainStepPred t₀ t π P starts u e fi d (3 - d) (vals fi) hit).1)
-          (verChainStepPred t₀ t π P starts u e fi d (3 - d) (vals fi) hit).2
-      refine ⟨fun i hi ↦ ?_, fun i hi ↦ ?_, fun hh ↦ hmono (hstep_mono hh), fun i j hi hle hne hst ↦ ?_⟩
+        verChainPred_spec b t₀ t π P starts u e x vals rem (idx + 1) (by omega)
+          (Function.update ends fi (verChainStepPred b t₀ t π P starts u e fi d (3 - d) (vals fi) hit).1)
+          (verChainStepPred b t₀ t π P starts u e fi d (3 - d) (vals fi) hit).2
+      refine ⟨fun i hi ↦ ?_, fun i hi ↦ ?_, fun hh ↦ hmono (hstep_mono hh), fun he i j hi hle hne hst ↦ ?_⟩
       · by_cases heq : i.val = idx
         · have hfi : i = fi := Fin.ext heq
           subst hfi
@@ -2231,19 +2290,21 @@ private theorem verChainPred_spec {n : ℕ} (t₀ t : Triple QuantumBridge.X Qua
           have hjs : d + (j.val - d) = j.val := by
             simp only [d, ← hfi_val] at hle ⊢; omega
           have hle_d : d ≤ j.val := by simpa only [d, hfi_val] using hle
-          refine hstep_hit (j.val - d) hs (by omega) ?_ ?_
+          refine hstep_hit he (j.val - d) hs (by omega) ?_ ?_
           · simpa only [hjs, d, hfi_val] using hne
           · simpa only [hjs, d, hfi_val] using hst
-        · exact hhit i j (by omega) hle hne hst
+        · exact hhit he i j (by omega) hle hne hst
 
-private theorem verTreePred_spec {n : ℕ} (t₀ t : Triple QuantumBridge.X QuantumBridge.Z)
+open scoped Classical in
+private theorem verTreePred_spec (b : Fin (H + 1)) {n : ℕ}
+    (t₀ t : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (P : Fin n → Word)
-    (starts : Fin n → Idx → Fin V → Word) (u : Fin n) (e : Idx) (path : Fin H → Word)
-    (leaf : Word) :
+    (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
+    (u : Fin n) (e : Idx) (path : Fin H → Word) (leaf : Word) :
     ∀ (rem z : ℕ), z + rem = H → ∀ (hit : Bool),
       let cur := climbWord (spongePerm t π) (P u) leaf e
         (fun k ↦ if h : k < H then path ⟨k, h⟩ else Vector.replicate N 0) z
-      (hit = true → (verTreePred t₀ t π P starts u e path z rem cur hit).2 = true) ∧
+      (hit = true → (verTreePred b t₀ t π P starts surr u e path z rem cur hit).2 = true) ∧
       (∀ z' : Fin H, z ≤ z'.val →
         let j := e.val / 2 ^ (z'.val + 1)
         let cur' := climbWord (spongePerm t π) (P u) leaf e
@@ -2251,11 +2312,13 @@ private theorem verTreePred_spec {n : ℕ} (t₀ t : Triple QuantumBridge.X Quan
         let sib' := path z'
         let l := if e.val / 2 ^ z'.val % 2 = 0 then cur' else sib'
         let r := if e.val / 2 ^ z'.val % 2 = 0 then sib' else cur'
-        (l, r) ≠ (nodeVal (spongePerm t₀ π) (P u) (starts u) z'.val (2 * j),
-                  nodeVal (spongePerm t₀ π) (P u) (starts u) z'.val (2 * j + 1)) →
+        ((IsActiveNode b (z'.val + 1) j ∧
+          (l, r) ≠ (nodeVal b (spongePerm t₀ π) (P u) (starts u) (surr u) z'.val (2 * j),
+                    nodeVal b (spongePerm t₀ π) (P u) (starts u) (surr u) z'.val (2 * j + 1))) ∨
+         IsSurrogateNode b (z'.val + 1) j) →
         H160 (spongePerm t π) (treeInput (P u) (z'.val + 1) j (l.toList ++ r.toList)) =
-          nodeVal (spongePerm t₀ π) (P u) (starts u) (z'.val + 1) j →
-        (verTreePred t₀ t π P starts u e path z rem cur hit).2 = true)
+          nodeVal b (spongePerm t₀ π) (P u) (starts u) (surr u) (z'.val + 1) j →
+        (verTreePred b t₀ t π P starts surr u e path z rem cur hit).2 = true)
   | 0, z, hsum, _ => ⟨fun h ↦ h, fun z' hz' ↦ by omega⟩
   | rem + 1, z, hsum, hit => by
       dsimp only
@@ -2285,11 +2348,11 @@ private theorem verTreePred_spec {n : ℕ} (t₀ t : Triple QuantumBridge.X Quan
       have hnext_eq' : H160 (spongePerm t π) (treeInput (P u) (z + 1) (e.val / 2 ^ z / 2) (lr.1.toList ++ lr.2.toList)) =
           climbWord (spongePerm t π) (P u) leaf e
             (fun k ↦ if h : k < H then path ⟨k, h⟩ else Vector.replicate N 0) (z + 1) := hnext_eq
-      change (hit = true → (verTreePred t₀ t π P starts u e path (z + 1) rem
+      change (hit = true → (verTreePred b t₀ t π P starts surr u e path (z + 1) rem
           (H160 (spongePerm t π) (treeInput (P u) (z + 1) (e.val / 2 ^ z / 2) (lr.1.toList ++ lr.2.toList))) _).2 = true) ∧ _
       rw [hnext_eq']
-      obtain ⟨hmono, hhit⟩ := verTreePred_spec t₀ t π P starts u e path leaf rem (z + 1) (by omega) _
-      refine ⟨fun hh ↦ hmono (by simp [hh]), fun z' hz' hne hstep ↦ ?_⟩
+      obtain ⟨hmono, hhit⟩ := verTreePred_spec b t₀ t π P starts surr u e path leaf rem (z + 1) (by omega) _
+      refine ⟨fun hh ↦ hmono (by simp [hh]), fun z' hz' hcond hstep ↦ ?_⟩
       by_cases heq : z'.val = z
       · have hfz : z' = ⟨z, hz⟩ := Fin.ext heq
         subst hfz
@@ -2298,46 +2361,56 @@ private theorem verTreePred_spec {n : ℕ} (t₀ t : Triple QuantumBridge.X Quan
         right
         rw [hj_eq]
         refine ⟨?_, ?_⟩
-        · dsimp only [lr]; split_ifs at hne ⊢ <;> exact hne
+        · rcases hcond with ⟨hact, hne⟩ | hsurr
+          · left; refine ⟨hact, ?_⟩
+            dsimp only [lr]; split_ifs at hne ⊢ <;> exact hne
+          · exact Or.inr hsurr
         · rw [← hnext_eq', hj_eq]
           dsimp only [lr]; split_ifs at hstep ⊢ <;> exact hstep
-      · exact hhit z' (by omega) hne hstep
+      · exact hhit z' (by omega) hcond hstep
 
 open scoped Classical in
 /-- Every valid, fresh, no-reuse strong forgery on a `t` consistent with `treeHw` (under
 `DistinctChains`) that is NOT an `UnopenedChainHit` is caught by `verPred` (`verPred = true`). -/
-theorem verPred_eq_true_of_win_not_unopened {n : ℕ}
+theorem verPred_eq_true_of_win_not_unopened (b : Fin (H + 1)) {n : ℕ}
     {t₀ t : Triple QuantumBridge.X QuantumBridge.Z}
     {π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)}
     {P : Fin n → Word} {starts : Fin n → Idx → Fin V → Word}
-    {R0 : Fin n → Idx → Msg → Word}
-    (hc : Consistent (treeHw π P starts t₀) t)
-    (hDC : DistinctChains (spongePerm t₀ π) P starts)
+    {surr : Fin n → Fin H → Word} {R0 : Fin n → Idx → Msg → Word}
+    (hc : Consistent (treeHw b π P starts surr t₀) t)
+    (hDC : DistinctChains b (spongePerm t₀ π) P starts)
     (o : Output n)
     (hlog : ∀ entry ∈ o.2, entry.2 =
-      (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t π))).sign entry.1.1 entry.1.2)
-    (hwin : Wins (detachedHonest n (P, starts, R0) (spongeViewInv (spongePerm t π))) o)
-    (hnoU : ¬UnopenedChainHit (spongePerm t π) (P, starts, R0) o) :
-    verPred t₀ π P starts t o = true := by
+      (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t π))).sign entry.1.1 entry.1.2)
+    (hwin : Wins (detachedHonest b n (P, starts, surr, R0) (spongeViewInv (spongePerm t π))) o)
+    (hnoU : ¬UnopenedChainHit b (spongePerm t π) (P, starts, surr, R0) o) :
+    verPred b t₀ π P starts surr t o = true := by
   set φ₀ := spongePerm t₀ π
   set φ := spongePerm t π
   set σ := spongeViewInv φ
   have hφ_eq : spongeView σ = φ := spongeView_spongeViewInv φ
   have hvals := treeHw_vals_eq hc o.1.1
-  have hchain_eq : ∀ e i (j : Fin 4),
+  have hchain_eq : ∀ e : Idx, e.val < 2 ^ b.val → ∀ i (j : Fin 4),
       chainVal φ (P o.1.1) (starts o.1.1) e i j.val = chainVal φ₀ (P o.1.1) (starts o.1.1) e i j.val :=
     hvals.1
-  have hnode_eq : ∀ (z : Fin (H + 1)) (j : Fin (2 ^ (H - z.val))),
-      nodeVal φ (P o.1.1) (starts o.1.1) z.val j.val = nodeVal φ₀ (P o.1.1) (starts o.1.1) z.val j.val :=
+  have hnode_eq : ∀ (z j : ℕ), IsActiveNode b z j ∨ IsSurrogateNode b z j →
+      nodeVal b φ (P o.1.1) (starts o.1.1) (surr o.1.1) z j =
+      nodeVal b φ₀ (P o.1.1) (starts o.1.1) (surr o.1.1) z j :=
     hvals.2
-  have hleaf_eq : ∀ e : Idx, leafVal φ (P o.1.1) (starts o.1.1) e = leafVal φ₀ (P o.1.1) (starts o.1.1) e :=
-    fun e ↦ by
-      have h0 := hnode_eq ⟨0, by omega⟩ ⟨e.val, by simp [e.isLt]⟩
-      simp only [nodeVal_zero, e.isLt, ↓reduceDIte] at h0
+  have hleaf_eq : ∀ e : Idx, e.val < 2 ^ b.val →
+      leafVal φ (P o.1.1) (starts o.1.1) e = leafVal φ₀ (P o.1.1) (starts o.1.1) e :=
+    fun e he ↦ by
+      have h0 := hnode_eq 0 e.val (Or.inl (Or.inl ⟨Nat.zero_le _, by simpa using he⟩))
+      simp only [nodeVal_zero, he, ↓reduceDIte] at h0
       exact h0
-  have hroot_eq : rootVal φ (P o.1.1) (starts o.1.1) = rootVal φ₀ (P o.1.1) (starts o.1.1) := by
-    simpa [rootVal] using hnode_eq ⟨H, by omega⟩ ⟨0, by simp⟩
-  have hcls := classify_detached_win (P, starts, R0) σ o hlog hwin
+  have hroot_eq : rootVal b φ (P o.1.1) (starts o.1.1) (surr o.1.1) =
+      rootVal b φ₀ (P o.1.1) (starts o.1.1) (surr o.1.1) := by
+    have hact_root : IsActiveNode b H 0 := by
+      by_cases hbh : b.val = H
+      · left; exact ⟨by omega, by simp [hbh]⟩
+      · right; have := b.isLt; exact ⟨by omega, le_rfl, rfl⟩
+    simpa [rootVal] using hnode_eq H 0 (Or.inl hact_root)
+  have hcls := classify_detached_win b (P, starts, surr, R0) σ o hlog hwin
   rw [hφ_eq] at hcls
   unfold verPred
   dsimp only
@@ -2346,7 +2419,7 @@ theorem verPred_eq_true_of_win_not_unopened {n : ℕ}
   set sig := o.1.2.2
   set e := sigIdx sig
   set R := sigRand sig
-  set rt := rootVal φ₀ (P u) (starts u)
+  set rt := rootVal b φ₀ (P u) (starts u) (surr u)
   set hDig := H160 φ (digitsInput R.toList (P u).toList rt.toList msg.toList e.val)
   set x := digitsOfWord hDig
   set digHit := decide (NoTargetIndexReused u o.2 ∧
@@ -2355,64 +2428,82 @@ theorem verPred_eq_true_of_win_not_unopened {n : ℕ}
         (msg, R) ≠ (entry.1.2.2, sigRand sig_s) ∧
         hDig = wordOfDigits (recoverDigits t₀ π P starts u e sig_s))
   obtain ⟨hch_ge, _, hch_mono, hch_hit⟩ :=
-    verChainPred_spec t₀ t π P starts u e x (sigVals sig) V 0 (by omega) (fun _ ↦ Vector.replicate N 0) digHit
-  set r2 := verChainPred t₀ t π P starts u e x (sigVals sig) 0 V (fun _ ↦ Vector.replicate N 0) digHit
-  have hends_eq : r2.1 = verEnds φ P starts o := by
+    verChainPred_spec b t₀ t π P starts u e x (sigVals sig) V 0 (by omega) (fun _ ↦ Vector.replicate N 0) digHit
+  set r2 := verChainPred b t₀ t π P starts u e x (sigVals sig) 0 V (fun _ ↦ Vector.replicate N 0) digHit
+  have hends_eq : r2.1 = verEnds b φ P starts surr o := by
     funext i
     rw [hch_ge i (Nat.zero_le _)]
     unfold verEnds verDigits
     dsimp only [u, msg, sig, e, R, rt, hDig, x]
     rw [hroot_eq]
-  have hleaf_ver : H160 φ (wotsPkInput (P u) e.val (endsBytes r2.1)) = verLeaf φ P starts o := by
+  have hleaf_ver : H160 φ (wotsPkInput (P u) e.val (endsBytes r2.1)) = verLeaf b φ P starts surr o := by
     rw [hends_eq]; rfl
   set leaf := H160 φ (wotsPkInput (P u) e.val (endsBytes r2.1))
-  set leafHit := decide ((r2.1 ≠ fun i ↦ chainVal φ₀ (P u) (starts u) e i 3) ∧ leaf = leafVal φ₀ (P u) (starts u) e)
+  set leafHit := decide (
+    ((e.val < 2 ^ b.val ∧ r2.1 ≠ fun i ↦ chainVal φ₀ (P u) (starts u) e i 3) ∨
+     (b.val = 0 ∧ e.val = 1)) ∧
+    leaf = nodeVal b φ₀ (P u) (starts u) (surr u) 0 e.val)
   have hclimb_ver : ∀ k, climbWord φ (P u) leaf e
       (fun m ↦ if h : m < H then sigPath sig ⟨m, h⟩ else Vector.replicate N 0) k =
-      verClimb φ P starts o k := fun k ↦ by
-    rw [show leaf = verLeaf φ P starts o from hleaf_ver]; rfl
+      verClimb b φ P starts surr o k := fun k ↦ by
+    rw [show leaf = verLeaf b φ P starts surr o from hleaf_ver]; rfl
   obtain ⟨htree_mono, htree_hit⟩ :=
-    verTreePred_spec t₀ t π P starts u e (sigPath sig) leaf H 0 (by omega) (r2.2 || leafHit)
+    verTreePred_spec b t₀ t π P starts surr u e (sigPath sig) leaf H 0 (by omega) (r2.2 || leafHit)
   rw [climbWord_zero] at htree_mono htree_hit
-  change (verTreePred t₀ t π P starts u e (sigPath sig) 0 H leaf (r2.2 || leafHit)).2 = true
-  rcases hcls with htree | hleaf | hchain | hunop | hdig
+  change (verTreePred b t₀ t π P starts surr u e (sigPath sig) 0 H leaf (r2.2 || leafHit)).2 = true
+  rcases hcls with htree | hleaf | hchain | hunop | hdig | hsurr
   · -- Case 1: TreeCollision
-    obtain ⟨z, hne_z, hstep_z⟩ := htree
-    have hj_lt3 : e.val / 2 ^ (z.val + 1) < 2 ^ (H - (z.val + 1)) := by
-      rw [Nat.div_lt_iff_lt_mul (by positivity), ← pow_add, show H - (z.val + 1) + (z.val + 1) = H by omega]
-      exact e.isLt
-    have hpow_z : 2 ^ (H - z.val) = 2 * 2 ^ (H - (z.val + 1)) := by
-      rw [← pow_succ', show H - (z.val + 1) + 1 = H - z.val by omega]
-    have hj_lt1 : 2 * (e.val / 2 ^ (z.val + 1)) < 2 ^ (H - z.val) := by omega
-    have hj_lt2 : 2 * (e.val / 2 ^ (z.val + 1)) + 1 < 2 ^ (H - z.val) := by omega
-    have hn1 := hnode_eq ⟨z.val, by omega⟩ ⟨2 * (e.val / 2 ^ (z.val + 1)), hj_lt1⟩
-    have hn2 := hnode_eq ⟨z.val, by omega⟩ ⟨2 * (e.val / 2 ^ (z.val + 1)) + 1, hj_lt2⟩
-    have hn3 := hnode_eq ⟨z.val + 1, by omega⟩ ⟨e.val / 2 ^ (z.val + 1), hj_lt3⟩
-    dsimp only at hn1 hn2 hn3
+    obtain ⟨z, hact, hne_z, hstep_z⟩ := htree
+    have hact' : IsActiveNode b (z.val + 1) (e.val / 2 ^ (z.val + 1)) := hact
+    have hchild_l : IsActiveNode b z.val (2 * (e.val / 2 ^ (z.val + 1))) ∨
+        IsSurrogateNode b z.val (2 * (e.val / 2 ^ (z.val + 1))) := by
+      rcases hact' with ⟨hzb, hlt⟩ | ⟨hbz, _, hj0⟩
+      · left; left
+        have hpow : 2 ^ (b.val - z.val) = 2 * 2 ^ (b.val - (z.val + 1)) := by
+          rw [← pow_succ', show b.val - (z.val + 1) + 1 = b.val - z.val by omega]
+        exact ⟨by omega, by omega⟩
+      · left
+        by_cases hzb' : z.val ≤ b.val
+        · left; rw [hj0]; exact ⟨hzb', by positivity⟩
+        · right; rw [hj0]; exact ⟨by omega, by omega, rfl⟩
+    have hchild_r : IsActiveNode b z.val (2 * (e.val / 2 ^ (z.val + 1)) + 1) ∨
+        IsSurrogateNode b z.val (2 * (e.val / 2 ^ (z.val + 1)) + 1) := by
+      rcases hact' with ⟨hzb, hlt⟩ | ⟨hbz, _, hj0⟩
+      · left; left
+        have hpow : 2 ^ (b.val - z.val) = 2 * 2 ^ (b.val - (z.val + 1)) := by
+          rw [← pow_succ', show b.val - (z.val + 1) + 1 = b.val - z.val by omega]
+        exact ⟨by omega, by omega⟩
+      · right; rw [hj0]; exact ⟨by omega, z.isLt, rfl⟩
+    have hn1 := hnode_eq z.val (2 * (e.val / 2 ^ (z.val + 1))) hchild_l
+    have hn2 := hnode_eq z.val (2 * (e.val / 2 ^ (z.val + 1)) + 1) hchild_r
+    have hn3 := hnode_eq (z.val + 1) (e.val / 2 ^ (z.val + 1)) (Or.inl hact')
     refine htree_hit z (Nat.zero_le _) ?_ ?_
-    · rw [hclimb_ver z.val, ← hn1, ← hn2]; exact hne_z
+    · left; refine ⟨hact', ?_⟩
+      rw [hclimb_ver z.val, ← hn1, ← hn2]; exact hne_z
     · rw [hclimb_ver z.val, ← hn3]; exact hstep_z
   · -- Case 2: LeafCollision
-    obtain ⟨hne_ends, hlf_eq⟩ := hleaf
+    obtain ⟨he, hne_ends, hlf_eq⟩ := hleaf
     apply htree_mono
     simp only [leafHit, Bool.or_eq_true, decide_eq_true_eq]
     right
-    refine ⟨?_, ?_⟩
+    refine ⟨Or.inl ⟨he, ?_⟩, ?_⟩
     · rw [hends_eq]
       intro hEq; apply hne_ends
-      funext i; exact (congrFun hEq i).trans (hchain_eq e i 3).symm
-    · rw [show leaf = verLeaf φ P starts o from hleaf_ver, ← hleaf_eq e]; exact hlf_eq
+      funext i; exact (congrFun hEq i).trans (hchain_eq e he i 3).symm
+    · rw [nodeVal_zero, dite_eq_left he]
+      rw [show leaf = verLeaf b φ P starts surr o from hleaf_ver, ← hleaf_eq e he]
+      exact hlf_eq
   · -- Case 3: ChainCollision
-    obtain ⟨i, j, hle, hne_w, hstep_w⟩ := hchain
+    obtain ⟨he, i, j, hle, hne_w, hstep_w⟩ := hchain
     apply htree_mono
     simp only [Bool.or_eq_true]
     left
-    have hdx : verDigits φ P starts o = x := by
+    have hdx : verDigits b φ P starts surr o = x := by
       unfold verDigits; dsimp only [u, msg, sig, e, R, rt, hDig, x]; rw [hroot_eq]
     rw [hdx] at hle hne_w hstep_w
-    refine hch_hit i j (Nat.zero_le _) hle ?_ ?_
-    · rw [← hchain_eq e i ⟨j.val, by omega⟩]; exact hne_w
-    · rw [← hchain_eq e i ⟨j.val + 1, by omega⟩]; exact hstep_w
+    refine hch_hit he i j (Nat.zero_le _) hle ?_ ?_
+    · rw [← hchain_eq e he i ⟨j.val, by omega⟩]; exact hne_w
+    · rw [← hchain_eq e he i ⟨j.val + 1, by omega⟩]; exact hstep_w
   · -- Case 4: UnopenedChainHit (contradicts `hnoU`)
     exact absurd hunop hnoU
   · -- Case 5: DigitsCollision
@@ -2423,13 +2514,13 @@ theorem verPred_eq_true_of_win_not_unopened {n : ℕ}
     apply hch_mono
     simp only [digHit, decide_eq_true_eq]
     refine ⟨hwin.2.1, entry, hmem, hu_e, he_e, sig_s, hsig_s, hne_mr, ?_⟩
-    have hsign_s : (detachedHonest n (P, starts, R0) σ).sign u (e, entry.1.2.2) = some sig_s := by
+    have hsign_s : (detachedHonest b n (P, starts, surr, R0) σ).sign u (e, entry.1.2.2) = some sig_s := by
       have h1 := hlog entry hmem
       change entry.1.1 = u at hu_e
       change entry.1.2.1 = e at he_e
       rw [← hu_e, ← he_e]
       exact h1.symm.trans hsig_s
-    obtain ⟨R_s, _, hsig_s_eq⟩ := detachedSign_eq_some (P, starts, R0) σ u e entry.1.2.2 hsign_s
+    obtain ⟨he, R_s, _, hsig_s_eq⟩ := detachedSign_eq_some b (P, starts, surr, R0) σ u e entry.1.2.2 hsign_s
     rw [hφ_eq] at hsig_s_eq
     have hsig_s_len : sig_s.length = SIG := by
       rw [hsig_s_eq]
@@ -2448,24 +2539,20 @@ theorem verPred_eq_true_of_win_not_unopened {n : ℕ}
         List.getD_eq_getElem _ _ (by rw [Vector.length_toList]; exact hj),
         Vector.getElem_toList, Vector.getElem_toList] at h3
       exact h3
-    set h_s := H160 φ (digitsInput R_s.toList (P u).toList (rootVal φ (P u) (starts u)).toList entry.1.2.2.toList e.val)
-    have hsig_asm : sig_s = assembleSig t₀ π P starts u e R_s.toList (digitsOfWord h_s) := by
+    set h_s := H160 φ (digitsInput R_s.toList (P u).toList (rootVal b φ (P u) (starts u) (surr u)).toList entry.1.2.2.toList e.val)
+    have hsig_asm : sig_s = assembleSig b t₀ π P starts surr u e R_s.toList (digitsOfWord h_s) := by
       rw [hsig_s_eq]
       unfold assembleSig
       have h1 : (fun i : Fin V ↦ chainVal φ (P u) (starts u) e i ((digitsOfWord h_s).getD i.val 0)) =
           fun i : Fin V ↦ chainVal φ₀ (P u) (starts u) e i ((digitsOfWord h_s).getD i.val 0) := by
         funext i
-        exact hchain_eq e i ⟨(digitsOfWord h_s).getD i.val 0, digitsOfWord_getD_lt _ i.isLt⟩
-      have h2 : honestPath φ (P u) (starts u) e = honestPath φ₀ (P u) (starts u) e := by
+        exact hchain_eq e he i ⟨(digitsOfWord h_s).getD i.val 0, digitsOfWord_getD_lt _ i.isLt⟩
+      have h2 : honestPath b φ (P u) (starts u) (surr u) e =
+          honestPath b φ₀ (P u) (starts u) (surr u) e := by
         funext z
-        have hlt : (e.val / 2 ^ z.val).xor 1 < 2 ^ (H - z.val) := by
-          have hdiv : e.val / 2 ^ z.val < 2 ^ (H - z.val) := by
-            rw [Nat.div_lt_iff_lt_mul (by positivity), ← pow_add, Nat.sub_add_cancel (le_of_lt z.isLt)]
-            exact e.isLt
-          obtain ⟨m2, hm2⟩ : 2 ∣ 2 ^ (H - z.val) := dvd_pow_self 2 (by omega)
-          rw [hm2] at hdiv ⊢
-          generalize e.val / 2 ^ z.val = q at hdiv ⊢
-          have hxor : q.xor 1 = if q % 2 = 0 then q + 1 else q - 1 := by
+        have hmem_sib : IsActiveNode b z.val ((e.val / 2 ^ z.val).xor 1) ∨
+            IsSurrogateNode b z.val ((e.val / 2 ^ z.val).xor 1) := by
+          have hxor : ∀ q : ℕ, q.xor 1 = if q % 2 = 0 then q + 1 else q - 1 := fun q ↦ by
             apply Nat.eq_of_testBit_eq; intro k; change (_ ^^^ 1).testBit k = _; rw [Nat.testBit_xor]
             cases k with
             | zero =>
@@ -2479,24 +2566,85 @@ theorem verPred_eq_true_of_win_not_unopened {n : ℕ}
                 split_ifs with hp
                 · rw [show (q + 1) / 2 = q / 2 by omega]
                 · rw [show (q - 1) / 2 = q / 2 by omega]
-          rw [hxor]
-          split_ifs with hp <;> omega
-        exact hnode_eq ⟨z.val, by omega⟩ ⟨(e.val / 2 ^ z.val).xor 1, hlt⟩
+          by_cases hzb : z.val < b.val
+          · left; left; refine ⟨by omega, ?_⟩
+            have hdiv : e.val / 2 ^ z.val < 2 ^ (b.val - z.val) := by
+              rw [Nat.div_lt_iff_lt_mul (by positivity), ← pow_add, Nat.sub_add_cancel (by omega)]
+              exact he
+            obtain ⟨m2, hm2⟩ : 2 ∣ 2 ^ (b.val - z.val) := dvd_pow_self 2 (by omega)
+            rw [hm2] at hdiv ⊢
+            generalize e.val / 2 ^ z.val = q at hdiv ⊢
+            rw [hxor]
+            split_ifs <;> omega
+          · right
+            have hdiv0 : e.val / 2 ^ z.val = 0 :=
+              Nat.div_eq_of_lt (lt_of_lt_of_le he (Nat.pow_le_pow_right (by decide) (by omega)))
+            rw [hdiv0, hxor]
+            exact ⟨by omega, z.isLt, rfl⟩
+        exact hnode_eq z.val ((e.val / 2 ^ z.val).xor 1) hmem_sib
       rw [h1, h2]
-    have hrec := recoverDigits_assembleSig hDC u e R_s h_s
+    have hrec := recoverDigits_assembleSig (surr := surr) hDC u e he R_s h_s
     rw [← hsig_asm] at hrec
     rw [hrec, wordOfDigits_digitsOfWord]
     dsimp only [hDig, h_s]
     rw [← hroot_eq, ← hR_s_eq]
     exact hH_eq
+  · -- Case 6: SurrogateHit (pruned trees `b < H`)
+    obtain ⟨_, z₀, hbz₀, hdiv1, hclimb_eq⟩ := hsurr
+    cases hz0 : z₀.val with
+    | zero =>
+        have hb0 : b.val = 0 := by omega
+        have he1 : e.val = 1 := by simpa [hz0] using hdiv1
+        have h0H : 0 < H := by simp [H]
+        apply htree_mono
+        simp only [leafHit, Bool.or_eq_true, decide_eq_true_eq]
+        right
+        refine ⟨Or.inr ⟨hb0, he1⟩, ?_⟩
+        rw [he1, nodeVal_surr (b := b) φ₀ (P u) (starts u) (surr u) (by omega) h0H]
+        have h0 : verClimb b φ P starts surr o 0 = verLeaf b φ P starts surr o := by
+          unfold verClimb; exact climbWord_zero _ _ _ _ _
+        have hz0_eq : z₀ = ⟨0, h0H⟩ := Fin.ext hz0
+        rw [← hz0_eq, show leaf = verLeaf b φ P starts surr o from hleaf_ver, ← h0, ← hz0]
+        exact hclimb_eq
+    | succ z' =>
+        have hz0_lt : z' + 1 < H := hz0 ▸ z₀.isLt
+        have hz' : z' < H := by omega
+        let zf : Fin H := ⟨z', hz'⟩
+        have hsurr_node : IsSurrogateNode b (zf.val + 1) (e.val / 2 ^ (zf.val + 1)) := by
+          refine ⟨by dsimp only [zf]; omega, by dsimp only [zf]; exact hz0_lt, ?_⟩
+          simpa [zf, hz0] using hdiv1
+        refine htree_hit zf (Nat.zero_le _) (Or.inr hsurr_node) ?_
+        have hstep :
+            H160 φ (treeInput (P u) (zf.val + 1) (e.val / 2 ^ (zf.val + 1))
+              ((if e.val / 2 ^ zf.val % 2 = 0
+                then climbWord φ (P u) leaf e (fun k ↦ if h : k < H then sigPath sig ⟨k, h⟩ else Vector.replicate N 0) zf.val
+                else sigPath sig zf).toList ++
+               (if e.val / 2 ^ zf.val % 2 = 0
+                then sigPath sig zf
+                else climbWord φ (P u) leaf e (fun k ↦ if h : k < H then sigPath sig ⟨k, h⟩ else Vector.replicate N 0) zf.val).toList)) =
+            verClimb b φ P starts surr o (zf.val + 1) := by
+          rw [← hclimb_ver (zf.val + 1), climbWord_succ, dite_eq_left hz']
+          dsimp only [zf]
+          split_ifs <;> rfl
+        have hdiv_eq : e.val / 2 ^ (zf.val + 1) = 1 := hsurr_node.2.2
+        have hnv : nodeVal b φ₀ (P u) (starts u) (surr u) (zf.val + 1) (e.val / 2 ^ (zf.val + 1)) =
+            surr u z₀ := by
+          rw [hdiv_eq, nodeVal_surr (b := b) φ₀ (P u) (starts u) (surr u) hsurr_node.1 hsurr_node.2.1]
+          exact congrArg (surr u) (Fin.ext (by dsimp only [zf]; omega))
+        rw [hstep, hnv]
+        have hcl_eq : verClimb b φ P starts surr o (zf.val + 1) = verClimb b φ P starts surr o z₀.val :=
+          congrArg (verClimb b φ P starts surr o) (by dsimp only [zf]; omega)
+        rw [hcl_eq]
+        exact hclimb_eq
 
 /-! ### Nonzero `(true, log)` leaves of `verSuffixLog` witness `TargetBad7` -/
 
-private theorem targetBad7_of_chainStep_hit {n : ℕ}
+private theorem targetBad7_of_chainStep_hit (b : Fin (H + 1)) {n : ℕ}
     {t₀ : Triple QuantumBridge.X QuantumBridge.Z}
     {π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)}
     {P : Fin n → Word} (hP : GoodP P) {starts : Fin n → Idx → Fin V → Word}
-    (sm : SlotMemo n) (u : Fin n) (e : Idx) (i : Fin V) (j : ℕ) (hj3 : j < 3)
+    {surr : Fin n → Fin H → Word}
+    (sm : SlotMemo n) (u : Fin n) (e : Idx) (he : e.val < 2 ^ b.val) (i : Fin V) (j : ℕ) (hj3 : j < 3)
     (cur : Word) (hcur_ne : cur ≠ chainVal (spongePerm t₀ π) (P u) (starts u) e i j)
     (outX : QuantumBridge.X) (hnext_eq : xmssOut outX = chainVal (spongePerm t₀ π) (P u) (starts u) e i (j + 1))
     (tl : List QuantumBridge.X)
@@ -2505,7 +2653,7 @@ private theorem targetBad7_of_chainStep_hit {n : ℕ}
       (blocks (chainInput (P u) e.val i.val j cur.toList)).head (blocks_ne_nil _))
     (W : Hw QuantumBridge.X QuantumBridge.Z) (D : DbReg QuantumBridge.X QuantumBridge.Z)
     (hreach : ∃ z xi w, IsHeadTail π (union W D) tl z xi ∧ (union W D).h z = some w ∧ outX = xi + w) :
-    union W D ∈ TargetBad7 π xmssOut (xmssTarget t₀ π P starts sm) := by
+    union W D ∈ TargetBad7 π xmssOut (xmssTarget b t₀ π P starts surr sm) := by
   have hbs_len : (blocks (chainInput (P u) e.val i.val j cur.toList)).length = 1 :=
     blocks_chain_length (P u) e.val i.val j Vector.length_toList
   have hlen1 : tl.length = 1 := htl_len.trans hbs_len
@@ -2522,18 +2670,19 @@ private theorem targetBad7_of_chainStep_hit {n : ℕ}
     · rw [h] at hbs_len; have := List.eq_nil_of_length_eq_zero (by simpa using hbs_len)
       subst this; simp only [h, List.head_cons] at h1; exact congrArg (fun v ↦ [v]) h1.symm
   have hcb : IsChainBlock P x0 u e i ⟨j, hj3⟩ cur := hbs_eq
-  have htgt' := xmssTarget_chain (t₀ := t₀) (π := π) (starts := starts) hP sm hcb hcur_ne
-  have htgt : xmssTarget t₀ π P starts sm tl =
+  have htgt' := xmssTarget_chain (b := b) (t₀ := t₀) (π := π) (starts := starts) (surr := surr) hP sm hcb he hcur_ne
+  have htgt : xmssTarget b t₀ π P starts surr sm tl =
       some (chainVal (spongePerm t₀ π) (P u) (starts u) e i (j + 1)) :=
-    (congrArg (xmssTarget t₀ π P starts sm) htl_eq).trans htgt'
+    (congrArg (xmssTarget b t₀ π P starts surr sm) htl_eq).trans htgt'
   obtain ⟨z, xi, w, hht, hhw, hxw⟩ := hreach
   exact Or.inr ⟨tl, chainVal (spongePerm t₀ π) (P u) (starts u) e i (j + 1), htgt,
     ⟨⟨z, xi, w, hht, hhw, by rw [← hxw, ← hnext_eq]⟩, by omega⟩⟩
 
-private theorem decompLog_verChainStepLoop {n m : ℕ}
+private theorem decompLog_verChainStepLoop (b : Fin (H + 1)) {n m : ℕ}
     {t₀ : Triple QuantumBridge.X QuantumBridge.Z}
     {π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)}
     {P : Fin n → Word} (hP : GoodP P) {starts : Fin n → Idx → Fin V → Word}
+    {surr : Fin n → Fin H → Word}
     (sm : SlotMemo n) (u : Fin n) (e : Idx) (i : Fin V) :
     ∀ (k j : ℕ) (cur : Word) (hit : Bool)
       (log : OracleSpec.QueryLog (spongeOSpec QuantumBridge.X QuantumBridge.Z))
@@ -2542,10 +2691,10 @@ private theorem decompLog_verChainStepLoop {n m : ℕ}
       (_ : DecompLog (A := U) log σ)
       (res : Word × Bool × OracleSpec.QueryLog (spongeOSpec QuantumBridge.X QuantumBridge.Z))
       (_ : ((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
-        (verChainStepLoop (m := m) t₀ π P starts u e i j k cur hit log)).branch ⟨U, ⟨rfl, res⟩⟩ σ ≠ 0),
+        (verChainStepLoop (m := m) b t₀ π P starts u e i j k cur hit log)).branch ⟨U, ⟨rfl, res⟩⟩ σ ≠ 0),
       DecompLog (A := U) res.2.2
         (((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
-          (verChainStepLoop (m := m) t₀ π P starts u e i j k cur hit log)).branch ⟨U, ⟨rfl, res⟩⟩ σ) ∧
+          (verChainStepLoop (m := m) b t₀ π P starts u e i j k cur hit log)).branch ⟨U, ⟨rfl, res⟩⟩ σ) ∧
       (∀ ev ∈ log, ev ∈ res.2.2) ∧
       readCount .h res.2.2 ≤ readCount .h log + k ∧
       readCount .k res.2.2 ≤ readCount .k log + k ∧
@@ -2553,7 +2702,7 @@ private theorem decompLog_verChainStepLoop {n m : ℕ}
       (res.2.1 = true → hit = true ∨
         ∀ (W : Hw QuantumBridge.X QuantumBridge.Z) (D : DbReg QuantumBridge.X QuantumBridge.Z),
           DbReg.Agrees res.2.2 (hwView W D) →
-          union W D ∈ TargetBad7 π xmssOut (xmssTarget t₀ π P starts sm))
+          union W D ∈ TargetBad7 π xmssOut (xmssTarget b t₀ π P starts surr sm))
   | 0, j, cur, hit, log, σ, hlog, res, hne => by
       have heq : res = (cur, hit, log) := by
         by_contra h; apply hne
@@ -2562,7 +2711,7 @@ private theorem decompLog_verChainStepLoop {n m : ℕ}
           intro h'; exact h (by cases h'; rfl)), LinearMap.zero_apply]
       subst heq
       have hbr : ((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
-          (verChainStepLoop (m := m) t₀ π P starts u e i j 0 cur hit log)).branch
+          (verChainStepLoop (m := m) b t₀ π P starts u e i j 0 cur hit log)).branch
           ⟨U, ⟨rfl, (cur, hit, log)⟩⟩ σ = σ := by
         unfold verChainStepLoop
         erw [QuantumRuntime.run_pure, DSubInstrument.branch_ret_self]; rfl
@@ -2578,14 +2727,16 @@ private theorem decompLog_verChainStepLoop {n m : ℕ}
       obtain ⟨_, hdl_r, hsub_r, hrh_r, hrk_r, hrk'_r, htl_len, htl_hd, hag_r⟩ :=
         decompLog_logSpongeHash π log bs hbs_ne hlog r hr_ne
       let next := xmssOut r.1
-      let isHit := decide (j < 3 ∧ cur ≠ chainVal (spongePerm t₀ π) (P u) (starts u) e i j ∧
+      let isHit := decide (e.val < 2 ^ b.val ∧ j < 3 ∧
+        cur ≠ chainVal (spongePerm t₀ π) (P u) (starts u) e i j ∧
         next = chainVal (spongePerm t₀ π) (P u) (starts u) e i (j + 1))
       obtain ⟨_, hsub_res, hrh_res, hrk_res, hrk'_res, hhit_res⟩ :=
-        decompLog_verChainStepLoop hP sm u e i k (j + 1) next (hit || isHit) r.2.2.2 hdl_r res htail_ne
+        decompLog_verChainStepLoop b hP (surr := surr) sm u e i k (j + 1) next (hit || isHit) r.2.2.2 hdl_r res htail_ne
       refine ⟨decompLog_bind_of_pointwise (logSpongeHash (m := m) π log bs) _ res res.2.2 σ fun r' hr'_ne hres'_ne ↦
           let hdl_r' := (decompLog_logSpongeHash π log bs hbs_ne hlog r' hr'_ne).2.1
-          (decompLog_verChainStepLoop hP sm u e i k (j + 1) (xmssOut r'.1)
-            (hit || decide (j < 3 ∧ cur ≠ chainVal (spongePerm t₀ π) (P u) (starts u) e i j ∧
+          (decompLog_verChainStepLoop b hP (surr := surr) sm u e i k (j + 1) (xmssOut r'.1)
+            (hit || decide (e.val < 2 ^ b.val ∧ j < 3 ∧
+              cur ≠ chainVal (spongePerm t₀ π) (P u) (starts u) e i j ∧
               xmssOut r'.1 = chainVal (spongePerm t₀ π) (P u) (starts u) e i (j + 1)))
             r'.2.2.2 hdl_r' res hres'_ne).1,
         fun ev hev ↦ hsub_res ev (hsub_r ev hev),
@@ -2601,15 +2752,16 @@ private theorem decompLog_verChainStepLoop {n m : ℕ}
           have hD_r : DbReg.Agrees r.2.2.2 (hwView W D) := fun ev hev ↦ hD_res ev (hsub_res ev hev)
           obtain ⟨hreach, _⟩ := hag_r W D hD_r
           simp only [isHit, decide_eq_true_eq] at his
-          obtain ⟨hj3, hcur_ne, hnext_eq⟩ := his
-          exact targetBad7_of_chainStep_hit hP sm u e i j hj3 cur hcur_ne r.1 hnext_eq
+          obtain ⟨he_lt, hj3, hcur_ne, hnext_eq⟩ := his
+          exact targetBad7_of_chainStep_hit b hP (surr := surr) sm u e he_lt i j hj3 cur hcur_ne r.1 hnext_eq
             r.2.1 htl_len htl_hd W D hreach
       · exact Or.inr hbad
 
-private theorem decompLog_verChainLoop {n m : ℕ}
+private theorem decompLog_verChainLoop (b : Fin (H + 1)) {n m : ℕ}
     {t₀ : Triple QuantumBridge.X QuantumBridge.Z}
     {π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)}
     {P : Fin n → Word} (hP : GoodP P) {starts : Fin n → Idx → Fin V → Word}
+    {surr : Fin n → Fin H → Word}
     (sm : SlotMemo n) (u : Fin n) (e : Idx) (x : List ℕ) (vals : Fin V → Word) :
     ∀ (rem idx : ℕ) (ends : Fin V → Word) (hit : Bool)
       (log : OracleSpec.QueryLog (spongeOSpec QuantumBridge.X QuantumBridge.Z))
@@ -2618,10 +2770,10 @@ private theorem decompLog_verChainLoop {n m : ℕ}
       (_ : DecompLog (A := U) log σ)
       (res : (Fin V → Word) × Bool × OracleSpec.QueryLog (spongeOSpec QuantumBridge.X QuantumBridge.Z))
       (_ : ((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
-        (verChainLoop (m := m) t₀ π P starts u e x vals idx rem ends hit log)).branch ⟨U, ⟨rfl, res⟩⟩ σ ≠ 0),
+        (verChainLoop (m := m) b t₀ π P starts u e x vals idx rem ends hit log)).branch ⟨U, ⟨rfl, res⟩⟩ σ ≠ 0),
       DecompLog (A := U) res.2.2
         (((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
-          (verChainLoop (m := m) t₀ π P starts u e x vals idx rem ends hit log)).branch ⟨U, ⟨rfl, res⟩⟩ σ) ∧
+          (verChainLoop (m := m) b t₀ π P starts u e x vals idx rem ends hit log)).branch ⟨U, ⟨rfl, res⟩⟩ σ) ∧
       (∀ ev ∈ log, ev ∈ res.2.2) ∧
       readCount .h res.2.2 ≤ readCount .h log + 3 * rem ∧
       readCount .k res.2.2 ≤ readCount .k log + 3 * rem ∧
@@ -2629,7 +2781,7 @@ private theorem decompLog_verChainLoop {n m : ℕ}
       (res.2.1 = true → hit = true ∨
         ∀ (W : Hw QuantumBridge.X QuantumBridge.Z) (D : DbReg QuantumBridge.X QuantumBridge.Z),
           DbReg.Agrees res.2.2 (hwView W D) →
-          union W D ∈ TargetBad7 π xmssOut (xmssTarget t₀ π P starts sm))
+          union W D ∈ TargetBad7 π xmssOut (xmssTarget b t₀ π P starts surr sm))
   | 0, idx, ends, hit, log, σ, hlog, res, hne => by
       have heq : res = (ends, hit, log) := by
         by_contra h; apply hne
@@ -2638,7 +2790,7 @@ private theorem decompLog_verChainLoop {n m : ℕ}
           intro h'; exact h (by cases h'; rfl)), LinearMap.zero_apply]
       subst heq
       have hbr : ((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
-          (verChainLoop (m := m) t₀ π P starts u e x vals idx 0 ends hit log)).branch
+          (verChainLoop (m := m) b t₀ π P starts u e x vals idx 0 ends hit log)).branch
           ⟨U, ⟨rfl, (ends, hit, log)⟩⟩ σ = σ := by
         unfold verChainLoop
         erw [QuantumRuntime.run_pure, DSubInstrument.branch_ret_self]; rfl
@@ -2651,14 +2803,14 @@ private theorem decompLog_verChainLoop {n m : ℕ}
       · erw [dite_eq_left hidx] at hne ⊢
         obtain ⟨r, hr_ne, htail_ne⟩ := branch_bind_exists_ne_zero _ _ res σ hne
         obtain ⟨hdl_r, hsub_r, hrh_r, hrk_r, hrk'_r, hhit_r⟩ :=
-          decompLog_verChainStepLoop hP sm u e ⟨idx, hidx⟩ (3 - x.getD idx 0) (x.getD idx 0)
+          decompLog_verChainStepLoop b hP (surr := surr) sm u e ⟨idx, hidx⟩ (3 - x.getD idx 0) (x.getD idx 0)
             (vals ⟨idx, hidx⟩) hit log hlog r hr_ne
         obtain ⟨_, hsub_res, hrh_res, hrk_res, hrk'_res, hhit_res⟩ :=
-          decompLog_verChainLoop hP sm u e x vals rem (idx + 1) _ r.2.1 r.2.2 hdl_r res htail_ne
+          decompLog_verChainLoop b hP (surr := surr) sm u e x vals rem (idx + 1) _ r.2.1 r.2.2 hdl_r res htail_ne
         refine ⟨decompLog_bind_of_pointwise _ _ res res.2.2 σ fun r' hr'_ne hres'_ne ↦
-            let hdl_r' := (decompLog_verChainStepLoop hP sm u e ⟨idx, hidx⟩ (3 - x.getD idx 0)
+            let hdl_r' := (decompLog_verChainStepLoop b hP (surr := surr) sm u e ⟨idx, hidx⟩ (3 - x.getD idx 0)
               (x.getD idx 0) (vals ⟨idx, hidx⟩) hit log hlog r' hr'_ne).1
-            (decompLog_verChainLoop hP sm u e x vals rem (idx + 1) _ r'.2.1 r'.2.2 hdl_r' res hres'_ne).1,
+            (decompLog_verChainLoop b hP (surr := surr) sm u e x vals rem (idx + 1) _ r'.2.1 r'.2.2 hdl_r' res hres'_ne).1,
           fun ev hev ↦ hsub_res ev (hsub_r ev hev), by omega, by omega, by omega,
           fun hres_true ↦ ?_⟩
         rcases hhit_res hres_true with hr_true | hbad
@@ -2680,10 +2832,12 @@ private theorem decompLog_verChainLoop {n m : ℕ}
         rw [hbr]
         exact ⟨hlog, fun _ h ↦ h, by dsimp only; omega, by dsimp only; omega, by dsimp only; omega, fun hh ↦ Or.inl hh⟩
 
-private theorem decompLog_verTreeLoop {n m : ℕ}
+open scoped Classical in
+private theorem decompLog_verTreeLoop (b : Fin (H + 1)) {n m : ℕ}
     {t₀ : Triple QuantumBridge.X QuantumBridge.Z}
     {π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)}
     {P : Fin n → Word} (hP : GoodP P) {starts : Fin n → Idx → Fin V → Word}
+    {surr : Fin n → Fin H → Word}
     (sm : SlotMemo n) (u : Fin n) (e : Idx) (path : Fin H → Word) :
     ∀ (rem z : ℕ) (cur : Word) (hit : Bool)
       (log : OracleSpec.QueryLog (spongeOSpec QuantumBridge.X QuantumBridge.Z))
@@ -2692,10 +2846,10 @@ private theorem decompLog_verTreeLoop {n m : ℕ}
       (_ : DecompLog (A := U) log σ)
       (res : Word × Bool × OracleSpec.QueryLog (spongeOSpec QuantumBridge.X QuantumBridge.Z))
       (_ : ((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
-        (verTreeLoop (m := m) t₀ π P starts u e path z rem cur hit log)).branch ⟨U, ⟨rfl, res⟩⟩ σ ≠ 0),
+        (verTreeLoop (m := m) b t₀ π P starts surr u e path z rem cur hit log)).branch ⟨U, ⟨rfl, res⟩⟩ σ ≠ 0),
       DecompLog (A := U) res.2.2
         (((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
-          (verTreeLoop (m := m) t₀ π P starts u e path z rem cur hit log)).branch ⟨U, ⟨rfl, res⟩⟩ σ) ∧
+          (verTreeLoop (m := m) b t₀ π P starts surr u e path z rem cur hit log)).branch ⟨U, ⟨rfl, res⟩⟩ σ) ∧
       (∀ ev ∈ log, ev ∈ res.2.2) ∧
       readCount .h res.2.2 ≤ readCount .h log + rem ∧
       readCount .k res.2.2 ≤ readCount .k log + rem ∧
@@ -2703,7 +2857,7 @@ private theorem decompLog_verTreeLoop {n m : ℕ}
       (res.2.1 = true → hit = true ∨
         ∀ (W : Hw QuantumBridge.X QuantumBridge.Z) (D : DbReg QuantumBridge.X QuantumBridge.Z),
           DbReg.Agrees res.2.2 (hwView W D) →
-          union W D ∈ TargetBad7 π xmssOut (xmssTarget t₀ π P starts sm))
+          union W D ∈ TargetBad7 π xmssOut (xmssTarget b t₀ π P starts surr sm))
   | 0, z, cur, hit, log, σ, hlog, res, hne => by
       have heq : res = (cur, hit, log) := by
         by_contra h; apply hne
@@ -2712,7 +2866,7 @@ private theorem decompLog_verTreeLoop {n m : ℕ}
           intro h'; exact h (by cases h'; rfl)), LinearMap.zero_apply]
       subst heq
       have hbr : ((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
-          (verTreeLoop (m := m) t₀ π P starts u e path z 0 cur hit log)).branch
+          (verTreeLoop (m := m) b t₀ π P starts surr u e path z 0 cur hit log)).branch
           ⟨U, ⟨rfl, (cur, hit, log)⟩⟩ σ = σ := by
         unfold verTreeLoop
         erw [QuantumRuntime.run_pure, DSubInstrument.branch_ret_self]; rfl
@@ -2736,14 +2890,17 @@ private theorem decompLog_verTreeLoop {n m : ℕ}
         obtain ⟨_, hdl_r, hsub_r, hrh_r, hrk_r, hrk'_r, htl_len, htl_hd, hag_r⟩ :=
           decompLog_logSpongeHash π log bs hbs_ne hlog r hr_ne
         set next := xmssOut r.1
-        set isHit := decide (lr ≠ (nodeVal (spongePerm t₀ π) (P u) (starts u) z (2 * j),
-          nodeVal (spongePerm t₀ π) (P u) (starts u) z (2 * j + 1)) ∧
-          next = nodeVal (spongePerm t₀ π) (P u) (starts u) (z + 1) j)
+        set isHit := decide (
+          ((IsActiveNode b (z + 1) j ∧
+            lr ≠ (nodeVal b (spongePerm t₀ π) (P u) (starts u) (surr u) z (2 * j),
+                  nodeVal b (spongePerm t₀ π) (P u) (starts u) (surr u) z (2 * j + 1))) ∨
+           IsSurrogateNode b (z + 1) j) ∧
+          next = nodeVal b (spongePerm t₀ π) (P u) (starts u) (surr u) (z + 1) j)
         obtain ⟨_, hsub_res, hrh_res, hrk_res, hrk'_res, hhit_res⟩ :=
-          decompLog_verTreeLoop hP sm u e path rem (z + 1) next (hit || isHit) r.2.2.2 hdl_r res htail_ne
+          decompLog_verTreeLoop b hP (surr := surr) sm u e path rem (z + 1) next (hit || isHit) r.2.2.2 hdl_r res htail_ne
         refine ⟨decompLog_bind_of_pointwise _ _ res res.2.2 σ fun r' hr'_ne hres'_ne ↦
             let hdl_r' := (decompLog_logSpongeHash π log bs hbs_ne hlog r' hr'_ne).2.1
-            (decompLog_verTreeLoop hP sm u e path rem (z + 1) _ _ r'.2.2.2 hdl_r' res hres'_ne).1,
+            (decompLog_verTreeLoop b hP (surr := surr) sm u e path rem (z + 1) _ _ r'.2.2.2 hdl_r' res hres'_ne).1,
           fun ev hev ↦ hsub_res ev (hsub_r ev hev),
           by rw [hbs_len] at hrh_r; omega,
           by rw [hbs_len] at hrk_r; omega,
@@ -2757,7 +2914,7 @@ private theorem decompLog_verTreeLoop {n m : ℕ}
             have hD_r : DbReg.Agrees r.2.2.2 (hwView W D) := fun ev hev ↦ hD_res ev (hsub_res ev hev)
             obtain ⟨⟨z', xi, w, hht, hhw, hxw⟩, _⟩ := hag_r W D hD_r
             simp only [isHit, decide_eq_true_eq] at his
-            obtain ⟨hlr_ne, hnext_eq⟩ := his
+            obtain ⟨hcond, hnext_eq⟩ := his
             have hlen1 : r.2.1.length = 1 := htl_len.trans hbs_len
             set x0 := r.2.1.head (List.ne_nil_of_length_pos (by omega))
             have htl_eq : r.2.1 = [x0] := by
@@ -2778,10 +2935,14 @@ private theorem decompLog_verTreeLoop {n m : ℕ}
                 show H - (z + 1) + (z + 1) = H by omega]
               exact e.isLt
             have htb : IsTreeBlock P x0 u ⟨z, hz⟩ ⟨j, hj_lt⟩ lr.1 lr.2 := hbs_eq
-            have htgt : xmssTarget t₀ π P starts sm r.2.1 =
-                some (nodeVal (spongePerm t₀ π) (P u) (starts u) (z + 1) j) := by
-              rw [htl_eq]; exact xmssTarget_tree (t₀ := t₀) (π := π) (starts := starts) hP sm htb hlr_ne
-            exact Or.inr ⟨r.2.1, nodeVal (spongePerm t₀ π) (P u) (starts u) (z + 1) j, htgt,
+            have htgt : xmssTarget b t₀ π P starts surr sm r.2.1 =
+                some (nodeVal b (spongePerm t₀ π) (P u) (starts u) (surr u) (z + 1) j) := by
+              rw [htl_eq]
+              rcases hcond with ⟨hact, hlr_ne⟩ | hsurr_n
+              · exact xmssTarget_tree (b := b) (t₀ := t₀) (π := π) (starts := starts) (surr := surr) hP sm htb hact hlr_ne
+              · rw [hsurr_n.2.2, nodeVal_surr (b := b) (spongePerm t₀ π) (P u) (starts u) (surr u) hsurr_n.1 hsurr_n.2.1]
+                exact xmssTarget_tree_surr (b := b) (t₀ := t₀) (π := π) (starts := starts) (surr := surr) hP sm htb hsurr_n
+            exact Or.inr ⟨r.2.1, nodeVal b (spongePerm t₀ π) (P u) (starts u) (surr u) (z + 1) j, htgt,
               ⟨⟨z', xi, w, hht, hhw, by rw [← hxw, ← hnext_eq]⟩, by omega⟩⟩
         · exact Or.inr hbad
       · erw [dite_eq_right hz] at hne ⊢
@@ -2801,36 +2962,38 @@ private theorem decompLog_verTreeLoop {n m : ℕ}
 /-- Master nonzero-leaf invariant for `verSuffixLog`: every nonzero `(true, log)` branch
 carries `DecompLog log`, at most `verBlocks = 286` reads per port, and forces every database `D`
 agreeing with `log` through `W_tree` into `TargetBad7 π xmssOut (xmssTarget ... sm)`. -/
-theorem decompLog_verSuffixLog {n m : ℕ}
+theorem decompLog_verSuffixLog (b : Fin (H + 1)) {n m : ℕ}
     {t₀ : Triple QuantumBridge.X QuantumBridge.Z}
     {π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)}
     {P : Fin n → Word} (hP : GoodP P) {starts : Fin n → Idx → Fin V → Word}
-    (hDC : DistinctChains (spongePerm t₀ π) P starts)
+    {surr : Fin n → Fin H → Word}
+    (hDC : DistinctChains b (spongePerm t₀ π) P starts)
     {memo : SigMemo n} {sm : SlotMemo n} (o : Output n)
-    (hLSA : LogSlotAgree t₀ π P starts o.2 memo sm)
+    (hLSA : LogSlotAgree b t₀ π P starts surr o.2 memo sm)
     {σ : Matrix (U × HwReg QuantumBridge.X QuantumBridge.Z M0)
       (U × HwReg QuantumBridge.X QuantumBridge.Z M0) ℂ}
     (hlog0 : DecompLog (A := U) [] σ)
     (log : OracleSpec.QueryLog (spongeOSpec QuantumBridge.X QuantumBridge.Z))
     (hne : ((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
-      (verSuffixLog (m := m) t₀ π P starts o)).branch ⟨U, ⟨rfl, (true, log)⟩⟩ σ ≠ 0) :
+      (verSuffixLog (m := m) b t₀ π P starts surr o)).branch ⟨U, ⟨rfl, (true, log)⟩⟩ σ ≠ 0) :
     DecompLog (A := U) log
       (((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
-        (verSuffixLog (m := m) t₀ π P starts o)).branch ⟨U, ⟨rfl, (true, log)⟩⟩ σ) ∧
+        (verSuffixLog (m := m) b t₀ π P starts surr o)).branch ⟨U, ⟨rfl, (true, log)⟩⟩ σ) ∧
     readCount .h log ≤ verBlocks ∧
     readCount .k log ≤ verBlocks ∧
     readCount .k' log ≤ verBlocks ∧
     ∀ D : DbReg QuantumBridge.X QuantumBridge.Z,
-      DbReg.Agrees log (hwView (treeHw π P starts t₀) D) →
-      union (treeHw π P starts t₀) D ∈ TargetBad7 π xmssOut (xmssTarget t₀ π P starts sm) := by
+      DbReg.Agrees log (hwView (treeHw b π P starts surr t₀) D) →
+      union (treeHw b π P starts surr t₀) D ∈
+        TargetBad7 π xmssOut (xmssTarget b t₀ π P starts surr sm) := by
   set φ₀ := spongePerm t₀ π
-  set W_tree := treeHw π P starts t₀
+  set W_tree := treeHw b π P starts surr t₀
   set u := o.1.1
   set msg := o.1.2.1
   set sig := o.1.2.2
   set e := sigIdx sig
   set R := sigRand sig
-  set rt := rootVal φ₀ (P u) (starts u)
+  set rt := rootVal b φ₀ (P u) (starts u) (surr u)
   set bsDig := blocks (digitsInput R.toList (P u).toList rt.toList msg.toList e.val)
   have hbsDig_len : bsDig.length = 1 :=
     blocks_digits_length Vector.length_toList Vector.length_toList
@@ -2843,7 +3006,7 @@ theorem decompLog_verSuffixLog {n m : ℕ}
     decompLog_logSpongeHash π [] bsDig hbsDig_ne hlog0 r1 hr1_ne
   obtain ⟨r2, hr2_ne, hr2_next⟩ := branch_bind_exists_ne_zero _ _ (true, log) _ hr1_next
   obtain ⟨hdl2, hsub2, hrh2, hrk2, hrk'2, hhit2⟩ :=
-    decompLog_verChainLoop hP sm u e (digitsOfWord (xmssOut r1.1)) (sigVals sig) V 0
+    decompLog_verChainLoop b hP (surr := surr) sm u e (digitsOfWord (xmssOut r1.1)) (sigVals sig) V 0
       (fun _ ↦ Vector.replicate N 0) _ r1.2.2.2 hdl1 r2 hr2_ne
   set bsPk := blocks (wotsPkInput (P u) e.val (endsBytes r2.1))
   have hbsPk_len : bsPk.length = 13 := blocks_wotsPk_length (P u) e.val (wordsBytes_length r2.1)
@@ -2853,7 +3016,7 @@ theorem decompLog_verSuffixLog {n m : ℕ}
     decompLog_logSpongeHash π r2.2.2 bsPk hbsPk_ne hdl2 r3 hr3_ne
   obtain ⟨r4, hr4_ne, hr4_next⟩ := branch_bind_exists_ne_zero _ _ (true, log) _ hr3_next
   obtain ⟨_, hsub4, hrh4, hrk4, hrk'4, hhit4⟩ :=
-    decompLog_verTreeLoop hP sm u e (sigPath sig) H 0 (xmssOut r3.1) _ r3.2.2.2 hdl3 r4 hr4_ne
+    decompLog_verTreeLoop b hP (surr := surr) sm u e (sigPath sig) H 0 (xmssOut r3.1) _ r3.2.2.2 hdl3 r4 hr4_ne
   have hr4_eq : (true, log) = (r4.2.1, r4.2.2) := by
     by_contra h; apply hr4_next
     erw [QuantumRuntime.run_pure, DSubInstrument.branch_ret_of_ne _ (by
@@ -2864,16 +3027,16 @@ theorem decompLog_verSuffixLog {n m : ℕ}
   -- `DecompLog log` across the 4 binds
   have hdl_full : DecompLog (A := U) log
       (((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
-        (verSuffixLog (m := m) t₀ π P starts o)).branch ⟨U, ⟨rfl, (true, log)⟩⟩ σ) := by
+        (verSuffixLog (m := m) b t₀ π P starts surr o)).branch ⟨U, ⟨rfl, (true, log)⟩⟩ σ) := by
     unfold verSuffixLog
     refine decompLog_bind_of_pointwise _ _ (true, log) log σ fun r1' hr1'_ne _ ↦ ?_
     have hdl1' := (decompLog_logSpongeHash π [] bsDig hbsDig_ne hlog0 r1' hr1'_ne).2.1
     set σ1 := (((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
       (logSpongeHash (m := m) π [] bsDig)).branch ⟨U, ⟨rfl, r1'⟩⟩ σ)
     refine decompLog_bind_of_pointwise _ _ (true, log) log σ1 fun r2' hr2'_ne _ ↦ ?_
-    have hdl2' := (decompLog_verChainLoop hP sm u e _ (sigVals sig) V 0 _ _ r1'.2.2.2 hdl1' r2' hr2'_ne).1
+    have hdl2' := (decompLog_verChainLoop b hP (surr := surr) sm u e _ (sigVals sig) V 0 _ _ r1'.2.2.2 hdl1' r2' hr2'_ne).1
     set σ2 := (((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
-      (verChainLoop (m := m) t₀ π P starts u e (digitsOfWord (xmssOut r1'.1)) (sigVals sig) 0 V
+      (verChainLoop (m := m) b t₀ π P starts u e (digitsOfWord (xmssOut r1'.1)) (sigVals sig) 0 V
         (fun _ ↦ Vector.replicate N 0) _ r1'.2.2.2)).branch ⟨U, ⟨rfl, r2'⟩⟩ σ1)
     refine decompLog_bind_of_pointwise _ _ (true, log) log σ2 fun r3' hr3'_ne _ ↦ ?_
     have hbsPk'_ne : blocks (wotsPkInput (P u) e.val (endsBytes r2'.1)) ≠ [] :=
@@ -2883,7 +3046,7 @@ theorem decompLog_verSuffixLog {n m : ℕ}
       (logSpongeHash (m := m) π r2'.2.2 (blocks (wotsPkInput (P u) e.val (endsBytes r2'.1))))).branch
       ⟨U, ⟨rfl, r3'⟩⟩ σ2)
     refine decompLog_bind_of_pointwise _ _ (true, log) log σ3 fun r4' hr4'_ne hr4'_next ↦ ?_
-    have hdl4' := (decompLog_verTreeLoop hP sm u e (sigPath sig) H 0 _ _ r3'.2.2.2 hdl3' r4' hr4'_ne).1
+    have hdl4' := (decompLog_verTreeLoop b hP (surr := surr) sm u e (sigPath sig) H 0 _ _ r3'.2.2.2 hdl3' r4' hr4'_ne).1
     have hpair' : (true, log) = (r4'.2.1, r4'.2.2) := by
       by_contra h; apply hr4'_next
       erw [QuantumRuntime.run_pure, DSubInstrument.branch_ret_of_ne _ (by
@@ -2892,7 +3055,7 @@ theorem decompLog_verSuffixLog {n m : ℕ}
     have hlog_eq' : r4'.2.2 = log := (Prod.mk.inj hpair').2.symm
     have hhit_eq' : r4'.2.1 = true := (Prod.mk.inj hpair').1.symm
     set τ := (((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
-      (verTreeLoop (m := m) t₀ π P starts u e (sigPath sig) 0 H _ _ r3'.2.2.2)).branch ⟨U, ⟨rfl, r4'⟩⟩ σ3)
+      (verTreeLoop (m := m) b t₀ π P starts surr u e (sigPath sig) 0 H _ _ r3'.2.2.2)).branch ⟨U, ⟨rfl, r4'⟩⟩ σ3)
     have hbr : ((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
         (IFreeM.pure ⟨rfl, (r4'.2.1, r4'.2.2)⟩ :
           QComp (mixSpec QuantumBridge.X QuantumBridge.Z Unit Unit m) U U _)).branch
@@ -2919,13 +3082,13 @@ theorem decompLog_verSuffixLog {n m : ℕ}
       · -- Case A: `digHit = true` → `xmssTarget_digits`!
         simp only [decide_eq_true_eq] at hdig_hit
         obtain ⟨hnd, entry, hmem, hu_e, he_e, sig_s, hsig_s, hne_mr, hhDig_eq⟩ := hdig_hit
-        obtain ⟨R_s, h_s, reused, hsm_s, hsig_s_asm⟩ := hLSA.2.2 u e hnd entry hmem hu_e he_e sig_s hsig_s
+        obtain ⟨he_lt, R_s, h_s, reused, hsm_s, hsig_s_asm⟩ := hLSA.2.2 u e hnd entry hmem hu_e he_e sig_s hsig_s
         have hR_s : sigRand sig_s = R_s := by
           rw [hsig_s_asm]
-          exact sigRand_assembleSig t₀ π P starts u e R_s (digitsOfWord h_s)
+          exact sigRand_assembleSig b t₀ π P starts surr u e R_s (digitsOfWord h_s)
         have hrec_s : recoverDigits t₀ π P starts u e sig_s = digitsOfWord h_s := by
           rw [hsig_s_asm]
-          exact recoverDigits_assembleSig hDC u e R_s h_s
+          exact recoverDigits_assembleSig hDC u e he_lt R_s h_s
         rw [hR_s] at hne_mr
         rw [hrec_s] at hhDig_eq
         obtain ⟨⟨z, xi, w, hht, hhw, hxw⟩, _⟩ := hag1 W_tree D hD1
@@ -2943,57 +3106,65 @@ theorem decompLog_verSuffixLog {n m : ℕ}
             have ha : a = digitsBlock (P u) rt e msg R := by
               simpa [h, hbs_sing] using hhd
             rw [ha]
-        have htgt : xmssTarget t₀ π P starts sm r1.2.1 = some (wordOfDigits (digitsOfWord h_s)) := by
+        have htgt : xmssTarget b t₀ π P starts surr sm r1.2.1 = some (wordOfDigits (digitsOfWord h_s)) := by
           rw [htl1_eq]
           exact xmssTarget_digits hP hsm_s hne_mr
         exact Or.inr ⟨r1.2.1, wordOfDigits (digitsOfWord h_s), htgt,
           ⟨⟨z, xi, w, hht, hhw, by rw [← hxw, ← hhDig_eq]⟩, by rw [htl1_eq]; simp⟩⟩
       · exact hbad2 W_tree D hD2
-    · -- Case B: `leafHit = true` → `xmssTarget_wotsPk`!
+    · -- Case B: `leafHit = true` → `xmssTarget_wotsPk` or `xmssTarget_wotsPk_surr`!
       simp only [decide_eq_true_eq] at hleaf_hit
-      obtain ⟨hends_ne, hleaf_eq⟩ := hleaf_hit
+      obtain ⟨hcond_lf, hleaf_eq⟩ := hleaf_hit
       obtain ⟨⟨z, xi, w, hht, hhw, hxw⟩, habs3⟩ := hag3 W_tree D hD3
       have hlen13 : r3.2.1.length = 13 := htl3_len.trans hbsPk_len
       have hne3 : r3.2.1 ≠ [] := List.ne_nil_of_length_pos (by omega)
       have hhd3 : IsWotsPkHead P (r3.2.1.head hne3) u e := by
         rw [htl3_hd hne3]
         exact ⟨r2.1, rfl⟩
-      -- Construct `t_ext` consistent with both `hwView W_tree D` and `W_tree`!
-      let t_ext : Triple QuantumBridge.X QuantumBridge.Z :=
-        (fun z' ↦ ((hwView W_tree D).1 z').getD 0,
-         fun x' ↦ ((hwView W_tree D).2.1 x').getD 0,
-         fun x' ↦ ((hwView W_tree D).2.2 x').getD 0)
-      have hc_view : Consistent (hwView W_tree D) t_ext := by
-        rw [consistent_iff_forall]
-        exact ⟨fun z' v hv ↦ by simp [t_ext, hv],
-               fun x' v hv ↦ by simp [t_ext, hv],
-               fun x' v hv ↦ by simp [t_ext, hv]⟩
-      have hc_W : Consistent W_tree t_ext := by
-        rw [consistent_iff_forall]
-        exact ⟨fun z' v hv ↦ by simp [t_ext, hwView, hv],
-               fun x' v hv ↦ by simp [t_ext, hwView, hv],
-               fun x' v hv ↦ by simp [t_ext, hwView, hv]⟩
-      have htl3_ne : r3.2.1 ≠ honWotsPkTail t₀ π P starts u e := by
-        intro heq_tl
-        have h1 := (habs3 t_ext hc_view).2
-        have h2 := treeHw_wotsPk_absorbTail_eq hc_W u e
-        have hbs_eq : bsPk = blocks (wotsPkInput (P u) e.val
-            (endsBytes fun i ↦ chainVal φ₀ (P u) (starts u) e i 3)) :=
-          absorbTail_injective (spongePerm t_ext π) (h1.symm.trans (heq_tl.trans h2.symm))
-        have hlen_in : (wotsPkInput (P u) e.val (endsBytes r2.1)).length =
-            (wotsPkInput (P u) e.val (endsBytes fun i ↦ chainVal φ₀ (P u) (starts u) e i 3)).length := by
-          simp [wotsPkInput, wordsBytes_length]
-        have hin_eq : wotsPkInput (P u) e.val (endsBytes r2.1) =
-            wotsPkInput (P u) e.val (endsBytes fun i ↦ chainVal φ₀ (P u) (starts u) e i 3) :=
-          blocks_injective_of_length_eq hlen_in hbs_eq
-        have hends_bytes_eq : endsBytes r2.1 = endsBytes fun i ↦ chainVal φ₀ (P u) (starts u) e i 3 := by
-          unfold wotsPkInput at hin_eq
-          exact List.append_cancel_left hin_eq
-        exact hends_ne (wordsBytes_injective hends_bytes_eq)
-      have htgt : xmssTarget t₀ π P starts sm r3.2.1 = some (leafVal φ₀ (P u) (starts u) e) :=
-        xmssTarget_wotsPk hP sm hlen13 hhd3 htl3_ne
-      exact Or.inr ⟨r3.2.1, leafVal φ₀ (P u) (starts u) e, htgt,
-        ⟨⟨z, xi, w, hht, hhw, by rw [← hxw, ← hleaf_eq]⟩, by omega⟩⟩
+      rcases hcond_lf with ⟨he_lt, hends_ne⟩ | ⟨hb0, he1⟩
+      · -- Active leaf second preimage
+        let t_ext : Triple QuantumBridge.X QuantumBridge.Z :=
+          (fun z' ↦ ((hwView W_tree D).1 z').getD 0,
+           fun x' ↦ ((hwView W_tree D).2.1 x').getD 0,
+           fun x' ↦ ((hwView W_tree D).2.2 x').getD 0)
+        have hc_view : Consistent (hwView W_tree D) t_ext := by
+          rw [consistent_iff_forall]
+          exact ⟨fun z' v hv ↦ by simp [t_ext, hv],
+                 fun x' v hv ↦ by simp [t_ext, hv],
+                 fun x' v hv ↦ by simp [t_ext, hv]⟩
+        have hc_W : Consistent W_tree t_ext := by
+          rw [consistent_iff_forall]
+          exact ⟨fun z' v hv ↦ by simp [t_ext, hwView, hv],
+                 fun x' v hv ↦ by simp [t_ext, hwView, hv],
+                 fun x' v hv ↦ by simp [t_ext, hwView, hv]⟩
+        have htl3_ne : r3.2.1 ≠ honWotsPkTail t₀ π P starts u e := by
+          intro heq_tl
+          have h1 := (habs3 t_ext hc_view).2
+          have h2 := treeHw_wotsPk_absorbTail_eq hc_W u e he_lt
+          have hbs_eq : bsPk = blocks (wotsPkInput (P u) e.val
+              (endsBytes fun i ↦ chainVal φ₀ (P u) (starts u) e i 3)) :=
+            absorbTail_injective (spongePerm t_ext π) (h1.symm.trans (heq_tl.trans h2.symm))
+          have hlen_in : (wotsPkInput (P u) e.val (endsBytes r2.1)).length =
+              (wotsPkInput (P u) e.val (endsBytes fun i ↦ chainVal φ₀ (P u) (starts u) e i 3)).length := by
+            simp [wotsPkInput, wordsBytes_length]
+          have hin_eq : wotsPkInput (P u) e.val (endsBytes r2.1) =
+              wotsPkInput (P u) e.val (endsBytes fun i ↦ chainVal φ₀ (P u) (starts u) e i 3) :=
+            blocks_injective_of_length_eq hlen_in hbs_eq
+          have hends_bytes_eq : endsBytes r2.1 = endsBytes fun i ↦ chainVal φ₀ (P u) (starts u) e i 3 := by
+            unfold wotsPkInput at hin_eq
+            exact List.append_cancel_left hin_eq
+          exact hends_ne (wordsBytes_injective hends_bytes_eq)
+        have htgt : xmssTarget b t₀ π P starts surr sm r3.2.1 = some (leafVal φ₀ (P u) (starts u) e) :=
+          xmssTarget_wotsPk hP sm hlen13 he_lt hhd3 htl3_ne
+        rw [nodeVal_zero, dite_eq_left he_lt] at hleaf_eq
+        exact Or.inr ⟨r3.2.1, leafVal φ₀ (P u) (starts u) e, htgt,
+          ⟨⟨z, xi, w, hht, hhw, by rw [← hxw, ← hleaf_eq]⟩, by omega⟩⟩
+      · -- Pruned `b = 0`, `e = 1` surrogate leaf preimage
+        have htgt : xmssTarget b t₀ π P starts surr sm r3.2.1 = some (surr u ⟨0, by decide⟩) :=
+          xmssTarget_wotsPk_surr hP sm hlen13 hb0 he1 hhd3
+        rw [he1, nodeVal_surr (b := b) φ₀ (P u) (starts u) (surr u) (by omega) (by decide)] at hleaf_eq
+        exact Or.inr ⟨r3.2.1, surr u ⟨0, by decide⟩, htgt,
+          ⟨⟨z, xi, w, hht, hhw, by rw [← hxw, ← hleaf_eq]⟩, by omega⟩⟩
   · exact hbad4 W_tree D hD4
 
 end VerSuffixDef
@@ -3028,36 +3199,37 @@ private theorem freshBound_of_portBound_poly {X Z : Type} [Fintype X] [Decidable
   k' D hD h1 h2 h3 x hx := (hpb.k' D hD h1 h2 h3 x hx).trans hk'
 
 open scoped Classical in
-private theorem freshBound_throughUnion_xmssTarget {n : ℕ}
+private theorem freshBound_throughUnion_xmssTarget (b : Fin (H + 1)) {n : ℕ}
     {t₀ : Triple QuantumBridge.X QuantumBridge.Z}
     {π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)}
     (hπ : PermGood π 18) (hS : SparseLines π)
-    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word) (sm : SlotMemo n)
-    (W : Hw QuantumBridge.X QuantumBridge.Z) (N : ℕ) :
-    FreshBound (throughUnion W (TargetBad7 π xmssOut (xmssTarget t₀ π P starts sm)))
+    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
+    (sm : SlotMemo n) (W : Hw QuantumBridge.X QuantumBridge.Z) (N : ℕ) :
+    FreshBound (throughUnion W (TargetBad7 π xmssOut (xmssTarget b t₀ π P starts surr sm)))
       (N + 1) (verStepEps (dbGrade W + (N + 1))) :=
   freshBound_of_portBound_poly
-    ((portBound_xmssTarget hπ hS P starts sm (dbGrade W + (N + 1))).lift le_rfl)
+    ((portBound_xmssTarget b hπ hS P starts surr sm (dbGrade W + (N + 1))).lift le_rfl)
     (le_max_left _ _) (le_max_right _ _) (le_max_right _ _)
 
-private theorem wt_verSuffix_eq_tsum_verSuffixLog {n m : ℕ}
+private theorem wt_verSuffix_eq_tsum_verSuffixLog (b : Fin (H + 1)) {n m : ℕ}
     (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
-    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word) (o : Output n)
+    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
+    (o : Output n)
     (σ : SubState (QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0)))) :
     wt (A := QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0)))
       (((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
-        (verSuffix (m := m) t₀ π P starts o)).post σ ⟨U, ⟨rfl, true⟩⟩) =
+        (verSuffix (m := m) b t₀ π P starts surr o)).post σ ⟨U, ⟨rfl, true⟩⟩) =
       ∑' log : OracleSpec.QueryLog (spongeOSpec QuantumBridge.X QuantumBridge.Z),
         wt (A := QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0)))
           (((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
-            (verSuffixLog (m := m) t₀ π P starts o)).post σ ⟨U, ⟨rfl, (true, log)⟩⟩) := by
+            (verSuffixLog (m := m) b t₀ π P starts surr o)).post σ ⟨U, ⟨rfl, (true, log)⟩⟩) := by
   let R := mixR QuantumBridge.X QuantumBridge.Z m m0
-  let c1 := verSuffixLog (m := m) t₀ π P starts o
+  let c1 := verSuffixLog (m := m) b t₀ π P starts surr o
   let c2 : Bool × OracleSpec.QueryLog (spongeOSpec QuantumBridge.X QuantumBridge.Z) →
       QComp (mixSpec QuantumBridge.X QuantumBridge.Z Unit Unit m) U U Bool :=
     fun p ↦ IFreeM.pure ⟨rfl, p.1⟩
-  have hbr : ((R.run .instruments (verSuffix (m := m) t₀ π P starts o)).post σ ⟨U, ⟨rfl, true⟩⟩).matrix =
+  have hbr : ((R.run .instruments (verSuffix (m := m) b t₀ π P starts surr o)).post σ ⟨U, ⟨rfl, true⟩⟩).matrix =
       ∑' p : Bool × OracleSpec.QueryLog (spongeOSpec QuantumBridge.X QuantumBridge.Z),
         (R.run .instruments (c2 p)).branch ⟨U, ⟨rfl, true⟩⟩
           ((R.run .instruments c1).branch ⟨U, ⟨rfl, p⟩⟩ σ.matrix) :=
@@ -3296,32 +3468,33 @@ private theorem freshBound_congr_poly {X Z : Type} [Fintype X] [DecidableEq X]
 Starting from any `NoBotState` `σ` supported on `W_tree` with `dbGrade ≤ G`, the square-root
 probability that `verSuffix` accepts `o` is bounded by the square-root `diagMass` of
 `TargetBad7 π xmssOut (xmssTarget ... sm)` on `σ`, plus `verErr (dbGrade W_tree + G + verReads + 1) * wt σ ^ (1/2)`. -/
-theorem rpow_wt_verSuffix_le_diagMass {n m : ℕ}
+theorem rpow_wt_verSuffix_le_diagMass (b : Fin (H + 1)) {n m : ℕ}
     {t₀ : Triple QuantumBridge.X QuantumBridge.Z}
     {π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)}
     (hπ : PermGood π 18) (hS : SparseLines π)
     {P : Fin n → Word} (hP : GoodP P) {starts : Fin n → Idx → Fin V → Word}
-    (hDC : DistinctChains (spongePerm t₀ π) P starts)
+    {surr : Fin n → Fin H → Word}
+    (hDC : DistinctChains b (spongePerm t₀ π) P starts)
     {memo : SigMemo n} {sm : SlotMemo n} (o : Output n)
-    (hLSA : LogSlotAgree t₀ π P starts o.2 memo sm)
+    (hLSA : LogSlotAgree b t₀ π P starts surr o.2 memo sm)
     {G : ℕ} (σ : SubState (QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))))
-    (hsupp : SupportedW (treeHw π P starts t₀) G σ)
+    (hsupp : SupportedW (treeHw b π P starts surr t₀) G σ)
     (hnb : NoBotState σ) :
-    let W_tree := treeHw π P starts t₀
+    let W_tree := treeHw b π P starts surr t₀
     let B_sm : Set (HwReg QuantumBridge.X QuantumBridge.Z M0) :=
-      {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget t₀ π P starts sm)) s}
+      {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget b t₀ π P starts surr sm)) s}
     wt (A := QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0)))
       (((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
-        (verSuffix (m := m) t₀ π P starts o)).post σ ⟨U, ⟨rfl, true⟩⟩) ^ (2⁻¹ : ℝ) ≤
+        (verSuffix (m := m) b t₀ π P starts surr o)).post σ ⟨U, ⟨rfl, true⟩⟩) ^ (2⁻¹ : ℝ) ≤
       diagMass (liftHw (A := U) B_sm) σ.matrix ^ (2⁻¹ : ℝ) +
         verErr (dbGrade W_tree + G + verReads + 1) * wt σ ^ (2⁻¹ : ℝ) := by
   classical
   dsimp only
-  set W_tree := treeHw π P starts t₀
-  set S7 := TargetBad7 π xmssOut (xmssTarget t₀ π P starts sm)
+  set W_tree := treeHw b π P starts surr t₀
+  set S7 := TargetBad7 π xmssOut (xmssTarget b t₀ π P starts surr sm)
   set B_sm : Set (HwReg QuantumBridge.X QuantumBridge.Z M0) := {s | liveEv W_tree S7 s}
   set R := mixR QuantumBridge.X QuantumBridge.Z m m0
-  set prog := verSuffixLog (m := m) t₀ π P starts o
+  set prog := verSuffixLog (m := m) b t₀ π P starts surr o
   set errR := readError QuantumBridge.X QuantumBridge.Z verBlocks verBlocks verBlocks
   have hlog0 : DecompLog (A := U) [] σ.matrix := decompLog_nil_of_noBotState hnb
   have hW_supp : QuerySupportedOn (fun p : U × HwReg QuantumBridge.X QuantumBridge.Z M0 ↦ p.2.2.1) {W_tree} σ.matrix :=
@@ -3338,18 +3511,18 @@ theorem rpow_wt_verSuffix_le_diagMass {n m : ℕ}
     intro τ
     by_cases h0 : τ.matrix = 0
     · simp [wt, h0]
-    · obtain ⟨hdl, hrh, hrk, hrk', hagree⟩ := decompLog_verSuffixLog hP hDC o hLSA hlog0 log h0
+    · obtain ⟨hdl, hrh, hrk, hrk', hagree⟩ := decompLog_verSuffixLog b hP hDC o hLSA hlog0 log h0
       have hrec := readsRecorded log hrh hrk hrk' τ.posSemidef hdl
       have hW_τ : QuerySupportedOn (fun p : U × HwReg QuantumBridge.X QuantumBridge.Z M0 ↦ p.2.2.1)
           {W_tree} τ.matrix :=
-        keepReads_preserves_hwLab W_tree prog (onlyPorts_verSuffixLog t₀ π P starts o) σ hW_supp
+        keepReads_preserves_hwLab W_tree prog (onlyPorts_verSuffixLog b t₀ π P starts surr o) σ hW_supp
           ⟨U, ⟨rfl, (true, log)⟩⟩
       exact wt_le_diagMass_of_readsRecorded_poly W_tree B_sm log herr_nn τ hrec hW_τ
         (fun D hD _ ↦ hagree D hD)
   -- Step 2: Sum over `log` and embed into all leaves `y` of `verSuffixLog`
   have hsum_ver :
       wt (A := QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0)))
-        ((R.run .instruments (verSuffix (m := m) t₀ π P starts o)).post σ ⟨U, ⟨rfl, true⟩⟩) ≤
+        ((R.run .instruments (verSuffix (m := m) b t₀ π P starts surr o)).post σ ⟨U, ⟨rfl, true⟩⟩) ≤
       (∑' y : Σ u, QuantumComp₂.Leaf U (Bool × OracleSpec.QueryLog (spongeOSpec QuantumBridge.X QuantumBridge.Z)) u,
         diagMass (liftHw (A := y.1) B_sm) ((R.run .instruments prog).post σ y).matrix) +
       ENNReal.ofReal errR * wt σ := by
@@ -3372,7 +3545,7 @@ theorem rpow_wt_verSuffix_le_diagMass {n m : ℕ}
         ((R.run .instruments prog).isCPTNIFamily.tsum_ofReal_trace_re_le σ.posSemidef)
   -- Step 3: Take `^ (1/2)` and apply `rpow_eventWeight_mixR_keepReads_le`
   have hrpow1 : wt (A := QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0)))
-        ((R.run .instruments (verSuffix (m := m) t₀ π P starts o)).post σ ⟨U, ⟨rfl, true⟩⟩) ^ (2⁻¹ : ℝ) ≤
+        ((R.run .instruments (verSuffix (m := m) b t₀ π P starts surr o)).post σ ⟨U, ⟨rfl, true⟩⟩) ^ (2⁻¹ : ℝ) ≤
       (∑' y : Σ u, QuantumComp₂.Leaf U (Bool × OracleSpec.QueryLog (spongeOSpec QuantumBridge.X QuantumBridge.Z)) u,
         diagMass (liftHw (A := y.1) B_sm) ((R.run .instruments prog).post σ y).matrix) ^ (2⁻¹ : ℝ) +
       (ENNReal.ofReal errR * wt σ) ^ (2⁻¹ : ℝ) :=
@@ -3380,16 +3553,16 @@ theorem rpow_wt_verSuffix_le_diagMass {n m : ℕ}
       (ENNReal.rpow_add_le_add_rpow _ _ (by norm_num) (by norm_num))
   have hup : ∀ W m', UpClosed (slice B_sm W m') := fun _ _ ↦
     upClosed_throughUnion_poly W_tree
-      (upClosed_targetBad7 (π := π) (out := xmssOut) (tgt := xmssTarget t₀ π P starts sm))
+      (upClosed_targetBad7 (π := π) (out := xmssOut) (tgt := xmssTarget b t₀ π P starts surr sm))
   have hfb : ∀ W m', FreshBound (slice B_sm W m') (G + verReads + 1) (verStepEps (dbGrade W_tree + G + verReads + 1)) :=
     fun _ _ ↦ by
-      have h := freshBound_throughUnion_xmssTarget (t₀ := t₀) hπ hS P starts sm W_tree (G + verReads)
+      have h := freshBound_throughUnion_xmssTarget b (t₀ := t₀) hπ hS P starts surr sm W_tree (G + verReads)
       have heq : dbGrade W_tree + (G + verReads + 1) = dbGrade W_tree + G + verReads + 1 := by omega
       rw [heq] at h
       exact freshBound_congr_poly rfl h
   have hkeep := rpow_eventWeight_mixR_keepReads_le B_sm hup
     (verStepEps_ne_top (dbGrade W_tree + G + verReads + 1)) hfb prog
-    (onlyPorts_verSuffixLog t₀ π P starts o) (isChargeBound_verSuffixLog t₀ π P starts o)
+    (onlyPorts_verSuffixLog b t₀ π P starts surr o) (isChargeBound_verSuffixLog b t₀ π P starts surr o)
     (N := G + verReads) (t := G) le_rfl hG_supp hnb
   refine hrpow1.trans ((add_le_add hkeep le_rfl).trans ?_)
   have hsplit : (diagMass (liftHw (A := U) B_sm) σ.matrix +
@@ -3701,10 +3874,10 @@ private theorem mixRandomizerAux_validRandRes {m : ℕ}
         simpa only [F, ↓reduceIte] using h
       exact matrix_eq_zero_of_wt_eq_zero hwt0
 
-private theorem evalTries_cfgUncut_rpow_le {n m : ℕ} (A : ℕ) (isFresh : Bool)
+private theorem evalTries_cfgUncut_rpow_le (b : Fin (H + 1)) {n m : ℕ} (A : ℕ) (isFresh : Bool)
     (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
-    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word)
+    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
     (W_tree : Hw QuantumBridge.X QuantumBridge.Z)
     (u : Fin n) (r : Req) (w : Word) (E : QReg)
     (K₁ K₂ : Option (Bytes × List ℕ) →
@@ -3716,14 +3889,14 @@ private theorem evalTries_cfgUncut_rpow_le {n m : ℕ} (A : ℕ) (isFresh : Bool
         SupportedW W_tree G ρ → NoBotState ρ →
         (∀ res σ, ValidRandRes res → SupportedW W_tree (G + 3 * (A - c)) σ → NoBotState σ →
           K₁ res σ ^ (2⁻¹ : ℝ) ≤ K₂ res σ ^ (2⁻¹ : ℝ) + err * wt σ ^ (2⁻¹ : ℝ)) →
-        evalTries (m := m) cfgUncut A isFresh t₀ π P starts W_tree u r w E K₁ rem c ρ ^ (2⁻¹ : ℝ) ≤
-          evalTries (m := m) cfgUncut A isFresh t₀ π P starts W_tree u r w E K₂ rem c ρ ^ (2⁻¹ : ℝ) +
+        evalTries (m := m) b cfgUncut A isFresh t₀ π P starts surr W_tree u r w E K₁ rem c ρ ^ (2⁻¹ : ℝ) ≤
+          evalTries (m := m) b cfgUncut A isFresh t₀ π P starts surr W_tree u r w E K₂ rem c ρ ^ (2⁻¹ : ℝ) +
             err * wt ρ ^ (2⁻¹ : ℝ)
   | 0, c, G, hle, ρ, hsupp, hnb, hK => by
       unfold evalTries
       simp only [cfgUncut, Bool.false_eq_true, ↓reduceIte]
       let tail := frameComp E (mixRandomizerAux (S := Unit) (M' := Unit) (m := m) π (P u)
-        (rootVal (spongePerm t₀ π) (P u) (starts u)) r.1.val r.2
+        (rootVal b (spongePerm t₀ π) (P u) (starts u) (surr u)) r.1.val r.2
         (Spec.toNat w.toList) (A - c) c)
       let d_tail : DSubInstrument (QReg.of (QReg.of (U × E) × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0)))
           (Option (Bytes × List ℕ))
@@ -3739,10 +3912,10 @@ private theorem evalTries_cfgUncut_rpow_le {n m : ℕ} (A : ℕ) (isFresh : Bool
       rw [← hpost res]
       by_cases hv : ValidRandRes res
       · exact hK res _ hv
-          (supportedW_mixRandomizerAux π (P u) (rootVal (spongePerm t₀ π) (P u) (starts u)) r.1 r.2 w E (A - c) c G hsupp res)
+          (supportedW_mixRandomizerAux π (P u) (rootVal b (spongePerm t₀ π) (P u) (starts u) (surr u)) r.1 r.2 w E (A - c) c G hsupp res)
           (noBotState_mixR_run tail hnb _)
       · have h0 := mixRandomizerAux_validRandRes (m := m) π (P u)
-          (rootVal (spongePerm t₀ π) (P u) (starts u)) r.1 r.2 w E (A - c) c ρ res hv
+          (rootVal b (spongePerm t₀ π) (P u) (starts u) (surr u)) r.1 r.2 w E (A - c) c ρ res hv
         rw [hK₁0 res _ h0, ENNReal.zero_rpow_of_pos (by norm_num)]
         exact zero_le
   | rem + 1, c, G, hle, ρ, hsupp, hnb, hK => by
@@ -3753,7 +3926,7 @@ private theorem evalTries_cfgUncut_rpow_le {n m : ℕ} (A : ℕ) (isFresh : Bool
       dsimp only
       simp only [show cfgUncut.cutK' = false from rfl, show cfgUncut.cutH = false from rfl,
         show cfgUncut.cutPre = false from rfl, Bool.false_and, hop]
-      let roots := fun u' ↦ rootVal (spongePerm t₀ π) (P u') (starts u')
+      let roots := fun u' ↦ rootVal b (spongePerm t₀ π) (P u') (starts u') (surr u')
       let R_w := shiftWord w c
       let x_c := digitsBlock (P u) (roots u) r.1 r.2 R_w
       let dK := readOptInst (X := QuantumBridge.X) (Z := QuantumBridge.Z) (QReg.of (U × E)) (.readK x_c fun m' _ ↦ m')
@@ -3779,9 +3952,9 @@ private theorem evalTries_cfgUncut_rpow_le {n m : ℕ} (A : ℕ) (isFresh : Bool
       let h := wordOf160 (truncate160 (p.1 + oh.getD 0))
       let digs := digitsOfWord h
       change (if digs.sum = T then K₁ (some (R_w.toList, digs)) ρ3
-          else evalTries (m := m) cfgUncut A isFresh t₀ π P starts W_tree u r w E K₁ rem (c + 1) ρ3) ^ (2⁻¹ : ℝ) ≤
+          else evalTries (m := m) b cfgUncut A isFresh t₀ π P starts surr W_tree u r w E K₁ rem (c + 1) ρ3) ^ (2⁻¹ : ℝ) ≤
         (if digs.sum = T then K₂ (some (R_w.toList, digs)) ρ3
-          else evalTries (m := m) cfgUncut A isFresh t₀ π P starts W_tree u r w E K₂ rem (c + 1) ρ3) ^ (2⁻¹ : ℝ) +
+          else evalTries (m := m) b cfgUncut A isFresh t₀ π P starts surr W_tree u r w E K₂ rem (c + 1) ρ3) ^ (2⁻¹ : ℝ) +
         err * wt ρ3 ^ (2⁻¹ : ℝ)
       by_cases hsum : digs.sum = T
       · simp only [hsum, ↓reduceIte]
@@ -3794,14 +3967,14 @@ private theorem evalTries_cfgUncut_rpow_le {n m : ℕ} (A : ℕ) (isFresh : Bool
         exact hK (some (R_w.toList, digs)) ρ3 hv hsupp3' hnb3
       · simp only [hsum, ↓reduceIte]
         have hgrade_eq : G + 1 + 1 + 1 + 3 * (A - (c + 1)) = G + 3 * (A - c) := by omega
-        exact evalTries_cfgUncut_rpow_le A isFresh t₀ π P starts W_tree u r w E K₁ K₂ hK₁0 err
+        exact evalTries_cfgUncut_rpow_le b A isFresh t₀ π P starts surr W_tree u r w E K₁ K₂ hK₁0 err
           rem (c + 1) (G + 1 + 1 + 1) (by omega) ρ3 hsupp3 hnb3
           (fun res σ hv hs hnb' ↦ hK res σ hv (hgrade_eq ▸ hs) hnb')
 
-private theorem evalRun_zero_of_matrix_zero {n m : ℕ} {α : Type} (cfg : RunCfg) (L A : ℕ)
+private theorem evalRun_zero_of_matrix_zero (b : Fin (H + 1)) {n m : ℕ} {α : Type} (cfg : RunCfg) (L A : ℕ)
     (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
-    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word)
+    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
     (W_tree : Hw QuantumBridge.X QuantumBridge.Z)
     (F : Option α → SlotMemo n →
       SubState (QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) → ℝ≥0∞)
@@ -3809,16 +3982,16 @@ private theorem evalRun_zero_of_matrix_zero {n m : ℕ} {α : Type} (cfg : RunCf
     {B : QReg} (x : QuantumComp LocalSig.instruments.{0} (spec (Rpm m) n) (QuantumComp₂.Leaf U (Option α)) B)
     (sm : SlotMemo n) (ρ : SubState (QReg.of (B × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))))
     (h0 : ρ.matrix = 0) :
-    evalRun (m := m) cfg L A t₀ π P starts W_tree F x sm ρ = 0 := by
-  have hle := evalRun_le_wt (m := m) cfg L A t₀ π P starts W_tree F hF x sm ρ
+    evalRun (m := m) b cfg L A t₀ π P starts surr W_tree F x sm ρ = 0 := by
+  have hle := evalRun_le_wt (m := m) b cfg L A t₀ π P starts surr W_tree F hF x sm ρ
   have hwt0 : wt ρ = 0 := by simp [wt, h0]
   rw [hwt0] at hle
   exact le_antisymm hle zero_le
 
-private theorem evalRun_uncut_verSuffix_aux {n m : ℕ}
+private theorem evalRun_uncut_verSuffix_aux (b : Fin (H + 1)) {n m : ℕ}
     (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z))
-    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word)
+    (P : Fin n → Word) (starts : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
     (W_tree : Hw QuantumBridge.X QuantumBridge.Z)
     (L : ℕ) (hLA : L ≤ ATTEMPTS) (G_max : ℕ) (err : ℝ≥0∞)
     (F₁ F₂ : Option (Output n) → SlotMemo n →
@@ -3827,30 +4000,31 @@ private theorem evalRun_uncut_verSuffix_aux {n m : ℕ}
     (hnone_eq : ∀ sm σ, F₁ none sm σ = F₂ none sm σ)
     (hleaf : ∀ (fg : Forgery n) (log : Log n) (memo : SigMemo n) (sm : SlotMemo n) (G : ℕ)
       (σ : SubState (QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0)))),
-      LogSlotAgree t₀ π P starts log memo sm → G ≤ G_max → SupportedW W_tree G σ → NoBotState σ →
+      LogSlotAgree b t₀ π P starts surr log memo sm → G ≤ G_max → SupportedW W_tree G σ → NoBotState σ →
       F₁ (some (fg, log)) sm σ ^ (2⁻¹ : ℝ) ≤ F₂ (some (fg, log)) sm σ ^ (2⁻¹ : ℝ) + err * wt σ ^ (2⁻¹ : ℝ)) :
     ∀ {B : QReg} (x : QuantumComp LocalSig.instruments.{0} (spec (Rpm m) n) (QuantumComp₂.Leaf U (Forgery n)) B)
       (q s : ℕ),
       IFreeM.IsChargeBound x (charge directPort) q →
       IFreeM.IsChargeBound x (charge signPort) s →
+      OnlyValidSign b x →
       ∀ (log : Log n) (memo : SigMemo n) (sm : SlotMemo n),
-        LogSlotAgree t₀ π P starts log memo sm →
+        LogSlotAgree b t₀ π P starts surr log memo sm →
         ∀ (G : ℕ), G + 6 * m * q + 3 * s * ATTEMPTS ≤ G_max →
           ∀ (ρ : SubState (QReg.of (B × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0)))),
             SupportedW W_tree G ρ → NoBotState ρ →
-            evalRun (m := m) cfgUncut L ATTEMPTS t₀ π P starts W_tree F₁
+            evalRun (m := m) b cfgUncut L ATTEMPTS t₀ π P starts surr W_tree F₁
               (memoAbort (logSigns logLeaf x log) memo) sm ρ ^ (2⁻¹ : ℝ) ≤
-            evalRun (m := m) cfgUncut L ATTEMPTS t₀ π P starts W_tree F₂
+            evalRun (m := m) b cfgUncut L ATTEMPTS t₀ π P starts surr W_tree F₂
               (memoAbort (logSigns logLeaf x log) memo) sm ρ ^ (2⁻¹ : ℝ) +
             err * wt ρ ^ (2⁻¹ : ℝ) := by
   intro B x
   induction x using IFreeM.inductionOn with
   | pure A v =>
-      intro q s _ _ log memo sm hLSA G hG ρ hsupp hnb
+      intro q s _ _ _ log memo sm hLSA G hG ρ hsupp hnb
       rcases v with ⟨hEq, fg⟩; subst hEq
       exact hleaf fg log memo sm G ρ hLSA (by omega) hsupp hnb
   | liftBind B cmd next ih =>
-      intro q s hq hs log memo sm hLSA G hG ρ hsupp hnb
+      intro q s hq hs hvalid log memo sm hLSA G hG ρ hsupp hnb
       have hq' := (IFreeM.isChargeBound_liftBind_iff _ _ _).1 hq
       have hs' := (IFreeM.isChargeBound_liftBind_iff _ _ _).1 hs
       cases cmd with
@@ -3867,6 +4041,7 @@ private theorem evalRun_uncut_verSuffix_aux {n m : ℕ}
           exact ih ⟨ω⟩ q s
             (by simpa [charge, QuantumComp.toIPFunctor, QuantumComp.onDown, QuantumComp.Cmd.next] using hq'.2 ⟨ω⟩)
             (by simpa [charge, QuantumComp.toIPFunctor, QuantumComp.onDown, QuantumComp.Cmd.next] using hs'.2 ⟨ω⟩)
+            (hvalid ⟨ω⟩)
             log memo sm hLSA G hG (dF.post ρ ω) (supportedW_frame ins hsupp ω) (noBotState_frame ins hnb ω)
       | query i E ℓ =>
           cases i with
@@ -3881,13 +4056,14 @@ private theorem evalRun_uncut_verSuffix_aux {n m : ℕ}
               let blk := layerBlock Unit Unit (m := m) π d E ℓ
               let ρ' := (((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments blk).post
                 ρ ⟨QReg.of (reg m (rpmReg (QuantumBridge.X × QuantumBridge.Z)) d × E), ⟨rfl, ()⟩⟩)
-              have hstep := ih ⟨()⟩ (q - 1) s hq_next hs_next log memo sm hLSA (G + 6 * m) hG' ρ'
+              have hstep := ih ⟨()⟩ (q - 1) s hq_next hs_next (hvalid ⟨()⟩) log memo sm hLSA (G + 6 * m) hG' ρ'
                 (supportedW_layerBlock π d E ℓ hsupp)
                 (noBotState_mixR_run blk hnb _)
               refine hstep.trans (add_le_add le_rfl (mul_le_mul_right (ENNReal.rpow_le_rpow ?_ (by norm_num)) _))
               exact wt_layerBlock_le π d E ℓ ρ
           | sign u r =>
               have hs1 : 1 ≤ s := by simpa [charge, signPort] using hs'.1
+              have he_r : r.1.val < 2 ^ b.val := hvalid.1
               have hq_next (ans : Resp) : IFreeM.IsChargeBound (next ⟨ans⟩) (charge directPort) q := by
                 simpa [charge, directPort, QuantumComp.toIPFunctor, QuantumComp.onDown, QuantumComp.Cmd.next] using hq'.2 ⟨ans⟩
               have hs_next (ans : Resp) : IFreeM.IsChargeBound (next ⟨ans⟩) (charge signPort) (s - 1) := by
@@ -3910,9 +4086,9 @@ private theorem evalRun_uncut_verSuffix_aux {n m : ℕ}
                     simp only [memoAbort, hm]
                     rfl
                   rw [hma]
-                  change (∑' _ : Unit, evalRun (m := m) cfgUncut L ATTEMPTS t₀ π P starts W_tree F₁
+                  change (∑' _ : Unit, evalRun (m := m) b cfgUncut L ATTEMPTS t₀ π P starts surr W_tree F₁
                       (memoAbort (logSigns logLeaf (next ⟨some sig⟩) (log ++ [((u, r), some sig)])) memo) sm ρ0) ^ (2⁻¹ : ℝ) ≤
-                    (∑' _ : Unit, evalRun (m := m) cfgUncut L ATTEMPTS t₀ π P starts W_tree F₂
+                    (∑' _ : Unit, evalRun (m := m) b cfgUncut L ATTEMPTS t₀ π P starts surr W_tree F₂
                       (memoAbort (logSigns logLeaf (next ⟨some sig⟩) (log ++ [((u, r), some sig)])) memo) sm ρ0) ^ (2⁻¹ : ℝ) +
                     err * wt ρ ^ (2⁻¹ : ℝ)
                   simp only [tsum_fintype, Fintype.sum_unique]
@@ -3920,6 +4096,7 @@ private theorem evalRun_uncut_verSuffix_aux {n m : ℕ}
                     have h1 := Nat.sub_add_cancel hs1; nlinarith
                   rw [← hwt0]
                   exact ih ⟨some sig⟩ q (s - 1) (hq_next (some sig)) (hs_next (some sig))
+                    (hvalid.2 ⟨some sig⟩)
                     (log ++ [((u, r), some sig)]) memo sm (logSlotAgree_repeat hLSA hm) G hG' ρ0 hsupp0 hnb0
               | none =>
                   have hma : memoAbort (logSigns logLeaf (IFreeM.liftBind (.query (.sign u r) E ℓ) next) log) memo =
@@ -3939,9 +4116,9 @@ private theorem evalRun_uncut_verSuffix_aux {n m : ℕ}
                   simp only [show cfgUncut.cutWin = false from rfl, optRetain, Bool.false_eq_true, ↓reduceIte]
                   rw [← hwt0]
                   refine rpow_inv_two_avg_le_add_mul_wt fun w ↦ ?_
-                  refine evalTries_cfgUncut_rpow_le ATTEMPTS (decide (sm (u, r.1) = .fresh))
-                    t₀ π P starts W_tree u r w E _ _
-                    (fun res σ h0 ↦ evalRun_zero_of_matrix_zero cfgUncut L ATTEMPTS t₀ π P starts
+                  refine evalTries_cfgUncut_rpow_le b ATTEMPTS (decide (sm (u, r.1) = .fresh))
+                    t₀ π P starts surr W_tree u r w E _ _
+                    (fun res σ h0 ↦ evalRun_zero_of_matrix_zero b cfgUncut L ATTEMPTS t₀ π P starts surr
                       W_tree F₁ hF₁_le _ _ σ h0)
                     err L 0 G (by omega) ρ0 hsupp0 hnb0
                     fun res ρ_end hv hsupp_e hnb_e ↦ ?_
@@ -3949,11 +4126,11 @@ private theorem evalRun_uncut_verSuffix_aux {n m : ℕ}
                   | none =>
                       dsimp only [Option.map]
                       have heq_none :
-                          evalRun (m := m) cfgUncut L ATTEMPTS t₀ π P starts W_tree F₁
+                          evalRun (m := m) b cfgUncut L ATTEMPTS t₀ π P starts surr W_tree F₁
                             (QuantumComp.primBind ⟨QReg.of (U × E), fun _ ↦ U, measToU (QReg.of (U × E))⟩
                               fun _ ↦ QuantumComp.pure ⟨rfl, none⟩)
                             (updateSlotMemo sm u r.1 r.2 none) ρ_end =
-                          evalRun (m := m) cfgUncut L ATTEMPTS t₀ π P starts W_tree F₂
+                          evalRun (m := m) b cfgUncut L ATTEMPTS t₀ π P starts surr W_tree F₂
                             (QuantumComp.primBind ⟨QReg.of (U × E), fun _ ↦ U, measToU (QReg.of (U × E))⟩
                               fun _ ↦ QuantumComp.pure ⟨rfl, none⟩)
                             (updateSlotMemo sm u r.1 r.2 none) ρ_end :=
@@ -3968,13 +4145,14 @@ private theorem evalRun_uncut_verSuffix_aux {n m : ℕ}
                         have h1 := Nat.sub_add_cancel hs1; nlinarith
                       have hsupp_e' : SupportedW W_tree (G + 3 * ATTEMPTS) ρ_end := by
                         simpa only [Nat.sub_zero] using hsupp_e
-                      exact ih ⟨some (assembleSig t₀ π P starts u r.1 R_w.toList (digitsOfWord h_w))⟩
+                      exact ih ⟨some (assembleSig b t₀ π P starts surr u r.1 R_w.toList (digitsOfWord h_w))⟩
                         q (s - 1) (hq_next _) (hs_next _)
-                        (log ++ [((u, r), some (assembleSig t₀ π P starts u r.1 R_w.toList (digitsOfWord h_w)))])
+                        (hvalid.2 _)
+                        (log ++ [((u, r), some (assembleSig b t₀ π P starts surr u r.1 R_w.toList (digitsOfWord h_w)))])
                         (Function.update memo (u, r.1, r.2)
-                          (some (assembleSig t₀ π P starts u r.1 R_w.toList (digitsOfWord h_w))))
+                          (some (assembleSig b t₀ π P starts surr u r.1 R_w.toList (digitsOfWord h_w))))
                         (updateSlotMemo sm u r.1 r.2 (some (R_w.toList, digitsOfWord h_w)))
-                        (logSlotAgree_fresh hLSA u r R_w h_w)
+                        (logSlotAgree_fresh hLSA u r he_r R_w h_w)
                         (G + 3 * ATTEMPTS) hG' ρ_end hsupp_e' hnb_e
 
 /-- **Run-2 Uncut Verification-Suffix Elimination**:
@@ -3982,15 +4160,17 @@ Replacing the `verSuffix` leaf functional `F_uncut` by `F_target` (`wt` on `none
 `TargetBad7 π xmssOut (xmssTarget ... sm)` on `some`) in `evalRun cfgUncut` on `memoAbort (logged x)`
 adds at most `verErr (dbGrade W_tree + 6 * m * q + 3 * s * ATTEMPTS + verReads + 1)` in square-root
 amplitude. -/
-theorem evalRun_uncut_verSuffix_le_target {n m : ℕ}
+theorem evalRun_uncut_verSuffix_le_target (b : Fin (H + 1)) {n m : ℕ}
     (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
     (π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)) (hπ : PermGood π 18) (hS : SparseLines π)
     (P : Fin n → Word) (hP : GoodP P) (starts : Fin n → Idx → Fin V → Word)
-    (hDC : DistinctChains (spongePerm t₀ π) P starts)
+    (surr : Fin n → Fin H → Word)
+    (hDC : DistinctChains b (spongePerm t₀ π) P starts)
     (x : QComp (spec (Rpm m) n) U U (Forgery n)) (q s : ℕ)
     (hq : IFreeM.IsChargeBound x (charge directPort) q)
-    (hs : IFreeM.IsChargeBound x (charge signPort) s) :
-    let W_tree := treeHw π P starts t₀
+    (hs : IFreeM.IsChargeBound x (charge signPort) s)
+    (hvalid : OnlyValidSign b x) :
+    let W_tree := treeHw b π P starts surr t₀
     let ρ₀ : SubState (QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) :=
       (SubState.basis ()).prod (initAt W_tree)
     let x' := memoAbort (logged x) (fun _ ↦ none)
@@ -3998,7 +4178,7 @@ theorem evalRun_uncut_verSuffix_le_target {n m : ℕ}
     let postOpt : Option (Output n) → QComp (mixSpec QuantumBridge.X QuantumBridge.Z Unit Unit m) U U Bool :=
       fun oo ↦ match oo with
         | none => IFreeM.pure ⟨rfl, true⟩
-        | some o => verSuffix (m := m) t₀ π P starts o
+        | some o => verSuffix (m := m) b t₀ π P starts surr o
     let F_uncut : Option (Output n) → SlotMemo n →
         SubState (QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) → ℝ≥0∞ :=
       fun oo _ σ ↦ wt (A := QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0)))
@@ -4008,16 +4188,16 @@ theorem evalRun_uncut_verSuffix_le_target {n m : ℕ}
       fun oo sm σ ↦ match oo with
         | none => wt σ
         | some _ => diagMass (liftHw (A := U)
-            {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget t₀ π P starts sm)) s}) σ.matrix
-    evalRun (m := m) cfgUncut L ATTEMPTS t₀ π P starts W_tree F_uncut x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) ≤
-      evalRun (m := m) cfgUncut L ATTEMPTS t₀ π P starts W_tree F_target x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) +
+            {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget b t₀ π P starts surr sm)) s}) σ.matrix
+    evalRun (m := m) b cfgUncut L ATTEMPTS t₀ π P starts surr W_tree F_uncut x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) ≤
+      evalRun (m := m) b cfgUncut L ATTEMPTS t₀ π P starts surr W_tree F_target x' (initSlotMemo n) ρ₀ ^ (2⁻¹ : ℝ) +
         verErr (dbGrade W_tree + (6 * m * q + 3 * s * ATTEMPTS) + verReads + 1) := by
   dsimp only
-  let W_tree := treeHw π P starts t₀
+  let W_tree := treeHw b π P starts surr t₀
   let postOpt : Option (Output n) → QComp (mixSpec QuantumBridge.X QuantumBridge.Z Unit Unit m) U U Bool :=
     fun oo ↦ match oo with
       | none => IFreeM.pure ⟨rfl, true⟩
-      | some o => verSuffix (m := m) t₀ π P starts o
+      | some o => verSuffix (m := m) b t₀ π P starts surr o
   let F_uncut : Option (Output n) → SlotMemo n →
       SubState (QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0))) → ℝ≥0∞ :=
     fun oo _ σ ↦ wt (A := QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0)))
@@ -4027,7 +4207,7 @@ theorem evalRun_uncut_verSuffix_le_target {n m : ℕ}
     fun oo sm σ ↦ match oo with
       | none => wt σ
       | some _ => diagMass (liftHw (A := U)
-          {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget t₀ π P starts sm)) s}) σ.matrix
+          {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget b t₀ π P starts surr sm)) s}) σ.matrix
   have hLA : Spec.Gen.triesBound ≤ ATTEMPTS := by norm_num [Spec.Gen.triesBound, ATTEMPTS]
   have hF₁_le : ∀ oo sm σ, F_uncut oo sm σ ≤ wt σ := fun oo _ σ ↦ by
     let d_run : DSubInstrument (QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0)))
@@ -4052,19 +4232,19 @@ theorem evalRun_uncut_verSuffix_le_target {n m : ℕ}
     exact congrArg (fun M : Matrix _ _ ℂ ↦ ENNReal.ofReal M.trace.re) hbr
   have hleaf : ∀ (fg : Forgery n) (log : Log n) (memo : SigMemo n) (sm : SlotMemo n) (G : ℕ)
       (σ : SubState (QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0)))),
-      LogSlotAgree t₀ π P starts log memo sm → G ≤ 6 * m * q + 3 * s * ATTEMPTS →
+      LogSlotAgree b t₀ π P starts surr log memo sm → G ≤ 6 * m * q + 3 * s * ATTEMPTS →
       SupportedW W_tree G σ → NoBotState σ →
       F_uncut (some (fg, log)) sm σ ^ (2⁻¹ : ℝ) ≤
         F_target (some (fg, log)) sm σ ^ (2⁻¹ : ℝ) +
           verErr (dbGrade W_tree + (6 * m * q + 3 * s * ATTEMPTS) + verReads + 1) * wt σ ^ (2⁻¹ : ℝ) :=
     fun fg log memo sm G σ hLSA hG hsupp hnb ↦
-      (rpow_wt_verSuffix_le_diagMass (m := m) hπ hS hP hDC (fg, log) hLSA σ hsupp hnb).trans
+      (rpow_wt_verSuffix_le_diagMass (m := m) b hπ hS hP hDC (fg, log) hLSA σ hsupp hnb).trans
         (add_le_add le_rfl (mul_le_mul_left (verErr_mono (by dsimp only [W_tree]; omega)) _))
-  have h := evalRun_uncut_verSuffix_aux (m := m) t₀ π P starts W_tree
+  have h := evalRun_uncut_verSuffix_aux (m := m) b t₀ π P starts surr W_tree
     Spec.Gen.triesBound hLA (6 * m * q + 3 * s * ATTEMPTS)
     (verErr (dbGrade W_tree + (6 * m * q + 3 * s * ATTEMPTS) + verReads + 1))
-    F_uncut F_target hF₁_le hnone_eq hleaf x q s hq hs
-    [] (fun _ ↦ none) (initSlotMemo n) (logSlotAgree_init t₀ π P starts)
+    F_uncut F_target hF₁_le hnone_eq hleaf x q s hq hs hvalid
+    [] (fun _ ↦ none) (initSlotMemo n) (logSlotAgree_init b t₀ π P starts surr)
     0 (by omega) ((SubState.basis ()).prod (initAt W_tree))
     (supportedW_initAt _) (noBotState_initAt _)
   have hwt1 : wt (A := QReg.of (U × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0)))

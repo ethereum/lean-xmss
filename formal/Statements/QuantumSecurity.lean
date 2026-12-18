@@ -24,36 +24,36 @@ namespace leanXMSS
 
 open scoped ENNReal
 
-/-- Single-user QRPM strong unforgeability for the full tree (`Spec.scheme (Fin.last Spec.H)`):
+/-- Single-user QRPM strong unforgeability for every pruning `b` (`Spec.scheme b`, `b ≤ 32`):
 with arbitrary non-reusing classical signing requests and `q` rounds of `P` parallel coherent
 `π`/`π⁻¹` slots, gives a general upper bound for all `(P, q)` and a `1/2` guarantee at `q ≤ 2^40`,
 `P * q ≤ 2^109`. -/
-theorem qrpmUnforgeability (P q : ℕ) :
+theorem qrpmUnforgeability (b : Fin 33) (P q : ℕ) :
     -- General bound for all widths `P` and depths `q`
-    Model.Quantum.StronglyUnforgeable (Spec.scheme (Fin.last Spec.H))
+    Model.Quantum.StronglyUnforgeable (Spec.scheme b)
       (maxUsers := 1) (width := P) (countingMode := {.direct}) (q := q)
       (((2187 * P * q ^ 2 + 432_000_000 * P * q : ℕ) : ℝ≥0∞) / 2 ^ 160 + 3 / 2 ^ 84)
     ∧
     -- Concrete 1/2 guarantee at depth `q ≤ 2^40`
     (q ≤ 2 ^ 40 → P * q ≤ 2 ^ 109 →
-      Model.Quantum.StronglyUnforgeable (Spec.scheme (Fin.last Spec.H))
+      Model.Quantum.StronglyUnforgeable (Spec.scheme b)
         (maxUsers := 1) (width := P) (countingMode := {.direct}) (q := q) (1 / 2)) :=
-  Proof.Quantum.qrpmUnforgeability_proof P q
+  Proof.Quantum.qrpmUnforgeability_proof b P q
 
-/-- Multi-user QRPM strong unforgeability for the full tree (`Spec.scheme (Fin.last Spec.H)`):
-up to `2^40` users, with at most `q` quantum rounds and signing requests combined. Gives a general
-upper bound for all positive widths `P` and budgets `q`, and a `1/2` guarantee at `q ≤ 2^40`,
-`P * q ≤ 2^109`. -/
-theorem multiUserQrpmUnforgeability (P q : ℕ) (hP : 1 ≤ P) :
+/-- Multi-user QRPM strong unforgeability for every pruning `b` (`Spec.scheme b`, `b ≤ 32`):
+up to `2^40` users (all pruned at `b`), with at most `q` quantum rounds and signing requests
+combined. Gives a general upper bound for all positive widths `P` and budgets `q`, and a `1/2`
+guarantee at `q ≤ 2^40`, `P * q ≤ 2^109`. -/
+theorem multiUserQrpmUnforgeability (b : Fin 33) (P q : ℕ) (hP : 1 ≤ P) :
     -- General bound for positive widths and all combined budgets
-    Model.Quantum.StronglyUnforgeable (Spec.scheme (Fin.last Spec.H))
+    Model.Quantum.StronglyUnforgeable (Spec.scheme b)
       (maxUsers := 2 ^ 40) (width := P) (countingMode := {.direct, .sign}) (q := q)
       (((2187 * P * q ^ 2 + 432_000_000 * P * q : ℕ) : ℝ≥0∞) / 2 ^ 160 + 3 / 2 ^ 40)
     ∧
     -- Concrete 1/2 guarantee for combined budgets up to `2^40`
     (q ≤ 2 ^ 40 → P * q ≤ 2 ^ 109 →
-      Model.Quantum.StronglyUnforgeable (Spec.scheme (Fin.last Spec.H))
+      Model.Quantum.StronglyUnforgeable (Spec.scheme b)
         (maxUsers := 2 ^ 40) (width := P) (countingMode := {.direct, .sign}) (q := q) (1 / 2)) :=
-  Proof.Quantum.multiUserQrpmUnforgeability_proof P q hP
+  Proof.Quantum.multiUserQrpmUnforgeability_proof b P q hP
 
 end leanXMSS

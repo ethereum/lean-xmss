@@ -51,12 +51,12 @@ open leanXMSS.QuantumGame.Xmss.LazyMix
 section SpongePermAvg
 
 /-- Detached winning probability restricted to `GoodP` and an event `E` on `(k, φ, o)`. -/
-noncomputable def detachedEventWin (n m : ℕ) (a : Adversary (Rpm m) n)
+noncomputable def detachedEventWin (b : Fin (H + 1)) (n m : ℕ) (a : Adversary (Rpm m) n)
     (E : DetachedKey n → Equiv.Perm (QuantumBridge.X × QuantumBridge.Z) → Output n → Prop) : ℝ≥0∞ :=
   letI : MeasurableSpace (Output n) := ⊤
   avg fun w : DetachedWorld n ↦
     flag (GoodP w.2.1) *
-      lawOf (unitaryOracle (rpmPAct m w.1)) (detachedHonest n w.2 w.1) a
+      lawOf (unitaryOracle (rpmPAct m w.1)) (detachedHonest b n w.2 w.1) a
         {o | E w.2 (QuantumBridge.spongeView w.1) o}
 
 /-- Goodness predicate on the inner Keccak permutation `π : Equiv.Perm (X × Z)`. -/
@@ -1530,200 +1530,375 @@ open QuantumBridge
 def pubLeaf (φ : Equiv.Perm (X × Z)) (P : Word) (v3 : Idx → Fin V → Word) (e : Idx) : Word :=
   H160 φ (wotsPkInput P e.val (endsBytes (v3 e)))
 
-/-- Pure sponge-backed Merkle node at height `z` from WOTS endpoints `v3`. -/
-def pubNode (φ : Equiv.Perm (X × Z)) (P : Word) (v3 : Idx → Fin V → Word) : ℕ → ℕ → Word
-  | 0, j => if h : j < 2 ^ H then pubLeaf φ P v3 ⟨j, h⟩ else Vector.replicate N 0
-  | z + 1, j => H160 φ (treeInput P (z + 1) j
-      ((pubNode φ P v3 z (2 * j)).toList ++ (pubNode φ P v3 z (2 * j + 1)).toList))
+/-- Pure sponge-backed Merkle node at height `z` from WOTS endpoints `v3` and surrogates `surr`
+at pruning `b`. Mirrors `nodeVal b` with `pubLeaf` replacing `leafVal`. -/
+def pubNode (b : Fin (H + 1)) (φ : Equiv.Perm (X × Z)) (P : Word)
+    (v3 : Idx → Fin V → Word) (surr : Fin H → Word) : ℕ → ℕ → Word
+  | 0, j =>
+      if h : j < 2 ^ b.val then
+        pubLeaf φ P v3 ⟨j, lt_of_lt_of_le h (Nat.pow_le_pow_right (by decide) (Nat.le_of_lt_succ b.isLt))⟩
+      else if b.val = 0 ∧ j = 1 then surr ⟨0, by decide⟩
+      else Vector.replicate N 0
+  | z + 1, j =>
+      if hs : b.val ≤ z + 1 ∧ z + 1 < H ∧ j = 1 then surr ⟨z + 1, hs.2.1⟩
+      else H160 φ (treeInput P (z + 1) j
+        ((pubNode b φ P v3 surr z (2 * j)).toList ++
+         (pubNode b φ P v3 surr z (2 * j + 1)).toList))
 
-theorem pubNode_zero (φ : Equiv.Perm (X × Z)) (P : Word) (v3 : Idx → Fin V → Word) (j : ℕ) :
-    pubNode φ P v3 0 j = if h : j < 2 ^ H then pubLeaf φ P v3 ⟨j, h⟩ else Vector.replicate N 0 := rfl
+theorem pubNode_zero (b : Fin (H + 1)) (φ : Equiv.Perm (X × Z)) (P : Word)
+    (v3 : Idx → Fin V → Word) (surr : Fin H → Word) (j : ℕ) :
+    pubNode b φ P v3 surr 0 j =
+      if h : j < 2 ^ b.val then
+        pubLeaf φ P v3 ⟨j, lt_of_lt_of_le h (Nat.pow_le_pow_right (by decide) (Nat.le_of_lt_succ b.isLt))⟩
+      else if b.val = 0 ∧ j = 1 then surr ⟨0, by decide⟩
+      else Vector.replicate N 0 := rfl
 
-theorem pubNode_succ (φ : Equiv.Perm (X × Z)) (P : Word) (v3 : Idx → Fin V → Word) (z j : ℕ) :
-    pubNode φ P v3 (z + 1) j = H160 φ (treeInput P (z + 1) j
-      ((pubNode φ P v3 z (2 * j)).toList ++ (pubNode φ P v3 z (2 * j + 1)).toList)) := rfl
+theorem pubNode_succ (b : Fin (H + 1)) (φ : Equiv.Perm (X × Z)) (P : Word)
+    (v3 : Idx → Fin V → Word) (surr : Fin H → Word) (z j : ℕ) :
+    pubNode b φ P v3 surr (z + 1) j =
+      if hs : b.val ≤ z + 1 ∧ z + 1 < H ∧ j = 1 then surr ⟨z + 1, hs.2.1⟩
+      else H160 φ (treeInput P (z + 1) j
+        ((pubNode b φ P v3 surr z (2 * j)).toList ++
+         (pubNode b φ P v3 surr z (2 * j + 1)).toList)) := rfl
+
+theorem pubNode_succ_active {b : Fin (H + 1)} (φ : Equiv.Perm (X × Z)) (P : Word)
+    (v3 : Idx → Fin V → Word) (surr : Fin H → Word) {z j : ℕ}
+    (ha : IsActiveNode b (z + 1) j) :
+    pubNode b φ P v3 surr (z + 1) j =
+      H160 φ (treeInput P (z + 1) j
+        ((pubNode b φ P v3 surr z (2 * j)).toList ++
+         (pubNode b φ P v3 surr z (2 * j + 1)).toList)) := by
+  have hns : ¬(b.val ≤ z + 1 ∧ z + 1 < H ∧ j = 1) := isActiveNode_not_isSurrogateNode ha
+  rw [pubNode_succ, dite_eq_right_iff.mpr fun h ↦ absurd h hns]
+
+theorem pubNode_surr {b : Fin (H + 1)} (φ : Equiv.Perm (X × Z)) (P : Word)
+    (v3 : Idx → Fin V → Word) (surr : Fin H → Word) {z : ℕ}
+    (hb : b.val ≤ z) (hz : z < H) :
+    pubNode b φ P v3 surr z 1 = surr ⟨z, hz⟩ := by
+  cases z with
+  | zero =>
+      have hb0 : b.val = 0 := by omega
+      rw [pubNode_zero]
+      simp only [hb0, pow_zero, Nat.lt_irrefl, ↓reduceDIte, and_self, ↓reduceIte]
+  | succ z =>
+      rw [pubNode_succ]
+      simp only [hb, hz, and_self, ↓reduceDIte]
 
 attribute [irreducible] pubNode
 
-theorem pubNode_eq_nodeVal {φ : Equiv.Perm (X × Z)} {P : Word} {starts v3 : Idx → Fin V → Word}
+theorem pubNode_eq_nodeVal (b : Fin (H + 1)) {φ : Equiv.Perm (X × Z)} {P : Word}
+    {starts v3 : Idx → Fin V → Word} {surr : Fin H → Word}
     (hv3 : ∀ e i, v3 e i = chainVal φ P starts e i 3) :
-    ∀ z j, pubNode φ P v3 z j = nodeVal φ P starts z j
+    ∀ z j, pubNode b φ P v3 surr z j = nodeVal b φ P starts surr z j
   | 0, j => by
       rw [pubNode_zero, nodeVal_zero]
       split_ifs with hj
       · unfold pubLeaf leafVal
-        have heq : v3 ⟨j, hj⟩ = fun i ↦ chainVal φ P starts ⟨j, hj⟩ i 3 := funext fun i ↦ hv3 ⟨j, hj⟩ i
+        have heq : v3 ⟨j, lt_of_lt_of_le hj (Nat.pow_le_pow_right (by decide) (Nat.le_of_lt_succ b.isLt))⟩ =
+            fun i ↦ chainVal φ P starts
+              ⟨j, lt_of_lt_of_le hj (Nat.pow_le_pow_right (by decide) (Nat.le_of_lt_succ b.isLt))⟩ i 3 :=
+          funext fun i ↦ hv3 _ i
         rw [heq]
       · rfl
+      · rfl
   | z + 1, j => by
-      rw [pubNode_succ, nodeVal_succ, pubNode_eq_nodeVal hv3 z (2 * j),
-        pubNode_eq_nodeVal hv3 z (2 * j + 1)]
+      rw [pubNode_succ, nodeVal_succ]
+      split_ifs
+      · rfl
+      · rw [pubNode_eq_nodeVal b hv3 z (2 * j), pubNode_eq_nodeVal b hv3 z (2 * j + 1)]
 
-/-- `HwRun` computing all `2^H` `WOTS_PK` leaves of one user from `v3`. -/
-noncomputable def userLeavesRun (π : Equiv.Perm (X × Z)) (P : Word) (v3 : Idx → Fin V → Word) :
-    HwRun π (Fin (2 ^ H) → Word) (2 ^ H * 13) :=
-  HwRun.forFin (2 ^ H) fun e ↦
+/-- `HwRun` computing all `2^b` active `WOTS_PK` leaves of one user from `v3`. -/
+noncomputable def userLeavesRun (b : Fin (H + 1)) (π : Equiv.Perm (X × Z)) (P : Word)
+    (v3 : Idx → Fin V → Word) : HwRun π (Fin (2 ^ b.val) → Word) (2 ^ b.val * 13) :=
+  HwRun.forFin (2 ^ b.val) fun e ↦
     (HwRun.hashMap π (fun x ↦ wordOf160 (truncate160 x))
-      (blocks (wotsPkInput P e.val (endsBytes (v3 e))))).castCost (c₂ := 13)
-      (by rw [blocks_wotsPk_length P e.val (wordsBytes_length (v3 e))])
+      (blocks (wotsPkInput P e.val (endsBytes (v3 (prunedIdx b e)))))).castCost (c₂ := 13)
+      (by rw [blocks_wotsPk_length P e.val (wordsBytes_length (v3 (prunedIdx b e)))])
 
-theorem userLeavesRun_val (π : Equiv.Perm (X × Z)) (P : Word) (v3 : Idx → Fin V → Word)
-    (t : Triple X Z) (W : Hw X Z) :
-    ((userLeavesRun π P v3).run t W).2 = fun e ↦ pubLeaf (spongePerm t π) P v3 e :=
-  HwRun.forFin_val (2 ^ H) _ (fun e t ↦ pubLeaf (spongePerm t π) P v3 e)
+theorem userLeavesRun_val (b : Fin (H + 1)) (π : Equiv.Perm (X × Z)) (P : Word)
+    (v3 : Idx → Fin V → Word) (t : Triple X Z) (W : Hw X Z) :
+    ((userLeavesRun b π P v3).run t W).2 = fun e ↦ pubLeaf (spongePerm t π) P v3 (prunedIdx b e) :=
+  HwRun.forFin_val (2 ^ b.val) _ (fun e t ↦ pubLeaf (spongePerm t π) P v3 (prunedIdx b e))
     (fun e t W ↦ by rw [HwRun.castCost_snd]; exact HwRun.hashMap_val π _ _ t W) t W
 
-/-- One Merkle level step from level `z` (`2^(H - z)` nodes) to level `z + 1`. -/
-noncomputable def merkleLevelStep (π : Equiv.Perm (X × Z)) (P : Word) (z : ℕ) (hz : z < H)
-    (cur : Fin (2 ^ (H - z)) → Word) :
-    HwRun π (Fin (2 ^ (H - (z + 1))) → Word) (2 ^ (H - (z + 1))) :=
-  (HwRun.forFin (2 ^ (H - (z + 1))) fun j ↦
+/-- One Merkle level step inside the kept subtree (`z < b`) from level `z` (`2^(b - z)` nodes)
+to level `z + 1`. -/
+noncomputable def merkleLevelStep (b : Fin (H + 1)) (π : Equiv.Perm (X × Z)) (P : Word)
+    (z : ℕ) (hz : z < b.val) (cur : Fin (2 ^ (b.val - z)) → Word) :
+    HwRun π (Fin (2 ^ (b.val - (z + 1))) → Word) (2 ^ (b.val - (z + 1))) :=
+  (HwRun.forFin (2 ^ (b.val - (z + 1))) fun j ↦
     (HwRun.hashMap π (fun x ↦ wordOf160 (truncate160 x))
       (blocks (treeInput P (z + 1) j.val
         ((cur ⟨2 * j.val, by
             have hj := j.isLt
-            have hpow : 2 ^ (H - z) = 2 * 2 ^ (H - (z + 1)) := by
-              rw [← pow_succ', show H - (z + 1) + 1 = H - z by omega]
+            have hpow : 2 ^ (b.val - z) = 2 * 2 ^ (b.val - (z + 1)) := by
+              rw [← pow_succ', show b.val - (z + 1) + 1 = b.val - z by omega]
             omega⟩).toList ++
          (cur ⟨2 * j.val + 1, by
             have hj := j.isLt
-            have hpow : 2 ^ (H - z) = 2 * 2 ^ (H - (z + 1)) := by
-              rw [← pow_succ', show H - (z + 1) + 1 = H - z by omega]
+            have hpow : 2 ^ (b.val - z) = 2 * 2 ^ (b.val - (z + 1)) := by
+              rw [← pow_succ', show b.val - (z + 1) + 1 = b.val - z by omega]
             omega⟩).toList)))).castCost (c₂ := 1)
       (by rw [blocks_tree_length P (z + 1) j.val (by simp [Vector.length_toList]; omega)])).castCost
     (by simp)
 
-/-- All Merkle tree levels `0..d` computed bottom-up from the `2^H` leaves. -/
-noncomputable def merkleLevelsRun (π : Equiv.Perm (X × Z)) (P : Word) (leaves : Fin (2 ^ H) → Word) :
-    (d : ℕ) → (hd : d ≤ H) →
-    HwRun π ((z : Fin (d + 1)) → Fin (2 ^ (H - z.val)) → Word) (2 ^ H - 2 ^ (H - d))
+/-- All kept Merkle tree levels `0..d` (`d ≤ b`) computed bottom-up from the `2^b` leaves. -/
+noncomputable def merkleLevelsRun (b : Fin (H + 1)) (π : Equiv.Perm (X × Z)) (P : Word)
+    (leaves : Fin (2 ^ b.val) → Word) :
+    (d : ℕ) → (hd : d ≤ b.val) →
+    HwRun π ((z : Fin (d + 1)) → Fin (2 ^ (b.val - z.val)) → Word) (2 ^ b.val - 2 ^ (b.val - d))
   | 0, _ =>
-      (HwRun.pure (fun (z : Fin 1) (j : Fin (2 ^ (H - z.val))) ↦
+      (HwRun.pure (fun (z : Fin 1) (j : Fin (2 ^ (b.val - z.val))) ↦
         leaves ⟨j.val, lt_of_lt_of_eq j.isLt (by
           have hz0 : z.val = 0 := by omega
           rw [hz0, Nat.sub_zero])⟩)).castCost (by simp)
   | d + 1, hd =>
-      ((merkleLevelsRun π P leaves d (by omega)).bind fun prev ↦
-        (merkleLevelStep π P d (by omega) (prev ⟨d, by omega⟩)).bind fun top ↦
-          HwRun.pure fun (z : Fin (d + 2)) (j : Fin (2 ^ (H - z.val))) ↦
+      ((merkleLevelsRun b π P leaves d (by omega)).bind fun prev ↦
+        (merkleLevelStep b π P d (by omega) (prev ⟨d, by omega⟩)).bind fun top ↦
+          HwRun.pure fun (z : Fin (d + 2)) (j : Fin (2 ^ (b.val - z.val))) ↦
             if hz : z.val < d + 1 then prev ⟨z.val, hz⟩ j
             else top ⟨j.val, lt_of_lt_of_eq j.isLt (by
               have hz' := z.isLt
               have hzeq : z.val = d + 1 := by omega
               rw [hzeq])⟩).castCost
         (by
-          have hpow : 2 ^ (H - d) = 2 * 2 ^ (H - (d + 1)) := by
-            rw [← pow_succ', show H - (d + 1) + 1 = H - d by omega]
-          have hle : 2 ^ (H - d) ≤ 2 ^ H := Nat.pow_le_pow_right (by decide) (Nat.sub_le H d)
+          have hpow : 2 ^ (b.val - d) = 2 * 2 ^ (b.val - (d + 1)) := by
+            rw [← pow_succ', show b.val - (d + 1) + 1 = b.val - d by omega]
+          have hle : 2 ^ (b.val - d) ≤ 2 ^ b.val := Nat.pow_le_pow_right (by decide) (Nat.sub_le b.val d)
           omega)
 
-theorem merkleLevelsRun_val (π : Equiv.Perm (X × Z)) (P : Word) (v3 : Idx → Fin V → Word)
-    (t : Triple X Z) :
-    ∀ (d : ℕ) (hd : d ≤ H) (W : Hw X Z) (z : Fin (d + 1)) (j : Fin (2 ^ (H - z.val))),
-      ((merkleLevelsRun π P (fun e ↦ pubLeaf (spongePerm t π) P v3 e) d hd).run t W).2 z j =
-        pubNode (spongePerm t π) P v3 z.val j.val
+theorem merkleLevelsRun_val (b : Fin (H + 1)) (π : Equiv.Perm (X × Z)) (P : Word)
+    (v3 : Idx → Fin V → Word) (surr : Fin H → Word) (t : Triple X Z) :
+    ∀ (d : ℕ) (hd : d ≤ b.val) (W : Hw X Z) (z : Fin (d + 1)) (j : Fin (2 ^ (b.val - z.val))),
+      ((merkleLevelsRun b π P (fun e ↦ pubLeaf (spongePerm t π) P v3 (prunedIdx b e)) d hd).run t W).2 z j =
+        pubNode b (spongePerm t π) P v3 surr z.val j.val
   | 0, _, _, z, j => by
       rcases z with ⟨z, hz⟩
       have hz0 : z = 0 := by omega
       subst hz0
-      have hj : j.val < 2 ^ H := j.isLt
-      change pubLeaf (spongePerm t π) P v3 ⟨j.val, _⟩ = pubNode (spongePerm t π) P v3 0 j.val
-      rw [pubNode_zero]; simp [hj]
+      have hj : j.val < 2 ^ b.val := j.isLt
+      change pubLeaf (spongePerm t π) P v3 (prunedIdx b ⟨j.val, _⟩) =
+        pubNode b (spongePerm t π) P v3 surr 0 j.val
+      rw [pubNode_zero]; simp only [hj, ↓reduceDIte]; rfl
   | d + 1, hd, W, z, j => by
       dsimp only [merkleLevelsRun, HwRun.castCost, HwRun.bind, HwRun.pure]
       split_ifs with hz
-      · exact merkleLevelsRun_val π P v3 t d (by omega) W ⟨z.val, hz⟩ j
+      · exact merkleLevelsRun_val b π P v3 surr t d (by omega) W ⟨z.val, hz⟩ j
       · have hzeq : z.val = d + 1 := by omega
-        have hstep := HwRun.forFin_val (2 ^ (H - (d + 1)))
-          (fun j : Fin (2 ^ (H - (d + 1))) ↦
+        have hstep := HwRun.forFin_val (2 ^ (b.val - (d + 1)))
+          (fun j : Fin (2 ^ (b.val - (d + 1))) ↦
             (HwRun.hashMap π (fun x ↦ wordOf160 (truncate160 x))
               (blocks (treeInput P (d + 1) j.val
-                ((((merkleLevelsRun π P (fun e ↦ pubLeaf (spongePerm t π) P v3 e) d (by omega)).run t W).2 ⟨d, by omega⟩
+                ((((merkleLevelsRun b π P (fun e ↦ pubLeaf (spongePerm t π) P v3 (prunedIdx b e)) d (by omega)).run t W).2 ⟨d, by omega⟩
                   ⟨2 * j.val, by
                     dsimp only
                     have hj := j.isLt
-                    have hpow : 2 ^ (H - d) = 2 * 2 ^ (H - (d + 1)) := by
-                      rw [← pow_succ', show H - (d + 1) + 1 = H - d by omega]
+                    have hpow : 2 ^ (b.val - d) = 2 * 2 ^ (b.val - (d + 1)) := by
+                      rw [← pow_succ', show b.val - (d + 1) + 1 = b.val - d by omega]
                     omega⟩).toList ++
-                 (((merkleLevelsRun π P (fun e ↦ pubLeaf (spongePerm t π) P v3 e) d (by omega)).run t W).2 ⟨d, by omega⟩
+                 (((merkleLevelsRun b π P (fun e ↦ pubLeaf (spongePerm t π) P v3 (prunedIdx b e)) d (by omega)).run t W).2 ⟨d, by omega⟩
                   ⟨2 * j.val + 1, by
                     dsimp only
                     have hj := j.isLt
-                    have hpow : 2 ^ (H - d) = 2 * 2 ^ (H - (d + 1)) := by
-                      rw [← pow_succ', show H - (d + 1) + 1 = H - d by omega]
+                    have hpow : 2 ^ (b.val - d) = 2 * 2 ^ (b.val - (d + 1)) := by
+                      rw [← pow_succ', show b.val - (d + 1) + 1 = b.val - d by omega]
                     omega⟩).toList)))).castCost (c₂ := 1)
               (by rw [blocks_tree_length P (d + 1) j.val (by simp [Vector.length_toList]; omega)]))
           (fun j t' ↦ H160 (spongePerm t' π) (treeInput P (d + 1) j.val
-            ((((merkleLevelsRun π P (fun e ↦ pubLeaf (spongePerm t π) P v3 e) d (by omega)).run t W).2 ⟨d, by omega⟩
+            ((((merkleLevelsRun b π P (fun e ↦ pubLeaf (spongePerm t π) P v3 (prunedIdx b e)) d (by omega)).run t W).2 ⟨d, by omega⟩
               ⟨2 * j.val, by
                 dsimp only
                 have hj := j.isLt
-                have hpow : 2 ^ (H - d) = 2 * 2 ^ (H - (d + 1)) := by
-                  rw [← pow_succ', show H - (d + 1) + 1 = H - d by omega]
+                have hpow : 2 ^ (b.val - d) = 2 * 2 ^ (b.val - (d + 1)) := by
+                  rw [← pow_succ', show b.val - (d + 1) + 1 = b.val - d by omega]
                 omega⟩).toList ++
-             (((merkleLevelsRun π P (fun e ↦ pubLeaf (spongePerm t π) P v3 e) d (by omega)).run t W).2 ⟨d, by omega⟩
+             (((merkleLevelsRun b π P (fun e ↦ pubLeaf (spongePerm t π) P v3 (prunedIdx b e)) d (by omega)).run t W).2 ⟨d, by omega⟩
               ⟨2 * j.val + 1, by
                 dsimp only
                 have hj := j.isLt
-                have hpow : 2 ^ (H - d) = 2 * 2 ^ (H - (d + 1)) := by
-                  rw [← pow_succ', show H - (d + 1) + 1 = H - d by omega]
+                have hpow : 2 ^ (b.val - d) = 2 * 2 ^ (b.val - (d + 1)) := by
+                  rw [← pow_succ', show b.val - (d + 1) + 1 = b.val - d by omega]
                 omega⟩).toList)))
           (fun j t' W' ↦ by rw [HwRun.castCost_snd]; exact HwRun.hashMap_val π _ _ t' W')
-          t ((merkleLevelsRun π P (fun e ↦ pubLeaf (spongePerm t π) P v3 e) d (by omega)).run t W).1
-        have hval := congrFun hstep ⟨j.val, lt_of_lt_of_eq j.isLt (by rw [hzeq])⟩
+          t ((merkleLevelsRun b π P (fun e ↦ pubLeaf (spongePerm t π) P v3 (prunedIdx b e)) d (by omega)).run t W).1
+        have hjlt : j.val < 2 ^ (b.val - (d + 1)) := lt_of_lt_of_eq j.isLt (by rw [hzeq])
+        have hval := congrFun hstep ⟨j.val, hjlt⟩
         rw [merkleLevelStep, HwRun.castCost_snd, hval]
-        have hl := merkleLevelsRun_val π P v3 t d (by omega) W ⟨d, by omega⟩ ⟨2 * j.val, by
+        have hl := merkleLevelsRun_val b π P v3 surr t d (by omega) W ⟨d, by omega⟩ ⟨2 * j.val, by
           dsimp only
-          have hj : j.val < 2 ^ (H - (d + 1)) := lt_of_lt_of_eq j.isLt (by rw [hzeq])
-          have hpow : 2 ^ (H - d) = 2 * 2 ^ (H - (d + 1)) := by
-            rw [← pow_succ', show H - (d + 1) + 1 = H - d by omega]
+          have hpow : 2 ^ (b.val - d) = 2 * 2 ^ (b.val - (d + 1)) := by
+            rw [← pow_succ', show b.val - (d + 1) + 1 = b.val - d by omega]
           omega⟩
-        have hr := merkleLevelsRun_val π P v3 t d (by omega) W ⟨d, by omega⟩ ⟨2 * j.val + 1, by
+        have hr := merkleLevelsRun_val b π P v3 surr t d (by omega) W ⟨d, by omega⟩ ⟨2 * j.val + 1, by
           dsimp only
-          have hj : j.val < 2 ^ (H - (d + 1)) := lt_of_lt_of_eq j.isLt (by rw [hzeq])
-          have hpow : 2 ^ (H - d) = 2 * 2 ^ (H - (d + 1)) := by
-            rw [← pow_succ', show H - (d + 1) + 1 = H - d by omega]
+          have hpow : 2 ^ (b.val - d) = 2 * 2 ^ (b.val - (d + 1)) := by
+            rw [← pow_succ', show b.val - (d + 1) + 1 = b.val - d by omega]
           omega⟩
         rw [hl, hr]
-        have hnode : pubNode (spongePerm t π) P v3 z.val j.val =
-            pubNode (spongePerm t π) P v3 (d + 1) j.val := congrArg (fun k ↦ pubNode (spongePerm t π) P v3 k j.val) hzeq
-        rw [hnode, pubNode_succ]
+        have hact : IsActiveNode b (d + 1) j.val := Or.inl ⟨hd, hjlt⟩
+        have hnode : pubNode b (spongePerm t π) P v3 surr z.val j.val =
+            pubNode b (spongePerm t π) P v3 surr (d + 1) j.val :=
+          congrArg (fun k ↦ pubNode b (spongePerm t π) P v3 surr k j.val) hzeq
+        rw [hnode, pubNode_succ_active (spongePerm t π) P v3 surr hact]
 
 attribute [irreducible] merkleLevelsRun
 
-/-- Full public tree `HwRun` for one user (cost `14 * 2^H`). -/
-noncomputable def userPubRun (π : Equiv.Perm (X × Z)) (P : Word) (v3 : Idx → Fin V → Word) :
-    HwRun π ((z : Fin (H + 1)) → Fin (2 ^ (H - z.val)) → Word) (14 * 2 ^ H) :=
-  ((userLeavesRun π P v3).bind fun leaves ↦ merkleLevelsRun π P leaves H le_rfl).castCost
+/-- Spine `HwRun` climbing `k` levels from `(z, 0)` using surrogates `surr`. -/
+noncomputable def spineRun (π : Equiv.Perm (X × Z)) (P : Word) (surr : Fin H → Word) :
+    (k : ℕ) → (z : ℕ) → Word → HwRun π (Fin (k + 1) → Word) k
+  | 0, _, top => HwRun.pure (fun _ ↦ top)
+  | k + 1, z, top =>
+      let s : Word := if h : z < H then surr ⟨z, h⟩ else Vector.replicate N 0
+      (((HwRun.hashMap π (fun x ↦ wordOf160 (truncate160 x))
+          (blocks (treeInput P (z + 1) 0 (top.toList ++ s.toList)))).castCost (c₂ := 1)
+          (by rw [blocks_tree_length P (z + 1) 0 (by simp [Vector.length_toList]; omega)])).bind
+        fun up ↦ (spineRun π P surr k (z + 1) up).bind fun rest ↦
+          HwRun.pure (Fin.cons top rest)).castCost (by omega)
+
+theorem spineRun_val (b : Fin (H + 1)) (π : Equiv.Perm (X × Z)) (P : Word)
+    (v3 : Idx → Fin V → Word) (surr : Fin H → Word) (t : Triple X Z) :
+    ∀ (k z : ℕ), b.val ≤ z → z + k = H → ∀ (W : Hw X Z) (d : Fin (k + 1)),
+      ((spineRun π P surr k z (pubNode b (spongePerm t π) P v3 surr z 0)).run t W).2 d =
+        pubNode b (spongePerm t π) P v3 surr (z + d.val) 0
+  | 0, z, _, _, _, d => by
+      have hd0 : d.val = 0 := by omega
+      rw [hd0]
+      simp [spineRun, HwRun.pure]
+  | k + 1, z, hbz, hzk, W, d => by
+      have hzH : z < H := by omega
+      dsimp only [spineRun, HwRun.castCost, HwRun.bind, HwRun.pure]
+      have hsurr : (if h : z < H then surr ⟨z, h⟩ else Vector.replicate N 0) =
+          pubNode b (spongePerm t π) P v3 surr z 1 := by
+        simp only [hzH, ↓reduceDIte]
+        exact (pubNode_surr (spongePerm t π) P v3 surr hbz hzH).symm
+      have hact : IsActiveNode b (z + 1) 0 := Or.inr ⟨by omega, by omega, rfl⟩
+      have hup : ((HwRun.hashMap π (fun x ↦ wordOf160 (truncate160 x))
+          (blocks (treeInput P (z + 1) 0
+            ((pubNode b (spongePerm t π) P v3 surr z 0).toList ++
+              (if h : z < H then surr ⟨z, h⟩ else Vector.replicate N 0).toList)))).run t W).2 =
+          pubNode b (spongePerm t π) P v3 surr (z + 1) 0 := by
+        rw [HwRun.hashMap_val, hsurr, pubNode_succ_active (spongePerm t π) P v3 surr hact]
+        rfl
+      refine Fin.cases ?_ (fun d' ↦ ?_) d
+      · simp
+      · simp only [Fin.cons_succ]
+        rw [hup]
+        refine (spineRun_val b π P v3 surr t k (z + 1) (by omega) (by omega) _ d').trans ?_
+        rw [Fin.val_succ, show z + 1 + d'.val = z + (d'.val + 1) by omega]
+
+attribute [irreducible] spineRun
+
+/-- Full public tree `HwRun` for one user at pruning `b` (cost `≤ 14 * 2^H`). -/
+noncomputable def userPubRun (b : Fin (H + 1)) (π : Equiv.Perm (X × Z)) (P : Word)
+    (v3 : Idx → Fin V → Word) (surr : Fin H → Word) :
+    HwRun π (ℕ → ℕ → Word) (14 * 2 ^ H) :=
+  ((userLeavesRun b π P v3).bind fun leaves ↦
+    (merkleLevelsRun b π P leaves b.val le_rfl).bind fun kept ↦
+      (spineRun π P surr (H - b.val) b.val (kept ⟨b.val, Nat.lt_succ_self _⟩ ⟨0, by simp⟩)).bind
+        fun spine ↦
+          HwRun.pure fun z j ↦
+            if hsurr : b.val ≤ z ∧ z < H ∧ j = 1 then surr ⟨z, hsurr.2.1⟩
+            else if hz : z ≤ b.val then
+              if hj : j < 2 ^ (b.val - z) then kept ⟨z, Nat.lt_succ_of_le hz⟩ ⟨j, hj⟩
+              else Vector.replicate N 0
+            else if hzH : z ≤ H ∧ j = 0 then spine ⟨z - b.val, by omega⟩
+            else Vector.replicate N 0).castCost
     (by
-      have hsub : H - H = 0 := Nat.sub_self H
-      rw [hsub]
-      have : 1 ≤ 2 ^ H := Nat.one_le_two_pow
-      omega)
+      have hle : b.val ≤ H := Nat.le_of_lt_succ b.isLt
+      generalize b.val = k at hle ⊢
+      rw [Nat.sub_self, pow_zero]
+      rcases Nat.lt_or_eq_of_le hle with hlt | rfl
+      · change 2 ^ k * 13 + (2 ^ k - 1 + (32 - k + 0)) ≤ 14 * 2 ^ 32
+        have hlt32 : k < 32 := hlt
+        have h2 : 2 ^ k * 2 ≤ 2 ^ 32 := by
+          rw [← pow_succ]; exact Nat.pow_le_pow_right (by decide) hlt32
+        have h1 : 1 ≤ 2 ^ k := Nat.one_le_two_pow
+        omega
+      · have h1 : 1 ≤ 2 ^ H := Nat.one_le_two_pow
+        omega)
 
-/-- Full public tree `HwRun` for all `n` users (cost `n * (14 * 2^H)`). -/
-noncomputable def pubTreeRun {n : ℕ} (π : Equiv.Perm (X × Z)) (P : Fin n → Word)
-    (v3 : Fin n → Idx → Fin V → Word) :
-    HwRun π (Fin n → (z : Fin (H + 1)) → Fin (2 ^ (H - z.val)) → Word) (n * (14 * 2 ^ H)) :=
-  HwRun.forFin n fun u ↦ userPubRun π (P u) (v3 u)
+/-- Full public tree `HwRun` for all `n` users at pruning `b` (cost `n * (14 * 2^H)`). -/
+noncomputable def pubTreeRun (b : Fin (H + 1)) {n : ℕ} (π : Equiv.Perm (X × Z)) (P : Fin n → Word)
+    (v3 : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word) :
+    HwRun π (Fin n → ℕ → ℕ → Word) (n * (14 * 2 ^ H)) :=
+  HwRun.forFin n fun u ↦ userPubRun b π (P u) (v3 u) (surr u)
 
-/-- The hardwired public-tree table `pubHw π P v3 t`. -/
-noncomputable def pubHw {n : ℕ} (π : Equiv.Perm (X × Z)) (P : Fin n → Word)
-    (v3 : Fin n → Idx → Fin V → Word) (t : Triple X Z) : Hw X Z :=
-  ((pubTreeRun π P v3).run t (hwEmpty X Z)).1
+/-- The hardwired public-tree table `pubHw b π P v3 surr t`. -/
+noncomputable def pubHw (b : Fin (H + 1)) {n : ℕ} (π : Equiv.Perm (X × Z)) (P : Fin n → Word)
+    (v3 : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word) (t : Triple X Z) : Hw X Z :=
+  ((pubTreeRun b π P v3 surr).run t (hwEmpty X Z)).1
 
-theorem pubTreeRun_val {n : ℕ} (π : Equiv.Perm (X × Z)) (P : Fin n → Word)
-    (v3 : Fin n → Idx → Fin V → Word) (t : Triple X Z) (W : Hw X Z)
-    (u : Fin n) (z : Fin (H + 1)) (j : Fin (2 ^ (H - z.val))) :
-    ((pubTreeRun π P v3).run t W).2 u z j = pubNode (spongePerm t π) (P u) (v3 u) z.val j.val := by
-  have h1 := HwRun.forFin_val n (fun u ↦ userPubRun π (P u) (v3 u))
-    (fun u t' z j ↦ pubNode (spongePerm t' π) (P u) (v3 u) z.val j.val)
-    (fun u t' W' ↦ by
-      funext z j
-      rw [userPubRun, HwRun.castCost_snd, HwRun.bind_snd, userLeavesRun_val]
-      exact merkleLevelsRun_val π (P u) (v3 u) t' H le_rfl _ z j)
-    t W
-  exact congrFun (congrFun (congrFun h1 u) z) j
+theorem pubTreeRun_val (b : Fin (H + 1)) {n : ℕ} (π : Equiv.Perm (X × Z)) (P : Fin n → Word)
+    (v3 : Fin n → Idx → Fin V → Word) (surr : Fin n → Fin H → Word)
+    (t : Triple X Z) (W : Hw X Z) (u : Fin n) (z j : ℕ)
+    (hnode : IsActiveNode b z j ∨ IsSurrogateNode b z j) :
+    ((pubTreeRun b π P v3 surr).run t W).2 u z j =
+      pubNode b (spongePerm t π) (P u) (v3 u) (surr u) z j := by
+  classical
+  have huser (u : Fin n) (t' : Triple X Z) (W' : Hw X Z) :
+      ((userPubRun b π (P u) (v3 u) (surr u)).run t' W').2 =
+        fun z j ↦
+          if IsActiveNode b z j ∨ IsSurrogateNode b z j then
+            pubNode b (spongePerm t' π) (P u) (v3 u) (surr u) z j
+          else Vector.replicate N 0 := by
+    funext z' j'
+    rw [userPubRun, HwRun.castCost_snd, HwRun.bind_snd, userLeavesRun_val, HwRun.bind_snd,
+      HwRun.bind_snd]
+    dsimp only [HwRun.pure]
+    let W₁ := ((userLeavesRun b π (P u) (v3 u)).run t' W').1
+    have htop := merkleLevelsRun_val b π (P u) (v3 u) (surr u) t' b.val le_rfl W₁
+      ⟨b.val, Nat.lt_succ_self _⟩ ⟨0, by simp⟩
+    set rhs : Word :=
+      if IsActiveNode b z' j' ∨ IsSurrogateNode b z' j' then
+        pubNode b (spongePerm t' π) (P u) (v3 u) (surr u) z' j'
+      else Vector.replicate N 0
+    split_ifs with hsurr hz hj hzH
+    · have hsr : IsSurrogateNode b z' j' := hsurr
+      have hrhs : rhs = pubNode b (spongePerm t' π) (P u) (v3 u) (surr u) z' j' :=
+        ite_eq_left (Or.inr hsr)
+      rw [hrhs]
+      rcases hsurr with ⟨hbz, hzH, rfl⟩
+      exact (pubNode_surr (spongePerm t' π) (P u) (v3 u) (surr u) hbz hzH).symm
+    · have ha : IsActiveNode b z' j' := Or.inl ⟨hz, hj⟩
+      have hrhs : rhs = pubNode b (spongePerm t' π) (P u) (v3 u) (surr u) z' j' :=
+        ite_eq_left (Or.inl ha)
+      rw [hrhs]
+      exact merkleLevelsRun_val b π (P u) (v3 u) (surr u) t' b.val le_rfl W₁
+        ⟨z', Nat.lt_succ_of_le hz⟩ ⟨j', hj⟩
+    · have hnot : ¬(IsActiveNode b z' j' ∨ IsSurrogateNode b z' j') := by
+        rintro ((⟨_, hlt⟩ | ⟨hlt, _, _⟩) | hsr)
+        · exact hj hlt
+        · omega
+        · exact hsurr hsr
+      exact (ite_eq_right hnot).symm
+    · have ha : IsActiveNode b z' j' := Or.inr ⟨by omega, hzH.1, hzH.2⟩
+      have hrhs : rhs = pubNode b (spongePerm t' π) (P u) (v3 u) (surr u) z' j' :=
+        ite_eq_left (Or.inl ha)
+      rw [hrhs]
+      change ((spineRun π (P u) (surr u) (H - b.val) b.val
+        (((merkleLevelsRun b π (P u) (fun e ↦ pubLeaf (spongePerm t' π) (P u) (v3 u) (prunedIdx b e))
+          b.val le_rfl).run t' W₁).2 ⟨b.val, Nat.lt_succ_self _⟩ ⟨0, by simp⟩)).run t' _).2
+        ⟨z' - b.val, by omega⟩ = _
+      rw [htop]
+      refine (spineRun_val b π (P u) (v3 u) (surr u) t' (H - b.val) b.val le_rfl
+        (Nat.add_sub_of_le (Nat.le_of_lt_succ b.isLt)) _ ⟨z' - b.val, by omega⟩).trans ?_
+      rcases hzH with ⟨_, rfl⟩
+      rw [Nat.add_sub_of_le (show b.val ≤ z' by omega)]
+    · have hnot : ¬(IsActiveNode b z' j' ∨ IsSurrogateNode b z' j') := by
+        rintro ((⟨hle, _⟩ | ⟨_, hle, hj0⟩) | hsr)
+        · exact hz hle
+        · exact hzH ⟨hle, hj0⟩
+        · exact hsurr hsr
+      exact (ite_eq_right hnot).symm
+  have h1 := HwRun.forFin_val n (fun u ↦ userPubRun b π (P u) (v3 u) (surr u))
+    (fun u t' z' j' ↦
+      if IsActiveNode b z' j' ∨ IsSurrogateNode b z' j' then
+        pubNode b (spongePerm t' π) (P u) (v3 u) (surr u) z' j'
+      else Vector.replicate N 0)
+    huser t W
+  have h2 := congrFun (congrFun (congrFun h1 u) z) j
+  unfold pubTreeRun
+  simpa only [hnode, ↓reduceIte] using h2
 
 /-- One hidden chain coordinate `(u, e, i, j)` (`j ∈ {0, 1, 2}`). -/
 abbrev ChainCoord (n : ℕ) := Fin n × Idx × Fin V × Fin 3
@@ -2050,24 +2225,24 @@ theorem extractChain_eq_iff {n : ℕ} {π : Equiv.Perm (X × Z)} {P : Fin n → 
       (rateSplitEquiv (spongeHash (spongePerm t π) [chainInKey P s (v s).1])).2) = v s
     rw [hk', hout, Equiv.apply_symm_apply]
 
-/-- **Keccak-256 Chain-Coupling + Public-Tree Conditioning Theorem**. -/
-theorem avg_starts_t_le_chain_pub {n : ℕ} {π : Equiv.Perm (X × Z)} (hπ : PermGood π 18)
-    {P : Fin n → Word} (hP : GoodP P)
+/-- **Keccak-256 Chain-Coupling + Public-Tree Conditioning Theorem** at pruning `b`. -/
+theorem avg_starts_t_le_chain_pub (b : Fin (H + 1)) {n : ℕ} {π : Equiv.Perm (X × Z)}
+    (hπ : PermGood π 18) {P : Fin n → Word} (hP : GoodP P) (surr : Fin n → Fin H → Word)
     (F : (Fin n → Idx → Fin V → Word) → Triple X Z → ℝ≥0∞) (hF : ∀ starts t, F starts t ≤ 1) :
     avg (fun starts : Fin n → Idx → Fin V → Word ↦ avg (fun t : Triple X Z ↦ F starts t)) ≤
       (19 * (n * 2 ^ H * V * 3) ^ 2 : ℝ≥0∞) * (2 ^ 512 : ℝ≥0∞)⁻¹ +
       ((n * (14 * 2 ^ H) : ℕ) : ℝ≥0∞) * (2 ^ 160 : ℝ≥0∞)⁻¹ +
       (19 * (n * 2 ^ H * V * 3) * (n * (14 * 2 ^ H)) : ℝ≥0∞) * (2 ^ 512 : ℝ≥0∞)⁻¹ +
       avg (fun v3 : Fin n → Idx → Fin V → Word ↦
-        ∑ W ∈ Finset.univ.image (pubHw π P v3),
-          avg (fun t : Triple X Z ↦ flag (pubHw π P v3 t = W)) *
+        ∑ W ∈ Finset.univ.image (pubHw b π P v3 surr),
+          avg (fun t : Triple X Z ↦ flag (pubHw b π P v3 surr t = W)) *
           avg (fun v : ChainCoord n → ChainVal ↦
             flag (NoChainColl π P v ∧ DisjointHw W (chainHw π P v3 v)) *
             avg (fun t : ConsistentT X Z (unionHw W (chainHw π P v3 v)) ↦ F (startsOf v) t.val))) := by
   have h := avg_starts_t_le_polyChain_pub (G := 18) (B := n * (14 * 2 ^ H)) hπ rateSplitEquiv
     (chainInKey_injective hP) (chainHVal π P) startsOf (extractChain π P)
     (fun v3 v hnc starts t ↦ extractChain_eq_iff hP v3 v hnc starts t)
-    (pubTreeRun π P) F hF
+    (fun v3 ↦ pubTreeRun b π P v3 surr) F hF
   refine h.trans_eq ?_
   congr 1
   congr 1
