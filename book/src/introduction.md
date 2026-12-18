@@ -20,7 +20,7 @@ This document describes   leanXMSS, a synchronized signature scheme whose securi
 The LeanXMSS API provides the following functions:
 - `KeyGen`: Generates a new secret-public key pair from a seed.
 - `sign`: Produces a signature for a given message and timeslot.
-- `verify`: Verifies a signature against a message and timeslot.
+- `verify`: Verifies a signature against a message. The timeslot is read from the signature.
 
 ### Key Generation
 
@@ -34,17 +34,17 @@ The `KeyGen` function generates a new public-secret key pair $(\mathsf{pk}, \mat
 
 $\mathsf{Sign}(\mathsf{SK},\mathsf{e},m)$
 - **Input:** secret key $\mathsf{SK}$, timeslot $\mathsf{e}$, message $m$
-- **Output:** signature $\sigma$
+- **Output:** signature $\sigma$, which starts with the timeslot $\mathsf{e}$
 
 The `sign` function produces a signature $\sigma$ for a given message $m$ and timeslot $\mathsf{e}$ using the secret key $\mathsf{SK}$. Each timeslot must have at most one valid signature. Two or more signatures for the same timeslot are considered conflicting and are not allowed; doing so not only results in penalties for the signer but also undermines the security guarantees of the synchronized signature scheme.
 
 ### Verification
 
-$\mathsf{Verify}(\mathsf{pk},\mathsf{e},m,\sigma)$
-- **Input:** public key $\mathsf{pk}$, timeslot $\mathsf{e}$, message $m$, signature $\sigma$
+$\mathsf{Verify}(\mathsf{pk},m,\sigma)$
+- **Input:** public key $\mathsf{pk}$, message $m$, signature $\sigma$
 - **Output:** boolean indicating validity
 
-The `verify` function checks whether a given signature $\sigma$ is valid for the message $m$ and timeslot $\mathsf{e}$ under the public key $\mathsf{pk}$. It returns `true` if the signature is valid and `false` otherwise. Verification does not enforce one signature per timeslot: that is the signer's obligation.
+The `verify` function checks whether a given signature $\sigma$ is valid for the message $m$ under the public key $\mathsf{pk}$. It returns `true` if the signature is valid and `false` otherwise. The timeslot $\mathsf{e}$ is not an input: the verifier reads it from the first four bytes of $\sigma$. An application that expects a signature for a particular timeslot must compare that timeslot with the one in the signature. Verification does not enforce one signature per timeslot: that is the signer's obligation.
 
 
 ## Do's and Don'ts

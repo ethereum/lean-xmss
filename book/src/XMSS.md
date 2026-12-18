@@ -28,7 +28,7 @@ Note that **all $\mathrm{ADRS}$ values** used in the chain function are **specif
 For example, if digit $x _i=2$, the signer reveals $F _1(F _0(u))$.
 The verifier applies $F _2$ to recover the endpoint.
 
-> [`Spec.chain`](https://github.com/ethereum/lean-xmss/blob/5856693ec1e5c07dab91dc6ec0325c71898e652d/formal/Scheme/Spec.lean#L119-L120)
+> [`Spec.chain`](https://github.com/ethereum/lean-xmss/blob/82b7ec6d37acbf8984e09b7b8d57dd1cf517ea44/formal/Scheme/Spec.lean#L119-L120)
 
 <a id="def-leaf"></a>
 **Definition 2 (Leaf).** For each chain start $\mathit{sk} _{e,i}$ from
@@ -40,4 +40,4 @@ $$
 \mathit{leaf} _e=\mathrm{Th}\bigl(P,\mathrm{ADRS}(1,e),\ p _{e,0}\mathbin{\Vert}p _{e,1}\mathbin{\Vert}\cdots\mathbin{\Vert}p _{e,79}\bigr).
 $$
 
-> [`Spec.wotsSecrets` and `Spec.wotsPk`](https://github.com/ethereum/lean-xmss/blob/5856693ec1e5c07dab91dc6ec0325c71898e652d/formal/Scheme/Spec.lean#L128-L134)
+> [`Spec.wotsSecrets` and `Spec.wotsPk`](https://github.com/ethereum/lean-xmss/blob/82b7ec6d37acbf8984e09b7b8d57dd1cf517ea44/formal/Scheme/Spec.lean#L128-L134)

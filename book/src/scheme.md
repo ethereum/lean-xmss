@@ -2,7 +2,7 @@
 
 ## Parameters
 
-The [Lean specification](https://github.com/ethereum/lean-xmss/blob/5856693ec1e5c07dab91dc6ec0325c71898e652d/formal/Scheme/Spec.lean#L33-L55) uses **160-bit hash values**.
+The [Lean specification](https://github.com/ethereum/lean-xmss/blob/82b7ec6d37acbf8984e09b7b8d57dd1cf517ea44/formal/Scheme/Spec.lean#L33-L55) uses **160-bit hash values**.
 Each two-bit digit selects one of four positions on a WOTS+C chain, so a
 160-bit digest supplies exactly 80 digits.
 
@@ -21,13 +21,13 @@ Here are the parameters used in the scheme. In the algorithm descriptions below,
 | `CACHED` | $c^{\ast}$ | $10$ | Lowest tree level stored in the secret key |
 | `MSG_LEN` | $\ell _m$ | $40$ | Bytes per message |
 | `ATTEMPTS` | $A$ | $2^{32}$ | Maximum randomizer attempts per signature |
-| `SIG` | $n+vn+hn$ | $2260$ | Bytes per signature |
+| `SIG` | $4+n+vn+hn$ | $2264$ | Bytes per signature |
 
 
 **Constants.**
 
 The key derivation tag $\mathit{TAG}$ is the eight ASCII bytes of `leanXMSS`.
-The message context $\mathit{CONTEXT}$ is the 18 ASCII bytes of `leanXMSS:h32w4T160`.
+The message context $\mathit{CONTEXT}$ is 18 bytes: the 15 ASCII bytes of `leanXMSS:160-v1` followed by three zero bytes.
 Prefixing the context with a zero byte and its one-byte length (`12` in hexadecimal)
 gives the 20-byte frame used in both signing hashes.
 
@@ -44,21 +44,22 @@ $$
 | `P` | $P$ | 20 bytes | Public parameter derived from the seed |
 | `prf` | $\mathit{prf}$ | 32 bytes | Secret used to derive the initial randomizer |
 | `root` | $\mathit{root}$ | 20 bytes | Merkle root |
-| `pk` | $\mathit{pk}$ | 40 bytes | $\mathit{root}\mathbin{\Vert}P$ |
+| `pk` | $\mathit{pk}$ | 40 bytes | $P\mathbin{\Vert}\mathit{root}$ |
 | `R` | $R$ | 20 bytes | Randomizer included in the signature |
 
 ### Security bound
 
-For one key, the [Lean security theorem](https://github.com/ethereum/lean-xmss/blob/5856693ec1e5c07dab91dc6ec0325c71898e652d/formal/Statements/Security.lean)
-proves **159 bits of strong unforgeability under chosen-message attack in the
-random permutation model**. If the adversary's charged work is bounded by $q\ge 1$,
-its probability of forgery is at most $q\cdot 2^{-159}$. The bound counts the
-adversary's forward and inverse permutation queries and the permutation calls
-made during final verification. It excludes key generation and signing: the adversary may ask the key's owner for signatures on messages of its choice, at most one per timeslot.
+The [Lean security theorems](https://github.com/ethereum/lean-xmss/blob/82b7ec6d37acbf8984e09b7b8d57dd1cf517ea44/formal/Statements/Security.lean)
+prove **strong unforgeability under chosen-message attack in the random permutation model**,
+for many keys and for one.
 
-The theorem is stated in the random permutation model, where the permutation inside SHAKE and Keccak calls is treated as an a priori unknown to the attacker, uniformly random transformation. The validity of the security bound with respect to the actual instantiation of SHAKE and Keccak relies on the assumption that their permutation Keccak-f behaves like a random permutation, and may stop holding if a cryptanalytic attack uncovers significant deviations from this behavior.
+With up to $2^{40}$ keys, each generated from its own seed, the scheme has **158 bits** of security (`unforgeabilityMultiUser`). The adversary receives every public key and may ask the owner of any key for signatures on messages and timeslots of its choice. It wins with a signature that verifies under one of the keys and that the owner of this key never returned for that message, provided it never requested two signatures at one timeslot under this key. If the adversary's charged work is bounded by $q\ge 1$, its probability of forgery is at most $q\cdot 2^{-158}$. The work counts the adversary's forward and inverse permutation queries, its signing requests for all keys (one unit each) and the permutation calls made during final verification.
 
-The theorem assumes a uniform seed and the deterministic signer.
+For a single key the bound is **159 bits** (`unforgeability`): the probability of forgery is at most $q\cdot 2^{-159}$, and signing requests are not counted. Neither bound counts the permutation calls of key generation or of the signer. The game and the definition of bits of security are explained in [`SECURITYMODEL.md`](https://github.com/ethereum/lean-xmss/blob/82b7ec6d37acbf8984e09b7b8d57dd1cf517ea44/formal/SECURITYMODEL.md).
+
+The theorems are stated in the random permutation model, where the permutation inside SHAKE and Keccak calls is treated as an a priori unknown to the attacker, uniformly random transformation. The validity of the security bounds with respect to the actual instantiation of SHAKE and Keccak relies on the assumption that their permutation Keccak-f behaves like a random permutation, and may stop holding if a cryptanalytic attack uncovers significant deviations from this behavior.
+
+The theorems assume uniform seeds and the deterministic signer.
 **The caller must never sign twice at the same timeslot under one key.**
 The caller tracks used indices.
 
@@ -67,7 +68,7 @@ The caller tracks used indices.
 
 
 <a id="alg-kg"></a>
-**Algorithm 1** $\mathsf{KeyGen}(S)$ ([`Spec.keygen`](https://github.com/ethereum/lean-xmss/blob/5856693ec1e5c07dab91dc6ec0325c71898e652d/formal/Scheme/Spec.lean#L159-L166))
+**Algorithm 1** $\mathsf{KeyGen}(S)$ ([`Spec.keygen`](https://github.com/ethereum/lean-xmss/blob/82b7ec6d37acbf8984e09b7b8d57dd1cf517ea44/formal/Scheme/Spec.lean#L159-L166))
 
 - **Input** — a 32-byte seed $S$
 - **Output** — a 40-byte public key $\mathit{pk}$ and secret key $\mathsf{SK}$
@@ -123,7 +124,7 @@ All leaf nodes $X _{0,e}$ are then used to build the Merkle tree up to the root 
 
 Top level nodes of the Merkle tree are stored in the secret key for efficient signing.
 
-12. **return** $\mathit{pk}=\mathit{root}\mathbin{\Vert}P$ and $\mathsf{SK}=\bigl(S,P,\mathit{prf},\mathit{root},\mathit{upper}\bigr)$, where $\mathit{upper}=(X _{z,j}) _{10\le z\le 32,\ \text{all } j}$
+12. **return** $\mathit{pk}=P\mathbin{\Vert}\mathit{root}$ and $\mathsf{SK}=\bigl(S,P,\mathit{prf},\mathit{root},\mathit{upper}\bigr)$, where $\mathit{upper}=(X _{z,j}) _{10\le z\le 32,\ \text{all } j}$
 
 ## Signing
 
@@ -131,13 +132,13 @@ The caller supplies an unused timeslot $e$. The signer selects a randomizer and 
 randomizers until the  digits sum to $160$ as integers.
 It then reveals each [chain](XMSS.md#def-chain) at the position specified by its digit.
 
-The value 160 is called the **target sum**. There are $|\mathcal{V}|\approx 2^{143.6}$ strings of 80 digits that sum to 160, so a random digest hits one with probability $|\mathcal{V}|/2^{160}\approx 2^{-16.36}$, and the signer needs about 84,352 trials on average. Since 160 is above the average sum of 120, the verifier completes only $80\cdot 3-160=80$ chain steps. That the target sum equals the digest length in bits is a coincidence; the security level is 159 bits.
+The value 160 is called the **target sum**. There are $|\mathcal{V}|\approx 2^{143.6}$ strings of 80 digits that sum to 160, so a random digest hits one with probability $|\mathcal{V}|/2^{160}\approx 2^{-16.36}$, and the signer needs about 84,352 trials on average. Since 160 is above the average sum of 120, the verifier completes only $80\cdot 3-160=80$ chain steps. That the target sum equals the digest length in bits is a coincidence; the security level is 159 bits for one key.
 
 <a id="alg-sign"></a>
-**Algorithm 2** $\mathsf{Sign}(\mathsf{SK},e,m)$ ([`Spec.randomizer`, `Spec.path` and `Spec.sign`](https://github.com/ethereum/lean-xmss/blob/5856693ec1e5c07dab91dc6ec0325c71898e652d/formal/Scheme/Spec.lean#L170-L197))
+**Algorithm 2** $\mathsf{Sign}(\mathsf{SK},e,m)$ ([`Spec.randomizer`, `Spec.path` and `Spec.sign`](https://github.com/ethereum/lean-xmss/blob/82b7ec6d37acbf8984e09b7b8d57dd1cf517ea44/formal/Scheme/Spec.lean#L170-L197))
 
 - **Input** — secret key $\mathsf{SK}$, leaf index $e\in\mathbb{N}$ and message $m$
-- **Output** — a 2,260-byte signature $\sigma$ or failure $\bot$
+- **Output** — a 2,264-byte signature $\sigma$ or failure $\bot$
 
 In the first step we reject messages that do not have the expected length or timeslot indices that exceed the allowed range.
 
@@ -177,37 +178,39 @@ Retrieve the rest of the authentication path from the upper levels of the Merkle
 13. **for** $z=0,\dots,31$ **do**
 14. &emsp;**if** $z<10$ **then** $s _z\gets$ entry $(\lfloor e/2^z\rfloor\oplus1)-f/2^z$ of level $z$ of $\mathit{lower}$
 15. &emsp;**else** $s _z\gets$ entry $\lfloor e/2^z\rfloor\oplus1$ of $\mathit{upper}[z-10]$
-16. **return** $\sigma=R\mathbin{\Vert}\mathit{val} _0\mathbin{\Vert}\cdots\mathbin{\Vert}\mathit{val} _{79}\mathbin{\Vert}s _0\mathbin{\Vert}\cdots\mathbin{\Vert}s _{31}$
+16. **return** $\sigma=\mathrm{BE} _4(e)\mathbin{\Vert}R\mathbin{\Vert}\mathit{val} _0\mathbin{\Vert}\cdots\mathbin{\Vert}\mathit{val} _{79}\mathbin{\Vert}s _0\mathbin{\Vert}\cdots\mathbin{\Vert}s _{31}$
 
 <details>
 <summary>Forming the signature</summary>
 
 ![Forming the signature](images/signing-steps-8-16.png)
+
 </details>
 
 
 ## Verifying
 
-The verifier receives $e$ separately. It uses $e$ to recompute the digits,
-address the chains and place the leaf in the tree. The signature contains
-three fields.
+The verifier reads the leaf index $e$ from the first four bytes of the signature.
+It uses $e$ to recompute the digits, address the chains and place the leaf in the tree.
+The signature contains four fields.
 
 | Byte range | Field | Bytes |
 |---|---|---:|
-| $[0,20)$ | Randomizer $R$ | 20 |
-| $[20,1620)$ | 80 chain values $\mathit{val} _0,\ldots,\mathit{val} _{79}$ | 1,600 |
-| $[1620,2260)$ | 32 siblings $s _0,\ldots,s _{31}$, starting at leaf level | 640 |
+| $[0,4)$ | Leaf index $e$, big-endian | 4 |
+| $[4,24)$ | Randomizer $R$ | 20 |
+| $[24,1624)$ | 80 chain values $\mathit{val} _0,\ldots,\mathit{val} _{79}$ | 1,600 |
+| $[1624,2264)$ | 32 siblings $s _0,\ldots,s _{31}$, starting at leaf level | 640 |
 
 <a id="alg-verify"></a>
-**Algorithm 3** $\mathsf{Verify}(\mathit{pk},e,m,\sigma)$ ([`Spec.verify`](https://github.com/ethereum/lean-xmss/blob/5856693ec1e5c07dab91dc6ec0325c71898e652d/formal/Scheme/Spec.lean#L199-L206))
+**Algorithm 3** $\mathsf{Verify}(\mathit{pk},m,\sigma)$ ([`Spec.verify`](https://github.com/ethereum/lean-xmss/blob/82b7ec6d37acbf8984e09b7b8d57dd1cf517ea44/formal/Scheme/Spec.lean#L199-L207))
 
-- **Input** — public key $\mathit{pk}$, leaf index $e\in\mathbb{N}$, message $m$ and signature $\sigma$
+- **Input** — public key $\mathit{pk}$, message $m$ and signature $\sigma$
 - **Output** — accept or reject
 
 Verifier rejects if any supplied input has an incorrect length.
 
-1. **Reject** if $|\mathit{pk}|\ne40$, $e\ge2^{32}$, $|m|\ne40$ or $|\sigma|\ne2260$.
-2. Split $\mathit{pk}$ into $\mathit{root}$ and $P$ in that order. Parse $\sigma$ as above, splitting the chain values and siblings into 20-byte chunks.
+1. **Reject** if $|\mathit{pk}|\ne40$, $|m|\ne40$ or $|\sigma|\ne2264$.
+2. Split $\mathit{pk}$ into $P$ and $\mathit{root}$ in that order. Parse $\sigma$ as above: $e\gets\mathrm{BE}^{-1}(\sigma[0..4))$, and the chain values and siblings are split into 20-byte chunks.
 
 Verifier computes the message digest using the supplied randomizer, public key,  message, and leaf index, and then derives the corresponding digits. It rejects if the sum of the digits is not equal to 160.
 
@@ -239,5 +242,5 @@ Using the siblings from the signature, the verifier climbs the tree from the lea
 ![Verifying the rest of the signature](images/verifying-steps-5-11.png)
 </details>
 
-> [`Spec.wotsPkFromSig`](https://github.com/ethereum/lean-xmss/blob/5856693ec1e5c07dab91dc6ec0325c71898e652d/formal/Scheme/Spec.lean#L136-L140) reconstructs the leaf.
-> [`Spec.climb`](https://github.com/ethereum/lean-xmss/blob/5856693ec1e5c07dab91dc6ec0325c71898e652d/formal/Scheme/Spec.lean#L111-L114) computes the root from the leaf and its siblings.
+> [`Spec.wotsPkFromSig`](https://github.com/ethereum/lean-xmss/blob/82b7ec6d37acbf8984e09b7b8d57dd1cf517ea44/formal/Scheme/Spec.lean#L136-L140) reconstructs the leaf.
+> [`Spec.climb`](https://github.com/ethereum/lean-xmss/blob/82b7ec6d37acbf8984e09b7b8d57dd1cf517ea44/formal/Scheme/Spec.lean#L111-L114) computes the root from the leaf and its siblings.
