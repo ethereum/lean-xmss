@@ -1102,6 +1102,7 @@ def verify_corpus_invariants(suites_dict):
     leaf_bit_one = [False] * 32
     ots_openings = {}
     has_nonzero_final_tail = False
+    has_cross_pass = False
 
     for suite in SUITES_ORDER:
         cases = suites_dict[suite]
@@ -1143,6 +1144,7 @@ def verify_corpus_invariants(suites_dict):
                     key_leaf = (rec["public_key"], e)
                     check(key_leaf not in ots_openings, f"accidental OTS reuse at {key_leaf}: {cid} vs {ots_openings.get(key_leaf)}")
                     ots_openings[key_leaf] = cid
+                has_cross_pass |= ds[3] != ds[4]
                 for i, dig in enumerate(ds):
                     valid_arm[i][dig] = True
                 for b in range(32):
@@ -1151,6 +1153,7 @@ def verify_corpus_invariants(suites_dict):
                     has_nonzero_final_tail = True
 
     missing_arms = [(i, d) for i in range(V) for d in range(W) if not valid_arm[i][d]]
+    check(has_cross_pass, "no valid case with different digits 3 and 4")
     check(not missing_arms, f"valid cases missing (chain, digit) arms: {missing_arms[:10]}")
     check(all(leaf_bit_zero) and all(leaf_bit_one), "missing leaf index bit polarity")
     check(has_nonzero_final_tail, "no valid case had nonzero low 96 bits in final root hash")

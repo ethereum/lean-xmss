@@ -33,7 +33,7 @@ contract SemanticMutantsReplayTest is ReplayRunner {
         entries = new MutantEntry[](count);
         uint256 pos = 12;
         for (uint256 i = 0; i < count; i++) {
-            (entries[i].id,, pos) = _readId(data, pos);
+            (entries[i].id, pos) = _readId(data, pos);
             uint16 wLen = _readU16(data, pos);
             pos += 2;
             if (wLen > 0) {

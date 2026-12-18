@@ -13,8 +13,6 @@ interface Vm {
     function envOr(string calldata name, string calldata defaultValue) external view returns (string memory);
     function envOr(string calldata name, uint256 defaultValue) external view returns (uint256);
     function toString(uint256 value) external pure returns (string memory);
-    function toString(bytes32 value) external pure returns (string memory);
-    function toString(address value) external pure returns (string memory);
     function assume(bool condition) external pure;
 }
 

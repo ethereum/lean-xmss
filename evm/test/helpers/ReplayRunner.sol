@@ -50,15 +50,11 @@ abstract contract ReplayRunner is CallRecorder {
         }
     }
 
-    function _readId(bytes memory data, uint256 pos)
-        internal
-        pure
-        returns (string memory id, bytes32 idHash, uint256 nextPos)
-    {
+    function _readId(bytes memory data, uint256 pos) internal pure returns (string memory id, uint256 nextPos) {
         uint16 idLen = _readU16(data, pos);
         require(idLen > 0, "ReplayRunner: empty id");
         bytes memory idBytes = _slice(data, pos + 2, idLen);
-        return (string(idBytes), keccak256(idBytes), pos + 2 + idLen);
+        return (string(idBytes), pos + 2 + idLen);
     }
 
     function _readBlob(bytes memory data, uint256 pos) internal pure returns (bytes memory blob, uint256 nextPos) {
@@ -69,9 +65,9 @@ abstract contract ReplayRunner is CallRecorder {
     function _decodeRecord(bytes memory data, uint256 pos)
         internal
         pure
-        returns (ReplayRecord memory rec, bytes32 idHash, uint256 nextPos)
+        returns (ReplayRecord memory rec, uint256 nextPos)
     {
-        (rec.id, idHash, pos) = _readId(data, pos);
+        (rec.id, pos) = _readId(data, pos);
         require(pos + 10 <= data.length, "ReplayRunner: truncated record header");
         rec.expectedOutcome = uint8(data[pos]);
         rec.pathClass = uint8(data[pos + 1]);
@@ -89,16 +85,10 @@ abstract contract ReplayRunner is CallRecorder {
         require(count > 0, "ReplayRunner: empty batch");
 
         recs = new ReplayRecord[](count);
-        bytes32[] memory seenIds = new bytes32[](count);
         uint256 pos = 12;
 
         for (uint256 i = 0; i < count; i++) {
-            bytes32 idHash;
-            (recs[i], idHash, pos) = _decodeRecord(data, pos);
-            for (uint256 j = 0; j < i; j++) {
-                require(seenIds[j] != idHash, "ReplayRunner: duplicate case id");
-            }
-            seenIds[i] = idHash;
+            (recs[i], pos) = _decodeRecord(data, pos);
         }
         require(pos == data.length, "ReplayRunner: trailing bytes past EOF");
     }
