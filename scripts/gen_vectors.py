@@ -5,7 +5,7 @@
     python3 scripts/gen_vectors.py --verify                         # fast PR check: SHA256SUMS, outcomes, fails, witness predicates, coverage
     python3 scripts/gen_vectors.py --regenerate-check               # verify committed vectors match pinned-counter deterministic generation
     python3 scripts/gen_vectors.py --regenerate-check --from-scratch  # exhaustive from-scratch search determinism check
-    python3 scripts/gen_vectors.py --check-pure-python              # verify evm/xmss.py pure-Python Keccak-256 & SHAKE256 (no pycryptodome)
+    python3 -S scripts/gen_vectors.py --check-pure-python              # verify evm/xmss.py pure-Python Keccak-256 & SHAKE256 (no pycryptodome)
 
 Scheme layout (matching `formal/Scheme/Spec.lean`):
   - `public_key` (40 B): `P (20) || root (20)` (FIPS 205 order)
@@ -22,7 +22,6 @@ import json
 import multiprocessing
 import os
 import re
-import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -122,7 +121,7 @@ def _search_counter(buf, put_field, get_val, target_sum, start_c, max_attempts,
     """Shared bounded counter search over a pre-allocated 124-byte digest buffer."""
     def probe(c):
         put_field(c)
-        d = fast_keccak256(buf)
+        d = fast_keccak256(bytes(buf))
         if digest_sum_fast(d) != target_sum:
             return None
         if require_d0_zero_ends and ((d[0] >> 6) != 0 or (d[19] & 3) != 0):
@@ -236,7 +235,7 @@ def safe_keygen_range(seed, first, last):
 
 
 def safe_sign_with_counter(sk, e, m, pinned_counter=None, max_attempts=2_000_000):
-    """Equivalent to `xmss.sign`, using fast bounded search and returning `(sig, counter)`."""
+    """Build a test signature with a smaller search limit than xmss.sign."""
     S, P, prf, root, first, last, levels, surrogate = sk
     check(len(m) == MSG_LEN and first <= e <= last, f"invalid sign inputs for e={e}")
     r0_int = int.from_bytes(fast_keccak256(prf + P + xmss.FRAME + m + xmss.be32(e))[:N], "big")
@@ -1213,25 +1212,26 @@ def verify_committed():
 
 
 def check_pure_python_sponges():
-    """Runs pure-Python Keccak-256 and SHAKE256 known-answer checks in a fresh subprocess (no pycryptodome)."""
-    code = (
-        "import sys; sys.path.insert(0, 'evm'); import xmss\n"
-        "def chk(c, m):\n"
-        "    if not c: raise RuntimeError(m)\n"
-        "chk(xmss.keccak256(b'').hex() == 'c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470', 'keccak empty')\n"
-        "chk(xmss.keccak256(b'abc').hex() == '4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45', 'keccak abc')\n"
-        "chk(xmss.keccak256(bytes(range(136))).hex() == '7ce759f1ab7f9ce437719970c26b0a66ff11fe3e38e17df89cf5d29c7d7f807e', 'keccak 136')\n"
-        "chk(xmss.shake256(b'', 4).hex() == '46b9dd2b', 'shake empty 4')\n"
-        "chk(xmss.shake256(bytes(range(74)), 52).hex() == "
-        "'611b9e9cd1ba6dfca3119bab36a2eb5cdb1f41b3088e432d783b72bec02da47c8951f9dbe7c93d5b2180e74bb7d1366fd5767e0c', 'shake 74->52')\n"
-        "chk(xmss.shake256(bytes(range(74)), 1600)[-20:].hex() == '5aa5b1babc8e479a092083fbe6149f8e86cec66c', 'shake 74->1600')\n"
-        "print('ok: pure-Python xmss.py Keccak-256 and SHAKE256 known answers verified')\n"
-    )
-    cmd = [sys.executable] + (["-O"] if sys.flags.optimize else []) + ["-c", code]
-    run = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
-    if run.returncode != 0:
-        raise RuntimeError(f"pure-Python sponge check failed:\n{run.stdout}{run.stderr}")
-    print(run.stdout.strip())
+    # Run before enable_fast_hashes replaces the reference sponges.
+    for data, expected in (
+        (b"", "c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470"),
+        (b"abc", "4e03657aea45a94fc7d47ba826c8d667c0d1e6e33a64a036ec44f58fa12d6c45"),
+        (bytes(range(136)), "7ce759f1ab7f9ce437719970c26b0a66ff11fe3e38e17df89cf5d29c7d7f807e"),
+    ):
+        check(xmss.keccak256(data).hex() == expected, f"Keccak {len(data)}")
+    check(xmss.shake256(b"", 4).hex() == "46b9dd2b", "SHAKE empty")
+    data = bytes(range(74))
+    check(xmss.shake256(data, 52).hex() ==
+          "611b9e9cd1ba6dfca3119bab36a2eb5cdb1f41b3088e432d783b72be"
+          "c02da47c8951f9dbe7c93d5b2180e74bb7d1366fd5767e0c", "SHAKE 52")
+    check(xmss.shake256(data, 1600)[-20:].hex() ==
+          "5aa5b1babc8e479a092083fbe6149f8e86cec66c", "SHAKE 1600")
+
+    # The second probe must not include the first probe's sponge padding.
+    _, _, counter = search_randomizer(
+        bytes(N), bytes(N), 0, bytes(MSG_LEN), 0, 127, max_attempts=2)
+    check(counter == 1, "wrong second probe")
+    print("ok: reference sponges and counter search")
 
 
 def main():
@@ -1239,7 +1239,7 @@ def main():
     p.add_argument("--verify", action="store_true", help="Fast verification of committed vectors and SHA256SUMS")
     p.add_argument("--regenerate-check", action="store_true", help="Regenerate and diff byte-for-byte against committed files")
     p.add_argument("--from-scratch", action="store_true", help="Ignore pinned counters and search from scratch")
-    p.add_argument("--check-pure-python", action="store_true", help="Check pure-Python Keccak-256 and SHAKE256 in a fresh process")
+    p.add_argument("--check-pure-python", action="store_true", help="Check pure-Python Keccak-256 and SHAKE256 before enabling fast hashes")
     args = p.parse_args()
 
     if args.check_pure_python:

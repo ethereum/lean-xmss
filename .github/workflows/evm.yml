@@ -40,7 +40,7 @@ jobs:
           python3 scripts/scheme.py
           (cd vectors && sha256sum -c SHA256SUMS)
           python3 scripts/gen_vectors.py --regenerate-check
-          python3 scripts/gen_vectors.py --check-pure-python
+          python3 -S scripts/gen_vectors.py --check-pure-python
           python3 -O scripts/gen_vectors.py --check-pure-python
 
   foundry-tests:
