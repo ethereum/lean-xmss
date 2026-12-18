@@ -39,8 +39,8 @@ theorem decMessage_injective : Function.Injective decMessage := fun a b h ↦ by
   rw [encMessage_decMessage, encMessage_decMessage] at h'
   exact Vector.toList_inj.mp h'
 
-theorem decIndex_injective : Function.Injective decIndex := fun _ _ h ↦
-  Fin.ext (congrArg Fin.val h)
+theorem decIndex_injective {b : Fin (H + 1)} : Function.Injective (decIndex (b := b)) :=
+  fun _ _ h ↦ Fin.ext (by simpa [decIndex] using congrArg Fin.val h)
 
 /-- `c` hash values of `c * N` bytes, encoded again, are these bytes. -/
 theorem flatMap_decDigest {c : ℕ} {l : Bytes} (hl : l.length = c * N) :

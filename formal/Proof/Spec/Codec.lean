@@ -43,8 +43,12 @@ def decMessage (m : Vector UInt8 MSG_LEN) : Message := ofBytes 40 m.toList
 /-- The proofs' message as its 40 bytes. -/
 def encMessage (m : Message) : Bytes := le 40 m.toNat
 
-/-- A leaf index as the proofs' leaf index. -/
-def decIndex (e : Fin (2 ^ H)) : LeafIndex := ⟨e.val, e.isLt⟩
+/-- The pruning of `scheme b`: the proofs' key signs at the leaf indices below `2^b`. -/
+@[reducible] def pruning (b : Fin (H + 1)) : Pruning := ⟨b.val, Nat.le_of_lt_succ b.isLt⟩
+
+/-- A leaf index below `2^b` as the proofs' leaf index. -/
+def decIndex {b : Fin (H + 1)} (e : Fin (2 ^ b.val)) : LeafIndex :=
+  ⟨e.val, lt_of_lt_of_le e.isLt (Nat.pow_le_pow_right (by norm_num) (Nat.le_of_lt_succ b.isLt))⟩
 
 /-- A randomizer as its 20 bytes, big-endian. -/
 def encRandomizer (r : Randomizer) : Bytes := be N r.toNat

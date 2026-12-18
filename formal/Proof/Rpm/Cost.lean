@@ -77,18 +77,27 @@ theorem foldPath_cost (node : ℕ → ℕ → leanXMSS.HashSig.HashInput → Ora
     · exact h _ _ _ _
     · exact h _ _ _ _
 
-theorem buildTree_cost (leaf : ℕ → OracleComp spec leanXMSS.HashSig.Digest)
+theorem buildTree_cost (kept : ℕ) (surrogate : ℕ → OracleComp spec leanXMSS.HashSig.Digest)
+    (leaf : ℕ → OracleComp spec leanXMSS.HashSig.Digest)
     (node : ℕ → ℕ → leanXMSS.HashSig.HashInput → OracleComp spec leanXMSS.HashSig.Digest) (a b : ℕ)
-    (hl : ∀ i, QueryCostAtMost (leaf i) w a)
+    (hs : ∀ l, QueryCostAtMost (surrogate l) w a) (hl : ∀ i, QueryCostAtMost (leaf i) w a)
     (hn : ∀ l j left right, QueryCostAtMost (node l j (leanXMSS.HashSig.OverPermutation.nodePayload left right)) w b) :
-    ∀ l j, QueryCostAtMost (leanXMSS.HashSig.OverPermutation.buildTree leaf node l j) w (2 ^ l * a + (2 ^ l - 1) * b)
+    ∀ l j, QueryCostAtMost (leanXMSS.HashSig.OverPermutation.buildTree kept surrogate leaf node l j) w
+      (2 ^ l * a + (2 ^ l - 1) * b)
   | 0, j => by
     simp only [leanXMSS.HashSig.OverPermutation.buildTree]
-    simpa using hl j
+    split
+    · simpa using hs 0
+    · simpa using hl j
   | l + 1, j => by
     simp only [leanXMSS.HashSig.OverPermutation.buildTree]
-    refine ((buildTree_cost leaf node a b hl hn l (2 * j)).bind fun _ ↦
-      (buildTree_cost leaf node a b hl hn l (2 * j + 1)).bind fun _ ↦ hn l j _ _).mono ?_
+    split
+    · refine (hs (l + 1)).mono ?_
+      have hp : 1 ≤ 2 ^ (l + 1) := Nat.one_le_two_pow
+      nlinarith
+    refine ((buildTree_cost kept surrogate leaf node a b hs hl hn l (2 * j)).bind fun _ ↦
+      (buildTree_cost kept surrogate leaf node a b hs hl hn l (2 * j + 1)).bind fun _ ↦
+        hn l j _ _).mono ?_
     have hp : 1 ≤ 2 ^ l := Nat.one_le_two_pow
     rw [pow_succ]
     have e1 : (2 ^ l * 2 - 1) * b = (2 ^ l - 1) * b + (2 ^ l - 1) * b + b := by
@@ -229,9 +238,12 @@ namespace KeyGenerationAndSigning
 
 open leanXMSS.Generic.Verification leanXMSS.Generic.KeyGenerationAndSigning
 
+variable [Pruning]
+
 /-- The calls of a one-time key's secrets: one SHAKE256 call. -/
 def otsSecretsCost : ℕ := 12
 
+omit [Pruning] in
 theorem otsSecrets_cost (parameter : PublicParameter) (key : LeafIndex) (seed : MasterSeed) :
     QueryCostAtMost (otsSecrets queryPermutation parameter key seed) permutationCallCost
       otsSecretsCost := by
@@ -243,6 +255,7 @@ theorem otsSecrets_cost (parameter : PublicParameter) (key : LeafIndex) (seed : 
 /-- The calls of a one-time public key. -/
 def oneTimePublicKeyCost : ℕ := otsSecretsCost + chainCount * (3 * thCost)
 
+omit [Pruning] in
 theorem oneTimePublicKey_cost (parameter : PublicParameter) (key : LeafIndex) (seed : MasterSeed) :
     QueryCostAtMost (oneTimePublicKey queryPermutation parameter key seed)
       permutationCallCost oneTimePublicKeyCost := by
@@ -254,6 +267,7 @@ theorem oneTimePublicKey_cost (parameter : PublicParameter) (key : LeafIndex) (s
 /-- The calls of opening a one-time key once its digest is found. -/
 def openCost : ℕ := otsSecretsCost + chainCount * (3 * thCost)
 
+omit [Pruning] in
 theorem otsSignFrom_cost (parameter : PublicParameter) (root : Digest) (key : LeafIndex)
     (seed : MasterSeed) (message : Message) (randomizerBase : Randomizer) :
     ∀ attempts trial, QueryCostAtMost
@@ -280,6 +294,7 @@ theorem otsSignFrom_cost (parameter : PublicParameter) (root : Digest) (key : Le
 /-- The calls of a one-time signature: the randomizer base, the grinding at its cap, the opening. -/
 def otsSignCost : ℕ := 1 + (randomizerAttemptLimit + openCost)
 
+omit [Pruning] in
 theorem otsSign_cost (parameter : PublicParameter) (prfKey : PrfKey) (root : Digest)
     (key : LeafIndex) (seed : MasterSeed) (message : Message) :
     QueryCostAtMost (otsSign queryPermutation parameter prfKey root key seed message)
@@ -298,7 +313,11 @@ theorem treeNode_cost (parameter : PublicParameter) (seed : MasterSeed)
     QueryCostAtMost (treeNode queryPermutation parameter seed level index)
       permutationCallCost treeNodeCost := by
   unfold treeNode
-  refine (buildTree_cost _ _ (oneTimePublicKeyCost + thCost) thCost
+  refine (buildTree_cost _ _ _ _ (oneTimePublicKeyCost + thCost) thCost
+    (fun _ ↦ ((xofHash_cost _ _ (by
+      simp [surrogateInput, thInput, hasherInput, addressBytes, littleEndianBytes,
+        bigEndianBytes])).bind fun _ ↦ isWeightBound_pure _ _ 0).mono (by
+          simp [oneTimePublicKeyCost, otsSecretsCost, thCost]))
     (fun _ ↦ (oneTimePublicKey_cost _ _ _).bind fun _ ↦ Verification.leafHash_cost _ _ _)
     (fun _ _ _ _ ↦ th_cost _ _ _ (by simp [nodePayload, littleEndianBytes])) level index).mono ?_
   have hp : 2 ^ level ≤ 2 ^ logLifetime := Nat.pow_le_pow_right (by norm_num) hl
@@ -332,6 +351,8 @@ theorem sign_cost (secretKey : SecretKey) (leafIndex : LeafIndex) (message : Mes
     QueryCostAtMost (sign queryPermutation secretKey leafIndex message) permutationCallCost
       signCost := by
   unfold sign
+  split
+  · exact (isWeightBound_pure _ _ _).mono (Nat.zero_le _)
   refine ((otsSign_cost _ _ _ _ _ _).bind fun o ↦ ?_).mono (Q := otsSignCost + treePathCost) le_rfl
   rcases o with _ | ⟨_, _⟩
   · exact (isWeightBound_pure _ _ _).mono (Nat.zero_le _)
@@ -341,6 +362,8 @@ theorem sign_cost (secretKey : SecretKey) (leafIndex : LeafIndex) (message : Mes
 end KeyGenerationAndSigning
 
 open KeyGenerationAndSigning Verification
+
+variable [Pruning]
 
 /-- The proofs' key generation (`leanXMSS.Generic.RandomPermutationModel.sufCmaScheme`). -/
 theorem sufCmaScheme_generateKeys_cost (seed : MasterSeed) :

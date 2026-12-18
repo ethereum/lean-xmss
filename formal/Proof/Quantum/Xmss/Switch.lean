@@ -315,9 +315,9 @@ private theorem sign_eq_midSign (π : Equiv.Perm KeccakState) (S P prf root : By
     (upper : List (List Bytes)) (starts : Idx → Fin V → Word) (e : Idx) (m : Msg)
     (hwots : Spec.runFixed π (Spec.wotsSecrets P S e.val) =
       List.ofFn fun i : Fin V ↦ (starts e i).toList)
-    (hpath : Spec.runFixed π (Spec.path ⟨S, P, prf, root, upper⟩ e.val) =
+    (hpath : Spec.runFixed π (Spec.path ⟨S, P, prf, root, H, upper⟩ e.val) =
       Spec.runFixed π (pathFromStarts P upper starts e.val)) :
-    Spec.runFixed π (Spec.sign ⟨S, P, prf, root, upper⟩ e.val m.toList) =
+    Spec.runFixed π (Spec.sign ⟨S, P, prf, root, H, upper⟩ e.val m.toList) =
       Spec.runFixed π (midSign P prf root upper starts e m) := by
   unfold Spec.sign midSign
   have hm : ¬(m.toList.length ≠ MSG_LEN ∨ 2 ^ H ≤ e.val) := by
@@ -332,6 +332,53 @@ private theorem sign_eq_midSign (π : Equiv.Perm KeccakState) (S P prf root : By
     refine runFixed_bind_congr π _ fun vals ↦ ?_
     rw [Spec.runFixed_bind, Spec.runFixed_bind, hpath]
 
+private theorem runFixed_merkle_top_eq (π : Equiv.Perm KeccakState)
+    (node : ℕ → ℕ → Bytes → Spec.Perm Bytes) (first : ℕ) (leaves : List Bytes) :
+    ∀ height : ℕ,
+      let kept := Spec.runFixed π (Spec.merkle node first height leaves)
+      kept.length = height + 1 ∧ kept.getLastD [] = kept.getD height [] ∧
+        (kept.getD height []).length = leaves.length / 2 ^ height
+  | 0 => by
+      simp [Spec.merkle, Spec.runFixed_pure]
+  | height + 1 => by
+      have ih := runFixed_merkle_top_eq π node first leaves height
+      have hlen_mapM : ∀ {α β : Type} (l : List α) (f : α → Spec.Perm β),
+          (Spec.runFixed π (l.mapM f)).length = l.length := by
+        intro α β l f
+        induction l with
+        | nil => rfl
+        | cons a rest ihr =>
+            simp only [List.mapM_cons, Spec.runFixed_bind, Spec.runFixed_pure, List.length_cons, ihr]
+      simp only [Spec.merkle, Spec.runFixed_bind, Spec.runFixed_pure]
+      set levels := Spec.runFixed π (Spec.merkle node first height leaves)
+      set high := Spec.runFixed π ((List.range ((levels.getLastD []).length / 2)).mapM fun j ↦
+        node (height + 1) (first / 2 ^ (height + 1) + j)
+          ((levels.getLastD []).getD (2 * j) [] ++ (levels.getLastD []).getD (2 * j + 1) []))
+      have hget : (levels ++ [high]).getD (height + 1) [] = high := by
+        rw [List.getD_eq_getElem _ _ (by simp [ih.1]),
+          List.getElem_append_right (by omega)]
+        simp [ih.1]
+      have hlast : (levels ++ [high]).getLastD [] = high := by
+        cases levels <;> simp [List.getLastD]
+      refine ⟨by simp [ih.1], by rw [hlast, hget], ?_⟩
+      rw [hget, hlen_mapM, List.length_range, ih.2.1, ih.2.2, Nat.div_div_eq_div_mul, ← pow_succ]
+
+private theorem dropLast_append_top_eq {n : ℕ} (kept : List (List Bytes))
+    (hlen : kept.length = n + 1) (htop : (kept.getD n []).length = 1) :
+    kept.dropLast ++ [[(kept.getD n []).getD 0 []]] = kept := by
+  have hne : kept ≠ [] := by intro h; simp [h] at hlen
+  have hlast : kept.getLast hne = kept.getD n [] := by
+    rw [List.getLast_eq_getElem, List.getD_eq_getElem _ _ (by omega)]
+    congr 1; omega
+  have hsing : kept.getD n [] = [(kept.getD n []).getD 0 []] := by
+    generalize h : kept.getD n [] = top at htop ⊢
+    rcases top with _ | ⟨x, xs⟩
+    · simp at htop
+    · cases xs with
+      | nil => rfl
+      | cons _ _ => simp at htop
+  rw [← hsing, ← hlast, List.dropLast_append_getLast hne]
+
 private theorem keygen_eq_treeFromStarts (π : Equiv.Perm KeccakState) (S P prf : Bytes)
     (starts : Idx → Fin V → Word)
     (hkeys : let o := Spec.runFixed π (Spec.shake256 (TAG ++ List.replicate 4 0 ++ be 4 0 ++
@@ -340,9 +387,9 @@ private theorem keygen_eq_treeFromStarts (π : Equiv.Perm KeccakState) (S P prf 
     (hwotsPk : ∀ e : Idx,
       Spec.runFixed π (Spec.wotsPk P S e.val) =
         Spec.runFixed π (wotsPkFromStarts P (starts e) e.val)) :
-    Spec.runFixed π (Spec.keygen S) =
+    Spec.runFixed π (Spec.keygen S H) =
       let t := Spec.runFixed π (treeFromStarts P starts)
-      (P ++ t.1, ⟨S, P, prf, t.1, t.2⟩) := by
+      (P ++ t.1, ⟨S, P, prf, t.1, H, t.2⟩) := by
   have hleaves : Spec.runFixed π ((List.range (2 ^ H)).mapM fun e ↦ Spec.wotsPk P S e) =
       Spec.runFixed π ((List.finRange (2 ^ H)).mapM fun e : Idx ↦
         wotsPkFromStarts P (starts e) e.val) := by
@@ -359,18 +406,40 @@ private theorem keygen_eq_treeFromStarts (π : Equiv.Perm KeccakState) (S P prf 
       | cons a rest ih =>
           simp only [List.mapM_cons, Spec.runFixed_bind, Spec.runFixed_pure, hwotsPk a, ih]
     exact hmap _
+  have hleaves_len : (Spec.runFixed π ((List.finRange (2 ^ H)).mapM fun e : Idx ↦
+      wotsPkFromStarts P (starts e) e.val)).length = 2 ^ H := by
+    have hlen_mapM : ∀ {α β : Type} (l : List α) (f : α → Spec.Perm β),
+        (Spec.runFixed π (l.mapM f)).length = l.length := by
+      intro α β l f
+      induction l with
+      | nil => rfl
+      | cons a rest ih =>
+          simp only [List.mapM_cons, Spec.runFixed_bind, Spec.runFixed_pure, List.length_cons, ih]
+    rw [hlen_mapM, List.length_finRange]
   unfold Spec.keygen treeFromStarts
   rw [Spec.runFixed_bind]
   dsimp only
   rw [hkeys.1, hkeys.2, Spec.runFixed_bind, Spec.runFixed_bind, hleaves]
-  rw [Spec.runFixed_bind, Spec.runFixed_bind, Spec.runFixed_pure, Spec.runFixed_pure]
+  set ls := Spec.runFixed π ((List.finRange (2 ^ H)).mapM fun e : Idx ↦
+    wotsPkFromStarts P (starts e) e.val)
+  rw [Spec.runFixed_bind, Spec.runFixed_bind]
+  set kept := Spec.runFixed π (Spec.merkle (Spec.treeNode P) 0 H ls)
+  have htop := runFixed_merkle_top_eq π (Spec.treeNode P) 0 ls H
+  have hlevels : kept.dropLast ++ [[(kept.getD H []).getD 0 []]] = kept :=
+    dropLast_append_top_eq kept htop.1 (by rw [htop.2.2, hleaves_len, Nat.div_self (by positivity)])
+  have hsub : H - H = 0 := Nat.sub_self H
+  have hmin : min CACHED H = CACHED := by decide
+  rw [hsub, Spec.spine, Spec.runFixed_bind, Spec.runFixed_pure, Spec.runFixed_pure,
+    Spec.runFixed_pure]
+  dsimp only
+  rw [hlevels, hmin]
 
 private theorem path_eq_pathFromStarts (π : Equiv.Perm KeccakState) (S P prf root : Bytes)
     (upper : List (List Bytes)) (starts : Idx → Fin V → Word) (e : Idx)
     (hwotsPk : ∀ e' : Idx,
       Spec.runFixed π (Spec.wotsPk P S e'.val) =
         Spec.runFixed π (wotsPkFromStarts P (starts e') e'.val)) :
-    Spec.runFixed π (Spec.path ⟨S, P, prf, root, upper⟩ e.val) =
+    Spec.runFixed π (Spec.path ⟨S, P, prf, root, H, upper⟩ e.val) =
       Spec.runFixed π (pathFromStarts P upper starts e.val) := by
   have hmap : ∀ l : List ℕ, (∀ j ∈ l, e.val / 2 ^ CACHED * 2 ^ CACHED + j < 2 ^ H) →
       Spec.runFixed π (l.mapM fun j ↦
@@ -404,7 +473,8 @@ private theorem path_eq_pathFromStarts (π : Equiv.Perm KeccakState) (S P prf ro
       _ = 2 ^ H := hdiv.symm
   unfold Spec.path pathFromStarts
   dsimp only
-  rw [Spec.runFixed_bind, Spec.runFixed_bind, hl, Spec.runFixed_bind, Spec.runFixed_bind]
+  rw [show min CACHED H = CACHED by decide,
+    Spec.runFixed_bind, Spec.runFixed_bind, hl, Spec.runFixed_bind, Spec.runFixed_bind]
 
 /-- Agreement of `permHonest` with `midHonest ∘ extractMid` under `Fits (shakeSource S v) v π`. -/
 theorem shakeSource_agree {n : ℕ} (S : Fin n → Seed) (v : ShakeIdx n → KeccakState)
@@ -506,10 +576,10 @@ theorem shakeSource_agree {n : ℕ} (S : Fin n → Seed) (v : ShakeIdx n → Kec
     unfold Spec.wotsPk wotsPkFromStarts
     simp only [Spec.runFixed_bind, hwots u e]
   have hkeygen (u : Fin n) :
-      Spec.runFixed π (Spec.keygen (S u).toList) =
+      Spec.runFixed π (Spec.keygen (S u).toList H) =
       let k := extractMid (project rateEquiv v)
       let t := Spec.runFixed π (treeFromStarts (k.1 u).toList (k.2.2 u))
-      ((k.1 u).toList ++ t.1, ⟨(S u).toList, (k.1 u).toList, (k.2.1 u).toList, t.1, t.2⟩) :=
+      ((k.1 u).toList ++ t.1, ⟨(S u).toList, (k.1 u).toList, (k.2.1 u).toList, t.1, H, t.2⟩) :=
     keygen_eq_treeFromStarts π (S u).toList
       (keyP (project rateEquiv v (u, none))).toList
       (keyPrf (project rateEquiv v (u, none))).toList
@@ -517,9 +587,9 @@ theorem shakeSource_agree {n : ℕ} (S : Fin n → Seed) (v : ShakeIdx n → Kec
       (hkeys u) (hwotsPk u)
   refine honest_ext ?_ ?_ ?_
   · funext u
-    simp only [permHonest, midHonest, Spec.scheme, hkeygen u]
+    simp only [permHonest, midHonest, Spec.scheme, Fin.val_last, hkeygen u]
   · funext u ⟨e, m⟩
-    simp only [permHonest, midHonest, Spec.scheme, hkeygen u]
+    simp only [permHonest, midHonest, Spec.scheme, Fin.val_last, hkeygen u]
     exact sign_eq_midSign π (S u).toList
       ((extractMid (project rateEquiv v)).1 u).toList
       ((extractMid (project rateEquiv v)).2.1 u).toList
@@ -538,7 +608,7 @@ theorem shakeSource_agree {n : ℕ} (S : Fin n → Seed) (v : ShakeIdx n → Kec
           ((extractMid (project rateEquiv v)).2.2 u))).2
         ((extractMid (project rateEquiv v)).2.2 u) e (hwotsPk u))
   · funext u m sig
-    simp only [permHonest, midHonest, Spec.scheme, hkeygen u]
+    simp only [permHonest, midHonest, Spec.scheme, Fin.val_last, hkeygen u]
 
 /-- Collision bound `β₁` for Hop 1 (`SHAKE256`). -/
 noncomputable def shakeCollBound (n : ℕ) : ℝ≥0∞ :=

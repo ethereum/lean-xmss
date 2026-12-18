@@ -108,21 +108,24 @@ private theorem run_fixed (P : ℕ) (σ : Equiv.Perm KeccakState) {α : Type}
 
 theorem run_generate (P : ℕ) (σ : Equiv.Perm KeccakState) (s : Seed) {B : QReg} :
     (Model.Quantum.permutationRuntime P σ).run₂ .instruments
-        (Model.Quantum.runClassical (width := P) (B := B) (Spec.scheme.generateKeys s)) =
-      SubInstrument.pure (Spec.runFixed σ (Spec.scheme.generateKeys s)) :=
-  run_fixed P σ _ (Spec.fixed_keygen (answers_fixedProbImpl σ) s.toList)
+        (Model.Quantum.runClassical (width := P) (B := B)
+          ((Spec.scheme (Fin.last H)).generateKeys s)) =
+      SubInstrument.pure (Spec.runFixed σ ((Spec.scheme (Fin.last H)).generateKeys s)) :=
+  run_fixed P σ _ (Spec.fixed_keygen (answers_fixedProbImpl σ) s.toList H)
 
 theorem run_sign (P : ℕ) (σ : Equiv.Perm KeccakState) (sk : SecretKey) (r : Req) {B : QReg} :
     (Model.Quantum.permutationRuntime P σ).run₂ .instruments
-        (Model.Quantum.runClassical (width := P) (B := B) (Spec.scheme.sign sk r.1 r.2)) =
-      SubInstrument.pure (Spec.runFixed σ (Spec.scheme.sign sk r.1 r.2)) :=
+        (Model.Quantum.runClassical (width := P) (B := B)
+          ((Spec.scheme (Fin.last H)).sign sk r.1 r.2)) =
+      SubInstrument.pure (Spec.runFixed σ ((Spec.scheme (Fin.last H)).sign sk r.1 r.2)) :=
   run_fixed P σ _ (Spec.fixed_sign (answers_fixedProbImpl σ) sk r.1 r.2.toList)
 
 theorem run_verify (P : ℕ) (σ : Equiv.Perm KeccakState) (pk : PK) (m : Msg) (sig : Bytes)
     {B : QReg} :
     (Model.Quantum.permutationRuntime P σ).run₂ .instruments
-        (Model.Quantum.runClassical (width := P) (B := B) (Spec.scheme.verify pk m sig)) =
-      SubInstrument.pure (Spec.runFixed σ (Spec.scheme.verify pk m sig)) :=
+        (Model.Quantum.runClassical (width := P) (B := B)
+          ((Spec.scheme (Fin.last H)).verify pk m sig)) =
+      SubInstrument.pure (Spec.runFixed σ ((Spec.scheme (Fin.last H)).verify pk m sig)) :=
   run_fixed P σ _ (Spec.fixed_verify (answers_fixedProbImpl σ) pk m.toList sig)
 
 end HonestCalls
@@ -135,12 +138,13 @@ private theorem seed_bind {P : ℕ} {β : Type} (σ : Equiv.Perm KeccakState)
     (k : Seed → Model.Quantum.QuantumOracleComp (Model.Quantum.QuantumRandomPermutationOracles P) β)
     [MeasurableSpace β] (E : Set β) (hE : MeasurableSet E) :
     (Model.Quantum.permutationRuntime P σ).evalDist₂ .instruments
-        ((Model.Quantum.runProb Spec.scheme.sampleSeed).bind k) (SubState.basis ()) E =
+        ((Model.Quantum.runProb (Spec.scheme (Fin.last H)).sampleSeed).bind k) (SubState.basis ()) E =
       avg (fun z ↦ (Model.Quantum.permutationRuntime P σ).evalDist₂ .instruments
         (k z) (SubState.basis ()) E) := by
   have coin (z : Seed) :
       ((Model.Quantum.permutationRuntime P σ).run₂ .instruments
-        (Model.Quantum.runProb (B := Model.Quantum.UnitRegister) Spec.scheme.sampleSeed)).branch z =
+        (Model.Quantum.runProb (B := Model.Quantum.UnitRegister)
+          (Spec.scheme (Fin.last H)).sampleSeed)).branch z =
         (((Fintype.card Seed : ℝ≥0∞)⁻¹).toReal : ℂ) • LinearMap.id := by
     have h := branch_run₂_toQuantumAt_coinImpl (Model.Quantum.permutationRuntime P σ)
       (B := Model.Quantum.UnitRegister) ($ᵗ Seed) z
@@ -169,7 +173,7 @@ theorem seed_vector {n P : ℕ} {α β : Type} (σ : Equiv.Perm KeccakState)
     letI : MeasurableSpace β := ⊤
     (Model.Quantum.permutationRuntime P σ).evalDist₂ .instruments
         ((QComp.pi fun _ : Fin n ↦ do
-          let z ← Model.Quantum.runProb Spec.scheme.sampleSeed
+          let z ← Model.Quantum.runProb (Spec.scheme (Fin.last H)).sampleSeed
           g z).bind k) (SubState.basis ()) E =
       avg (fun seeds : Fin n → Seed ↦ (Model.Quantum.permutationRuntime P σ).evalDist₂ .instruments
         (k (fun i ↦ f (seeds i))) (SubState.basis ()) E) := by
@@ -351,13 +355,13 @@ private theorem bind_sign_step {A E : QReg} {α : Type} (e : A ≃ U × E) (answ
 
 private theorem translate_record (w : PermWorld n) :
     let h := permHonest n w
-    let sk := fun u ↦ (Spec.runFixed w.1 (Spec.scheme.generateKeys (w.2 u))).2
+    let sk := fun u ↦ (Spec.runFixed w.1 ((Spec.scheme (Fin.last H)).generateKeys (w.2 u))).2
     ∀ {A : QReg}
       (x : QComp (Model.Quantum.QuantumPermutationOracles P +
         Model.Quantum.SigningOracle n Idx Msg Bytes) A U (Forgery n))
       (log : Log n) (calls : ℕ),
       (Model.Quantum.permutationRuntime P w.1).run₂ .instruments
-          ((Model.Quantum.runAdversary.go Spec.scheme sk x log calls).map pack) =
+          ((Model.Quantum.runAdversary.go (Spec.scheme (Fin.last H)) sk x log calls).map pack) =
         (runtimeOf (unitaryOracle (rpmCAct P w.1)) h.sign).run₂ .instruments
           (record x log calls) := by
   intro h sk A x log calls
@@ -369,7 +373,7 @@ private theorem translate_record (w : PermWorld n) :
       let R := Model.Quantum.permutationRuntime P w.1
       let T := runtimeOf (unitaryOracle (rpmCAct P w.1)) h.sign
       let next (b : _) (l : Log n) (d : ℕ) :=
-        (Model.Quantum.runAdversary.go Spec.scheme sk (k b) l d).map pack
+        (Model.Quantum.runAdversary.go (Spec.scheme (Fin.last H)) sk (k b) l d).map pack
       rcases c with op | ⟨i | m, E, e⟩
       · refine (R.run₂_primBind .instruments op (fun b ↦ next ⟨b⟩ log calls)).trans ?_
         refine Eq.trans ?_
@@ -389,7 +393,7 @@ private theorem translate_record (w : PermWorld n) :
       · let answer := h.sign m.1 m.2
         have hs : R.run₂ .instruments
             (Model.Quantum.runClassical (width := P) (B := A)
-              (Spec.scheme.sign (sk m.1) m.2.1 m.2.2)) =
+              ((Spec.scheme (Fin.last H)).sign (sk m.1) m.2.1 m.2.2)) =
             SubInstrument.pure answer := run_sign P w.1 (sk m.1) m.2
         have step : T.queryStep (.sign m.1 m.2) E e =
             ((SubInstrument.relabel e).frame Unit).bind fun _ ↦ SubInstrument.pure answer :=
@@ -415,9 +419,9 @@ theorem run_eq (w : PermWorld n) (a : Model.Quantum.Adversary n P PK Idx Msg Byt
     (E : Set (Output n × ℕ × ℕ)) :
     letI : MeasurableSpace (Run n) := ⊤
     let h := permHonest n w
-    let sk := fun u ↦ (Spec.runFixed w.1 (Spec.scheme.generateKeys (w.2 u))).2
-    (Model.Quantum.permutationRuntime P w.1).evalDist₂ .instruments
-        (Model.Quantum.runAdversary Spec.scheme sk (a h.pk))
+    let sk := fun u ↦ (Spec.runFixed w.1 ((Spec.scheme (Fin.last H)).generateKeys (w.2 u))).2
+    (Model.Quantum.permutationRuntime P w.1).evalDist₂ (α := Run n) .instruments
+        (Model.Quantum.runAdversary (Spec.scheme (Fin.last H)) sk (a h.pk))
         (SubState.basis ()) (pack ⁻¹' E) =
       countLawOf (unitaryOracle (rpmCAct P w.1)) h (translate a) E := by
   let : MeasurableSpace (Run n) := ⊤
@@ -427,11 +431,11 @@ theorem run_eq (w : PermWorld n) (a : Model.Quantum.Adversary n P PK Idx Msg Byt
   have hr := translate_record (P := P) w (a h.pk) [] 0
   have hmap : (DSubInstrument.outcomeMeasure
       ((Model.Quantum.permutationRuntime P w.1).run₂ .instruments
-        ((Model.Quantum.runAdversary Spec.scheme sk (a h.pk)).map pack))
+        ((Model.Quantum.runAdversary (Spec.scheme (Fin.last H)) sk (a h.pk)).map pack))
       ((SubState.basis ()).prod (Model.Quantum.permutationRuntime P w.1).init)) E =
       (DSubInstrument.outcomeMeasure
-        ((Model.Quantum.permutationRuntime P w.1).run₂ .instruments
-          (Model.Quantum.runAdversary Spec.scheme sk (a h.pk)))
+        ((Model.Quantum.permutationRuntime P w.1).run₂ (α := Run n) .instruments
+          (Model.Quantum.runAdversary (Spec.scheme (Fin.last H)) sk (a h.pk)))
         ((SubState.basis ()).prod (Model.Quantum.permutationRuntime P w.1).init))
       (pack ⁻¹' E) := by
     rw [QuantumRuntime.run₂_map,
@@ -450,7 +454,8 @@ private theorem event_eq {n P : ℕ}
     (E : Set Model.Quantum.GameResult)
     (F : Honest n → Set (Output n × ℕ × ℕ))
     (hEF : ∀ h r, judge h r ∈ E ↔ pack r ∈ F h) :
-    Model.Quantum.runWithRandomPermutation P (Model.Quantum.forgeryGame Spec.scheme P a) E =
+    Model.Quantum.runWithRandomPermutation P
+        (Model.Quantum.forgeryGame (Spec.scheme (Fin.last H)) P a) E =
       avg fun w : PermWorld n ↦
         countLawOf (unitaryOracle (rpmCAct P w.1)) (permHonest n w) (translate a)
           (F (permHonest n w)) := by
@@ -459,19 +464,19 @@ private theorem event_eq {n P : ℕ}
   let : MeasurableSpace (Run n) := ⊤
   change avg (fun σ : Equiv.Perm KeccakState ↦
     (Model.Quantum.permutationRuntime P σ).evalDist₂ .instruments
-      (Model.Quantum.forgeryGame Spec.scheme P a) (SubState.basis ()) E) = _
+      (Model.Quantum.forgeryGame (Spec.scheme (Fin.last H)) P a) (SubState.basis ()) E) = _
   refine avg_congr fun σ ↦ ?_
   rw [Model.Quantum.forgeryGame, QuantumComp₂.bind_eq]
   rw [seed_vector (n := n) (P := P) σ
-    (fun z ↦ Model.Quantum.runClassical (Spec.scheme.generateKeys z))
-    (fun z ↦ Spec.runFixed σ (Spec.scheme.generateKeys z))
+    (fun z ↦ Model.Quantum.runClassical ((Spec.scheme (Fin.last H)).generateKeys z))
+    (fun z ↦ Spec.runFixed σ ((Spec.scheme (Fin.last H)).generateKeys z))
     (fun z ↦ run_generate P σ z)]
   refine avg_congr fun z ↦ ?_
   let h := permHonest n (σ, z)
-  let sk := fun u ↦ (Spec.runFixed σ (Spec.scheme.generateKeys (z u))).2
+  let sk := fun u ↦ (Spec.runFixed σ ((Spec.scheme (Fin.last H)).generateKeys (z u))).2
   have hrun : (Model.Quantum.permutationRuntime P σ).evalDist₂ .instruments
-      ((Model.Quantum.runAdversary Spec.scheme sk (a h.pk)).bind fun r ↦
-        (Model.Quantum.runClassical (Spec.scheme.verify (h.pk r.1.1) r.1.2.1 r.1.2.2)).bind
+      ((Model.Quantum.runAdversary (Spec.scheme (Fin.last H)) sk (a h.pk)).bind fun r ↦
+        (Model.Quantum.runClassical ((Spec.scheme (Fin.last H)).verify (h.pk r.1.1) r.1.2.1 r.1.2.2)).bind
           fun verified ↦
             QuantumComp₂.pure
               { won := verified && decide (Model.Quantum.NoTargetIndexReused r.1.1 r.2.1) &&
@@ -482,7 +487,7 @@ private theorem event_eq {n P : ℕ}
                   | .sign => r.2.1.length })
       (SubState.basis ()) E =
       (Model.Quantum.permutationRuntime P σ).evalDist₂ .instruments
-        ((Model.Quantum.runAdversary Spec.scheme sk (a h.pk)).map (judge h))
+        ((Model.Quantum.runAdversary (Spec.scheme (Fin.last H)) sk (a h.pk)).map (judge h))
         (SubState.basis ()) E := by
     simp only [QuantumRuntime.evalDist₂, QuantumRuntime.run₂_bind,
       run_verify, SubInstrument.pure_bind, QuantumRuntime.run₂_pure,
@@ -491,14 +496,14 @@ private theorem event_eq {n P : ℕ}
   refine hrun.trans ?_
   refine Eq.trans ?_ (run_eq (σ, z) a (F h))
   have tests : judge h ⁻¹' E = pack ⁻¹' F h := Set.ext (hEF h)
-  rw [QuantumRuntime.evalDist₂, QuantumRuntime.run₂_map,
+  rw [QuantumRuntime.evalDist₂, QuantumRuntime.run₂_map (α := Run n),
     SubInstrument.outcomeMeasure_map_eq_map (f := judge h) measurable_from_top,
     Measure.map_apply measurable_from_top MeasurableSpace.measurableSet_top, tests]
   rfl
 
 /-- Single-user `{.direct}` advantage equals `rpmChoiceWinOne` exactly (zero loss). -/
 theorem advantage_one (P q : ℕ) (a : Model.Quantum.Adversary 1 P PK Idx Msg Bytes) :
-    Model.Quantum.advantage Spec.scheme P {.direct} q a =
+    Model.Quantum.advantage (Spec.scheme (Fin.last H)) P {.direct} q a =
       rpmChoiceWinOne P q (translate a) := by
   unfold Model.Quantum.advantage rpmChoiceWinOne
   refine event_eq a _ (fun h ↦ {y | Wins h y.1 ∧ y.2.1 ≤ q}) fun h r ↦ ?_
@@ -509,15 +514,16 @@ theorem advantage_one (P q : ℕ) (a : Model.Quantum.Adversary 1 P PK Idx Msg By
 /-- Single-user `{.direct}` advantage reduces exactly to a `Bounded _ q (2^H)` adversary at
 width `2 * P` with classical direction ports. -/
 theorem advantage_one_eq_rpmWin (P q : ℕ) (a : Model.Quantum.Adversary 1 P PK Idx Msg Bytes) :
-    Model.Quantum.advantage Spec.scheme P {.direct} q a =
+    Model.Quantum.advantage (Spec.scheme (Fin.last H)) P {.direct} q a =
       rpmWin 1 (2 * P) (widen (stopNoReuse q (translate a))) := by
   rw [advantage_one, rpmChoiceWinOne_eq_rpmWin]
 
 /-- Multi-user `{.direct, .sign}` advantage is bounded by `rpmChoiceWinWithin n P q q`. -/
 theorem advantage_multi_le (n P q : ℕ) (a : Model.Quantum.Adversary n P PK Idx Msg Bytes) :
-    Model.Quantum.advantage Spec.scheme P {.direct, .sign} q a ≤
+    Model.Quantum.advantage (Spec.scheme (Fin.last H)) P {.direct, .sign} q a ≤
       rpmChoiceWinWithin n P q q (translate a) := by
-  have heq : Model.Quantum.runWithRandomPermutation P (Model.Quantum.forgeryGame Spec.scheme P a)
+  have heq : Model.Quantum.runWithRandomPermutation P
+        (Model.Quantum.forgeryGame (Spec.scheme (Fin.last H)) P a)
       {r | r.won = true ∧ r.counts .direct ≤ q ∧ r.counts .sign ≤ q} =
       rpmChoiceWinWithin n P q q (translate a) := by
     unfold rpmChoiceWinWithin winWithin
@@ -537,7 +543,7 @@ theorem advantage_multi_le (n P q : ℕ) (a : Model.Quantum.Adversary n P PK Idx
 adversary against `N` users at width `2 * P` with classical direction ports. -/
 theorem advantage_multi_le_rpmWin {n N : ℕ} (hn : n ≤ N) (P q : ℕ)
     (a : Model.Quantum.Adversary n P PK Idx Msg Bytes) :
-    Model.Quantum.advantage Spec.scheme P {.direct, .sign} q a ≤
+    Model.Quantum.advantage (Spec.scheme (Fin.last H)) P {.direct, .sign} q a ≤
       rpmWin N (2 * P) (pad (Fin.castLEEmb hn) (widen (stop q q (translate a)))) := by
   refine (advantage_multi_le n P q a).trans ?_
   rw [rpmChoiceWinWithin_eq_rpmWin, rpmWin_pad hn]

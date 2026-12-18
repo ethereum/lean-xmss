@@ -56,16 +56,19 @@ def xofBytes : Nat := 20 * 80
 /-- An answer of SHAKE256 as a random oracle: `xofBytes` bytes, byte `i` its bits `8 i .. 8 i + 7`. -/
 abbrev XofOutput := BitVec (8 * xofBytes)
 
-/-- What a SHAKE256 call is read to: `P` and `SK.prf`, or the chain starts of a one-time key. -/
+/-- What a SHAKE256 call is read to: `P` and `SK.prf`, the chain starts of a one-time key, or a
+surrogate. -/
 inductive XofRead where
   | keys
   | chains
+  | surrogate
 deriving DecidableEq
 
-/-- The bytes read: `20 + 32` and `20 · 80`. -/
+/-- The bytes read: `20 + 32`, `20 · 80` and `20`. -/
 def XofRead.bytes : XofRead → Nat
   | .keys => 52
   | .chains => xofBytes
+  | .surrogate => 20
 
 theorem XofRead.bytes_le (read : XofRead) : read.bytes ≤ xofBytes := by
   cases read <;> simp [XofRead.bytes, xofBytes]
@@ -188,15 +191,19 @@ def foldPath {m : Type → Type} [Monad m] (node : Nat → Nat → HashInput →
         (if leafIndex.testBit l then nodePayload (siblingAtLevel l) current
           else nodePayload current (siblingAtLevel l))
 
-/-- Node `index` at level `level` of the Merkle tree over the leaves `leaf i`: the node at level
-`l + 1` is `node l index` of its two children. -/
-def buildTree {m : Type → Type} [Monad m] (leaf : Nat → m Digest)
-    (node : Nat → Nat → HashInput → m Digest) : Nat → Nat → m Digest
-  | 0, index => leaf index
-  | l + 1, index => do
-      let left ← buildTree leaf node l (2 * index)
-      let right ← buildTree leaf node l (2 * index + 1)
-      node l index (nodePayload left right)
+/-- Node `index` at level `level` of the Merkle tree over the leaves `leaf i`, pruned to the leaves
+below `2^kept`: node `1` of a level `z ≥ kept` is `surrogate z`, and otherwise the node at level
+`l + 1` is `node l index` of its two children. From the root, the tree reaches the nodes above the
+leaves below `2^kept` and, at each level `z` from `kept` up, node `0` and the surrogate at `1`;
+with `kept` the height of the root, it is the whole tree. -/
+def buildTree {m : Type → Type} [Monad m] (kept : Nat) (surrogate : Nat → m Digest)
+    (leaf : Nat → m Digest) (node : Nat → Nat → HashInput → m Digest) : Nat → Nat → m Digest
+  | 0, index => if kept = 0 ∧ index = 1 then surrogate 0 else leaf index
+  | l + 1, index =>
+      if kept ≤ l + 1 ∧ index = 1 then surrogate (l + 1) else do
+        let left ← buildTree kept surrogate leaf node l (2 * index)
+        let right ← buildTree kept surrogate leaf node l (2 * index + 1)
+        node l index (nodePayload left right)
 
 variable {m : Type → Type} [Monad m] (π : KeccakState → m KeccakState)
 

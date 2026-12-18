@@ -53,10 +53,19 @@ theorem fixed_climb (P value : Bytes) (e : ℕ) (path : List Bytes) :
     Fixed σ impl (climb (treeNode P) value e path) :=
   .foldlM _ fun _ _ _ ↦ fixed_th h _ _ _
 
-theorem fixed_keygen (seed : Bytes) : Fixed σ impl (keygen seed) :=
+theorem fixed_surrogate (P S : Bytes) (z : ℕ) : Fixed σ impl (surrogate P S z) :=
+  .map _ (fixed_secrets h _ _ _ _)
+
+theorem fixed_spine (P S : Bytes) : ∀ (z : ℕ) (top : Bytes) (k : ℕ),
+    Fixed σ impl (spine P S z top k)
+  | _, _, 0 => .pure _
+  | z, _, k + 1 => .bind (fixed_surrogate h _ _ _) fun _ ↦ .bind (fixed_th h _ _ _) fun _ ↦
+      .bind (fixed_spine P S (z + 1) _ k) fun _ ↦ .pure _
+
+theorem fixed_keygen (seed : Bytes) (b : ℕ) : Fixed σ impl (keygen seed b) :=
   .bind (fixed_shake256 h _ _) fun _ ↦
     .bind (.mapM fun _ _ ↦ fixed_wotsPk h _ _ _) fun _ ↦ .bind (fixed_merkle h _ _ _ _)
-      fun _ ↦ .pure _
+      fun _ ↦ .bind (fixed_spine h _ _ _ _ _) fun _ ↦ .pure _
 
 theorem fixed_digits (P root : Bytes) (e : ℕ) (m R : Bytes) : Fixed σ impl (digits P root e m R) :=
   .bind (fixed_keccak256 h _) fun _ ↦ .pure _

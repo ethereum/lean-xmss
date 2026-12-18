@@ -758,13 +758,15 @@ end Pad
 
 abbrev PermWorld (n : ℕ) := Equiv.Perm KeccakState × (Fin n → Seed)
 
-/-- Honest `n`-user interface at permutation `σ` and seed vector `seeds`. -/
+/-- Honest `n`-user interface at permutation `σ` and seed vector `seeds` (full tree `b = H`). -/
 noncomputable def permHonest (n : ℕ) (w : PermWorld n) : Honest n where
-  pk u := (Spec.runFixed w.1 (Spec.scheme.generateKeys (w.2 u))).1
+  pk u := (Spec.runFixed w.1 ((Spec.scheme (Fin.last H)).generateKeys (w.2 u))).1
   sign u r := Spec.runFixed w.1
-    (Spec.scheme.sign (Spec.runFixed w.1 (Spec.scheme.generateKeys (w.2 u))).2 r.1 r.2)
+    ((Spec.scheme (Fin.last H)).sign
+      (Spec.runFixed w.1 ((Spec.scheme (Fin.last H)).generateKeys (w.2 u))).2 r.1 r.2)
   verify u m sig := Spec.runFixed w.1
-    (Spec.scheme.verify (Spec.runFixed w.1 (Spec.scheme.generateKeys (w.2 u))).1 m sig)
+    ((Spec.scheme (Fin.last H)).verify
+      (Spec.runFixed w.1 ((Spec.scheme (Fin.last H)).generateKeys (w.2 u))).1 m sig)
 
 /-- Winning mass over uniform `(σ, seeds)` against width-`P` classical-direction RPM oracles. -/
 noncomputable def rpmWin (n P : ℕ) (a : Adversary (Rpm P) n) : ℝ≥0∞ :=

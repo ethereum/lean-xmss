@@ -17,6 +17,8 @@ generation is cached and the rest of the real game erases to the model's game wi
 
 open OracleComp OracleSpec
 
+attribute [local instance] leanXMSS.Generic.fullTree
+
 namespace leanXMSS.Security.Bridge
 
 open Seeded DeterministicSigning

@@ -493,7 +493,8 @@ theorem runs_treeFromStarts {P : Bytes} (starts : Fin (2 ^ H) → Fin V → Word
       · exact hk.1 _ h' _ h
       · rw [h'] at h; cases h
     · rw [h]; exact Nat.zero_le _
-  · rw [hl.2, hk.2.2, ← hl.1.length_eq, List.length_finRange, Spec.Calls.merkleCalls_H,
+  · rw [hl.2, hk.2.2, ← hl.1.length_eq, List.length_finRange,
+      Spec.Calls.merkleCalls_pow H H le_rfl, Nat.sub_self, pow_zero,
       Spec.Calls.sum_map_const, List.length_finRange]
     rfl
 

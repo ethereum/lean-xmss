@@ -108,23 +108,20 @@ contract LeanXmssTest {
                 cd[padOffsets[i]] = 0x00;
             }
         }
-        // Any calldatasize >= 2,588 with all-zero padding up to 2,596 (unpadded 2,588, intermediate 2,589..2,595,
-        // and extra trailing bytes past 2,596) is accepted; non-zero partial padding in 2,589..2,595 reverts.
+        // Canonical abi.encodeCall length (exact 2,596 bytes) is required: truncated tail padding
+        // (2,588..2,595 B, whether zero- or dirty-padded) and any trailing bytes (> 2,596 B, zero or non-zero) revert.
         {
             bytes memory unpadded = new bytes(324 + sig.length);
             assembly {
                 mcopy(add(unpadded, 32), add(cd, 32), add(324, mload(sig)))
             }
-            (bool ok,) = run(unpadded);
-            require(ok, "exact unpadded valid call is rejected");
-            (ok,) = run(bytes.concat(unpadded, hex"00"));
-            require(ok, "2,589-byte zero-padded call is rejected");
+            reverted(unpadded, "exact unpadded 2,588-byte call did not revert");
+            reverted(bytes.concat(unpadded, hex"00"), "2,589-byte zero-padded call did not revert");
             reverted(bytes.concat(unpadded, hex"01"), "2,589-byte dirty-padded call did not revert");
-            (ok,) = run(bytes.concat(unpadded, new bytes(7)));
-            require(ok, "2,595-byte zero-padded call is rejected");
+            reverted(bytes.concat(unpadded, new bytes(7)), "2,595-byte zero-padded call did not revert");
             reverted(bytes.concat(unpadded, new bytes(6), hex"01"), "2,595-byte dirty-padded call did not revert");
-            (ok,) = run(bytes.concat(cd, hex"01"));
-            require(ok, "a valid signature with a byte after the padding is rejected");
+            reverted(bytes.concat(cd, hex"00"), "2,597-byte call with trailing zero byte did not revert");
+            reverted(bytes.concat(cd, hex"01"), "2,597-byte call with trailing non-zero byte did not revert");
         }
         // Wrong pk, message, or sig lengths (re-encoded via standard ABI) return false (do not revert).
         refused(abi.encodeCall(v.verify, (hex"", message, sig)), "empty pk accepted");

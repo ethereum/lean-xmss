@@ -51,7 +51,7 @@ theorem rho_pow_le : rho ^ 2 ^ 31 ≤ (2 : ℝ≥0∞)⁻¹ ^ 509 := by
   exact ENNReal.ofReal_le_ofReal real_rho_pow
 
 theorem Vc_le : Vc ≤ 2 ^ 41 := by
-  rw [Vc, keygenCalls_eq, signCalls_eq]
+  rw [Vc, keygenCalls_H, signCalls_eq]
   decide
 
 /-- The bound in the adversary's calls. -/

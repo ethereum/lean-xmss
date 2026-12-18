@@ -5,12 +5,24 @@ public import Model.Costs
 /-!
 # Strong unforgeability (SUF-CMA)
 
-The SUF-CMA game of a stateful signature scheme in the random permutation model, with one key. The
-adversary chooses the index of each signing request; a run that requests one index twice is a loss,
-as the signer's caller must never reuse an index. The game returns whether the adversary wins and a
-count for each kind of work of the run (`QueryKind`). A counting mode is a set of kinds: the work of
-a run in that mode is the sum of its counts of these kinds. Security in a mode bounds the probability
-that an adversary wins by its work in that mode.
+The SUF-CMA game of a stateful signature scheme in the random permutation model, with `numUsers` users,
+each with a key generated from its own seed, the seeds sampled independently; security bounds the
+adversary for every number of users from 1 to `maxUsers`. The adversary asks for signatures under the
+key of any user at an index of its choice and wins with a new signature under the key of any user for
+which it never requested one index twice. The game returns whether the adversary wins and a count for
+each kind of work of the run (`QueryKind`). A counting mode is a set of kinds: the work of a run in that
+mode is the sum of its counts of these kinds. Security in a mode, up to `maxSignings` signatures, bounds
+for every adversary the probability that it wins with work at most `q` in that mode and with at most
+`maxSignings` signing requests for the user of the forgery.
+
+## External dependencies
+
+Besides the definitions of `Model/`, this module depends on:
+- **VCVio**: `OracleComp`, `ProbComp`, `QueryImpl`, `simulateQ`, `OracleSpec.QueryLog`, and the
+  output distribution of an `OracleComp`.
+- **PolyFun** (through VCVio): the probability of an event, `Pr{…}[…]` (`prEvent`), and
+  `Fin.mOfFn`.
+- **Mathlib**: `ENNReal`, `Finset`, `Finset.sum`, `Pi.single`, `List.Nodup`.
 -/
 
 @[expose] public section
@@ -22,11 +34,13 @@ namespace leanXMSS.Model
 
 /-- The kinds of work that the game counts. -/
 inductive QueryKind where
-  /-- `q_S`: the adversary's signing requests. -/
+  /-- `q_S`: the adversary's signing requests, for all users. -/
   | sign
+  /-- `q_Target`: the adversary's signing requests for the user of its forgery. -/
+  | signTarget
   /-- `q_H`: the adversary's own calls of `π` and `π⁻¹`. -/
   | direct
-  /-- `q_Gen`: the calls of `π` of key generation. -/
+  /-- `q_Gen`: the calls of `π` of key generation, for all users. -/
   | keygen
   /-- `q_Sign`: the calls of `π` of the signer, over all signing requests. -/
   | signer
@@ -40,17 +54,48 @@ abbrev QueryCounts := QueryKind → ℕ
 /-- The count `n` for `kind`, and zero for the other kinds. -/
 def QueryCounts.single (kind : QueryKind) (n : ℕ) : QueryCounts := Pi.single kind n
 
+/-- The work of a run in the counting mode `countingMode`: the sum of its counts of the kinds in
+`countingMode`. -/
+def QueryCounts.work (counts : QueryCounts) (countingMode : Finset QueryKind) : ℕ :=
+  ∑ kind ∈ countingMode, counts kind
+
 variable {Seed PublicKey SecretKey Index Message Signature : Type}
+
+/-- The signing oracle of the game: a user, an index and a message, answered by a signature under
+the key of that user at that index, or by nothing if the signer gives up. -/
+abbrev SigningOracle (numUsers : ℕ) (Index Message Signature : Type) :=
+  Fin numUsers × Index × Message →ₒ Option Signature
+
+/-- An adversary against `numUsers` users: from their public keys, a computation that queries coins,
+`π`, `π⁻¹` and the signing oracle, and returns a user, a message and a signature. -/
+abbrev Adversary (numUsers : ℕ) (PublicKey Index Message Signature : Type) :=
+  (Fin numUsers → PublicKey) →
+    OracleComp (RandomPermutationOracles + SigningOracle numUsers Index Message Signature)
+      (Fin numUsers × Message × Signature)
+
+/-- No two signing requests for `user` in the transcript are at one index. -/
+abbrev NoIndexReused [DecidableEq Index] {numUsers : ℕ} (user : Fin numUsers)
+    (log : QueryLog (SigningOracle numUsers Index Message Signature)) : Prop :=
+  ((log.filter fun entry ↦ entry.1.1 = user).map fun entry ↦ entry.1.2.1).Nodup
+
+/-- What a run of the game returns. -/
+structure GameResult where
+  /-- Whether the adversary wins. -/
+  won : Bool
+  /-- The work of the run, for each kind; `sign`, `keygen` and `signer` are summed over the users,
+  and `signTarget` counts the signing requests for the user of the forgery only. -/
+  counts : QueryCounts
 
 /-- The adversary's oracles in the game, with the transcript of the signing oracle and the counts as
 state. A coin or a call of `π` or `π⁻¹` is passed on, a call counted as `direct`. A signing request
-is counted as `sign` and answered by the signer at the requested index, whose calls of `π` are
-counted as `signer`; the request and the answer are added to the transcript. -/
-noncomputable def countedOracles
+for a user is counted as `sign` and answered by the signer with that user's secret key at the
+requested index, whose calls of `π` are counted as `signer`; the user, the index, the message and
+the answer are added to the transcript. -/
+noncomputable def countedOracles {numUsers : ℕ}
     (scheme : SignatureScheme Seed PublicKey SecretKey Index Message Signature)
-    (secretKey : SecretKey) :
-    QueryImpl (RandomPermutationOracles + SigningOracle Index Message Signature)
-      (StateT (QueryLog (SigningOracle Index Message Signature) × QueryCounts)
+    (secretKeys : Fin numUsers → SecretKey) :
+    QueryImpl (RandomPermutationOracles + SigningOracle numUsers Index Message Signature)
+      (StateT (QueryLog (SigningOracle numUsers Index Message Signature) × QueryCounts)
         (OracleComp RandomPermutationOracles))
   -- a coin, or a call of `π` or `π⁻¹`
   | .inl t => do
@@ -58,82 +103,82 @@ noncomputable def countedOracles
       modify fun state ↦ (state.1, state.2 + QueryCounts.single .direct (permutationCallCost t))
       -- pass the query on
       liftM (RandomPermutationOracles.query t)
-  -- a signing request
-  | .inr request => do
-      -- sign the message at the index, counting the signer's calls of `π`
+  -- a signing request for `user`
+  | .inr (user, index, message) => do
+      -- sign the message at the index with the user's secret key, counting the signer's calls of `π`
       let (answer, calls) ←
-        liftM (withQueryCost permutationCallCost (scheme.sign secretKey request.1 request.2))
-      -- add the request and the answer to the transcript; count one `sign` and the signer's calls
-      modify fun state ↦ (state.1 ++ [⟨request, answer⟩],
+        liftM (withQueryCost permutationCallCost (scheme.sign (secretKeys user) index message))
+      -- add the user, the index, the message and the answer to the transcript; count one `sign` and
+      -- the signer's calls
+      modify fun state ↦ (state.1 ++ [⟨(user, index, message), answer⟩],
         state.2 + QueryCounts.single .sign 1 + QueryCounts.single .signer calls)
       -- answer the adversary
       return answer
 
-/-- The game: key generation, then the adversary with `countedOracles`, which returns a message and
-a signature, then their verification. It returns whether the adversary wins (the verifier accepts,
-no index was requested twice, and the signing oracle never answered that message with that
-signature) and the counts of the run. -/
+/-- The game: for each user, the game independently samples a seed and generates a key pair from it.
+The adversary is given all public keys, may query coins, `π`, `π⁻¹` and the signing oracle
+(`countedOracles`), and returns a user, a message and a signature. The game then verifies the
+message and the signature under that user's public key. The adversary wins when the verifier
+accepts, it never requested one index twice for that user, and the signing oracle never answered
+that message for that user with that signature. -/
 noncomputable def forgeryGame [DecidableEq Index] [DecidableEq Message] [DecidableEq Signature]
+    {numUsers : ℕ}
     (scheme : SignatureScheme Seed PublicKey SecretKey Index Message Signature)
-    (adversary : PublicKey →
-      OracleComp (RandomPermutationOracles + SigningOracle Index Message Signature)
-        (Message × Signature)) :
-      OracleComp RandomPermutationOracles (Bool × QueryCounts) := do
-  -- sample the seed
-  let seed ← liftM scheme.sampleSeed
-  -- generate the keys, counting key generation's calls of `π`
-  let ((publicKey, secretKey), keygenCalls) ←
+    (adversary : Adversary numUsers PublicKey Index Message Signature) :
+    OracleComp RandomPermutationOracles GameResult := do
+  -- for each user in turn, sample a seed and generate the keys, counting key generation's calls
+  -- of `π`
+  let keys ← Fin.mOfFn numUsers fun _ ↦ do
+    let seed ← liftM scheme.sampleSeed
     withQueryCost permutationCallCost (scheme.generateKeys seed)
-  -- run the adversary on the public key, with access to coins, `π`, `π⁻¹` and the signing oracle,
+  let publicKeys := fun user ↦ (keys user).1.1
+  let secretKeys := fun user ↦ (keys user).1.2
+  -- run the adversary on the public keys, with access to coins, `π`, `π⁻¹` and the signing oracle,
   -- starting from an empty transcript and zero counts; it returns its forgery, and the oracles
   -- leave the signing transcript and the counts `sign`, `direct` and `signer`
-  let ((message, signature), log, counts) ←
-    (simulateQ (countedOracles scheme secretKey) (adversary publicKey)).run ([], 0)
-  -- verify the forgery, counting the verifier's calls of `π`
+  let ((user, message, signature), log, counts) ←
+    (simulateQ (countedOracles scheme secretKeys) (adversary publicKeys)).run ([], 0)
+  -- verify the forgery under the user's public key, counting the verifier's calls of `π`
   let (verified, verifierCalls) ←
-    withQueryCost permutationCallCost (scheme.verify publicKey message signature)
-  -- the adversary wins if the forgery verifies, it requested no index twice, and the signing oracle
-  -- never answered its message with its signature; the counts of the run are those of the
-  -- adversary's phase, of key generation and of the verification
-  return (verified && decide (NoIndexReused log) &&
-      decide (¬∃ entry ∈ log, entry.1.2 = message ∧ entry.2 = some signature),
-    counts + QueryCounts.single .keygen keygenCalls + QueryCounts.single .verifier verifierCalls)
+    withQueryCost permutationCallCost (scheme.verify (publicKeys user) message signature)
+  return {
+    -- the adversary wins if the forgery verifies, it never requested one index twice for its user,
+    -- and the signing oracle never answered its message for its user with its signature
+    won := verified && decide (NoIndexReused user log) &&
+      decide (¬∃ entry ∈ log,
+        entry.1.1 = user ∧ entry.1.2.2 = message ∧ entry.2 = some signature)
+    -- the counts of the adversary's phase, of key generation for all users, of the signing
+    -- requests for the user of the forgery (its entries in the transcript) and of the verification
+    counts := counts + QueryCounts.single .keygen (∑ user, (keys user).2) +
+      QueryCounts.single .signTarget (log.countP fun entry ↦ entry.1.1 = user) +
+      QueryCounts.single .verifier verifierCalls }
 
-/-- The probability that the adversary wins the game, over the seed, the adversary's coins and the
-random permutation. -/
+/-- The probability that the adversary wins the game with work at most `q` in the counting mode
+`countingMode` and with at most `maxSignings` signing requests for the user of the forgery, over the
+seeds, the adversary's coins and the random permutation. -/
 noncomputable def advantage [DecidableEq Index] [DecidableEq Message] [DecidableEq Signature]
+    {numUsers : ℕ}
     (scheme : SignatureScheme Seed PublicKey SecretKey Index Message Signature)
-    (adversary : PublicKey →
-      OracleComp (RandomPermutationOracles + SigningOracle Index Message Signature)
-        (Message × Signature)) :
-    ℝ≥0∞ :=
-  Pr{let result ← runWithRandomPermutation (forgeryGame scheme adversary)}[result.1 = true]
-
-/-- The work of the game with this adversary in the counting mode `mode` (the sum of the counts of
-the kinds in `mode`) is at most `q`, with probability one. -/
-def HasQueryBound [DecidableEq Index] [DecidableEq Message] [DecidableEq Signature]
-    (scheme : SignatureScheme Seed PublicKey SecretKey Index Message Signature)
-    (mode : Finset QueryKind)
-    (adversary : PublicKey →
-      OracleComp (RandomPermutationOracles + SigningOracle Index Message Signature)
-        (Message × Signature))
-    (q : ℕ) : Prop :=
+    (maxSignings : ℕ) (countingMode : Finset QueryKind) (q : ℕ)
+    (adversary : Adversary numUsers PublicKey Index Message Signature) : ℝ≥0∞ :=
   Pr{let result ← runWithRandomPermutation (forgeryGame scheme adversary)}[
-    (∑ kind ∈ mode, result.2 kind) ≤ q] = 1
+    result.won = true ∧ result.counts.work countingMode ≤ q ∧
+      result.counts .signTarget ≤ maxSignings]
 
-/-- `securityBits` bits of SUF-CMA security in the counting mode `mode`: every adversary whose work
-in `mode` is at most `q ≥ 1` wins with probability at most `q · 2^-securityBits`. Work of a kind
-outside `mode` is not charged to `q`. The adversary may request as many signatures as it likes, at
-indices of its choice; a run that requests one index twice is a loss, so a winning run requests at
-most one signature per index. -/
+/-- `securityBits` bits of SUF-CMA security for up to `maxUsers` users, up to `maxSignings`
+signatures of the user of the forgery, in the counting mode `countingMode`: for every number of
+users from 1 to `maxUsers`, every adversary and every `q ≥ 1`, the probability that the adversary
+wins with work at most `q` in `countingMode` and with at most `maxSignings` signing requests for the
+user of the forgery is at most `q · 2^-securityBits`. `maxSignings` does not limit the signing
+requests for the other users. Work of a kind outside `countingMode` is not charged to `q`. With
+`maxUsers = 0` there is no number of users to bound, and every scheme satisfies the definition. -/
 def StronglyUnforgeable [DecidableEq Index] [DecidableEq Message] [DecidableEq Signature]
     (scheme : SignatureScheme Seed PublicKey SecretKey Index Message Signature)
-    (mode : Finset QueryKind) (securityBits : ℕ) : Prop :=
-  ∀ q : ℕ, 1 ≤ q → ∀ adversary : PublicKey →
-      OracleComp (RandomPermutationOracles + SigningOracle Index Message Signature)
-        (Message × Signature),
-    HasQueryBound scheme mode adversary q →
-      advantage scheme adversary ≤ (q : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ securityBits
+    (maxUsers : ℕ) (maxSignings : ℕ) (countingMode : Finset QueryKind)
+    (securityBits : ℕ) : Prop :=
+  ∀ numUsers : ℕ, 1 ≤ numUsers → numUsers ≤ maxUsers →
+  ∀ q : ℕ, 1 ≤ q → ∀ adversary : Adversary numUsers PublicKey Index Message Signature,
+    advantage scheme maxSignings countingMode q adversary ≤ (q : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ securityBits
 
 end leanXMSS.Model
 

@@ -20,6 +20,8 @@ oracle (`tagHash`), equals the model's, with the leaf index of a signature moved
 
 open OracleComp OracleSpec
 
+attribute [local instance] leanXMSS.Generic.fullTree
+
 namespace leanXMSS.Security.Bridge
 
 open leanXMSS.Generic (SchemeHashSpec)

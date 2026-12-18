@@ -82,7 +82,7 @@ theorem run_rerun {α : Type} (X : OracleComp (unifSpec + hs) α) (hX : NoCoins 
     exact ih w.1 (hk w.1) w.2 hz
 
 /-- **A prefix weighs at most the computation.** -/
-theorem _root_.leanXMSS.Model.QueryCostAtMost.of_bind {ι' : Type} {spec : OracleSpec.{0, 0} ι'} {α β : Type}
+theorem _root_.leanXMSS.Transfer.QueryCostAtMost.of_bind {ι' : Type} {spec : OracleSpec.{0, 0} ι'} {α β : Type}
     {X : OracleComp spec α} {f : α → OracleComp spec β} {w : ι' → ℕ} {Q : ℕ}
     (h : QueryCostAtMost (X >>= f) w Q) : QueryCostAtMost X w Q := by
   induction X using OracleComp.inductionOn generalizing Q with
@@ -93,7 +93,7 @@ theorem _root_.leanXMSS.Model.QueryCostAtMost.of_bind {ι' : Type} {spec : Oracl
     exact ⟨h.1, fun u ↦ ih u (h.2 u)⟩
 
 /-- **A continuation weighs at most the computation**, on every output of the prefix. -/
-theorem _root_.leanXMSS.Model.QueryCostAtMost.of_bind_mem_support {ι' : Type} {spec : OracleSpec.{0, 0} ι'} {α β : Type}
+theorem _root_.leanXMSS.Transfer.QueryCostAtMost.of_bind_mem_support {ι' : Type} {spec : OracleSpec.{0, 0} ι'} {α β : Type}
     {X : OracleComp spec α} {f : α → OracleComp spec β} {w : ι' → ℕ} {Q : ℕ}
     (h : QueryCostAtMost (X >>= f) w Q) {x : α} (hx : x ∈ support X) : QueryCostAtMost (f x) w Q := by
   induction X using OracleComp.inductionOn generalizing Q with

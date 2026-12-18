@@ -116,7 +116,7 @@ def xofWithHash (input : HashInput) (read : XofRead) : m XofOutput :=
   HasQuery.query (spec := XofCallSpec) (m := m) (input, read)
 
 /-- `P || SK.prf = SHAKE256(keysTag || A_keys || S)` (`Spec.keygen`). -/
-def deriveKeysWithHash (seed : MasterSeed) : m (PublicParameter × PrfKey) := do
+def deriveKeysWithHash [Pruning] (seed : MasterSeed) : m (PublicParameter × PrfKey) := do
   let keys ← xofWithHash (keysInput seed) .keys
   return (keyParameter keys, keyPrf keys)
 
@@ -162,30 +162,40 @@ def otsSignWithHash (parameter : PublicParameter) (prfKey : PrfKey) (root : Dige
   let base ← randomizerBaseWithHash prfKey parameter message key
   otsSignFromWithHash parameter root key seed message base randomizerAttemptLimit 0
 
-/-- Node `nodeIdx` at tree level `level`, from the one-time keys below it: node `j` of level
-`level` is above the leaf indices `idx` with `idx / 2^level = j`. -/
-def treeNodeWithHash (parameter : PublicParameter) (seed : MasterSeed) :
+/-- The surrogate of node `1` of level `z`, `SHAKE256(P || A_surrogate(z) || S)` read to `20`
+bytes (`Spec.surrogate`). -/
+def surrogateWithHash (parameter : PublicParameter) (seed : MasterSeed) (level : Nat) :
+    m Digest := do
+  let output ← xofWithHash (surrogateInput parameter level seed) .surrogate
+  return secretOf 0 output
+
+/-- Node `nodeIdx` at tree level `level` of the pruned tree: the surrogate at node `1` of a level
+from `b` up, and otherwise the node from the one-time keys below it: node `j` of level `level` is
+above the leaf indices `idx` with `idx / 2^level = j`. -/
+def treeNodeWithHash [Pruning] (parameter : PublicParameter) (seed : MasterSeed) :
     Nat → Nat → m Digest :=
-  buildTree (fun nodeIdx ↦ do
+  buildTree keptHeight (surrogateWithHash parameter seed) (fun nodeIdx ↦ do
       let key : LeafIndex := ⟨nodeIdx % lifetime, Nat.mod_lt _ (by decide)⟩
       leafHashWithHash parameter key (← oneTimePublicKeyWithHash parameter key seed))
     fun level nodeIdx ↦ tweakableHashWithHash parameter (.node (level + 1) nodeIdx)
 
 /-- The authentication path of key `e`: at level `level`, the sibling of `e / 2^level`. -/
-def treePathWithHash (parameter : PublicParameter) (seed : MasterSeed) (key : LeafIndex) :
+def treePathWithHash [Pruning] (parameter : PublicParameter) (seed : MasterSeed) (key : LeafIndex) :
     m (Fin logLifetime → Digest) :=
   sequenceFin fun level =>
     treeNodeWithHash parameter seed level.val (Nat.xor (key.val / 2 ^ level.val) 1)
 
 /-- `Gen`: derive `P` and `SK.prf` from the seed `S` and build the tree. -/
-def keygenFromSeedWithHash (seed : MasterSeed) : m (PublicKey × SecretKey) := do
+def keygenFromSeedWithHash [Pruning] (seed : MasterSeed) : m (PublicKey × SecretKey) := do
   let (parameter, prfKey) ← deriveKeysWithHash seed
   let root ← treeNodeWithHash parameter seed logLifetime 0
   return (⟨root, parameter⟩, ⟨seed, parameter, prfKey, root⟩)
 
-/-- `Sign` at leaf index `idx`: key `idx` signs `m`, and the signature carries the key's path. -/
-def signWithHash (secretKey : SecretKey) (index : LeafIndex) (message : Message) :
+/-- `Sign` at leaf index `idx < 2^b`: key `idx` signs `m`, and the signature carries the key's path.
+At a leaf index from `2^b` on it returns nothing. -/
+def signWithHash [Pruning] (secretKey : SecretKey) (index : LeafIndex) (message : Message) :
     m (Option Signature) := do
+  if 2 ^ keptHeight ≤ index.val then return none
   let some (randomizer, values) ← otsSignWithHash secretKey.parameter secretKey.prfKey
       secretKey.root index secretKey.seed message
     | return none
@@ -201,7 +211,7 @@ open leanXMSS.Model leanXMSS.Transfer leanXMSS.Transfer.SufCma
 /-- leanXMSS with its two hashes as queries: the seed, key generation, the signer of a request, the
 verifier, and the winning condition: a valid transcript without the forgery
 (`SignerReturnedForgery`). -/
-noncomputable def schemeWithHash :
+noncomputable def schemeWithHash [Pruning] :
     SchemeWithTwoHashes HashOutput XofOutput XofRead MasterSeed PublicKey SecretKey SigningRequest
       (Option Signature) Forgery where
   sample := sampleMasterSeed

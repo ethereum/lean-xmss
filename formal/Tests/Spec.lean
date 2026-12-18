@@ -9,9 +9,12 @@ The scheme of `Scheme/Spec.lean`, run over Keccak-f[1600], on vectors of the Pyt
 `235` stops after 85 attempts (the fewest over the leaf indices `0..=1023`). `xmss.py` signs with
 pruned keys (`keygen_range`), keys over a range of leaf indices whose `P` and randomizer's secret
 bind the range and whose tree holds surrogate nodes outside it; the specification's verifier takes
-them as any other key. The vectors: signatures of pruned keys over the leaf indices `0..=1023`,
+them as any other key. Its keys over the leaf indices `0..=2^b - 1` are the specification's keys of
+`keygen seed b`. The vectors derive several keys from one seed, for testing only: an application
+must never generate two keys from one seed. The vectors: signatures of pruned keys over the leaf indices `0..=1023`,
 `2^32 - 3..=2^32 - 1` and `0x04030200..=0x04030202`, signatures that only the sum check or only the root comparison rejects, parts
-of the specification's key generation, and a signature of `sign`.
+of the specification's key generation, a signature of `sign` with the key of `b = 10`, and the keys of
+`b = 0, 1, 2` with a signature of the last, whose path is rebuilt below level `b < CACHED`.
 
 `#guard` evaluates the interpreted code of the scheme: one Keccak-f[1600] call costs about 1.6 ms,
 and the one evaluation of `sign` (`2^10` one-time keys rebuilt and 85 attempts, about 273,000
@@ -524,12 +527,18 @@ def lowNodes : List Bytes := run ((List.range (H - CACHED)).foldlM (fun nodes k 
   pure (nodes ++ [← treeNode lowP (CACHED + k + 1) 0 (nodes.getLastD [] ++ surrogates.getD k [])]))
   [level10])
 
-/-- The pruned key as a secret key of the specification: level `10 + k` holds its nodes at `0` and
+/-- The pruned key as the secret key of `keygen seed 10`: level `10 + k` holds its nodes at `0` and
 `1`, the top level the root. -/
 def lowSecretKey : SecretKey :=
-  ⟨seed, lowP, lowPrf, lowPublicKey.drop N,
+  ⟨seed, lowP, lowPrf, lowPublicKey.drop N, CACHED,
     (List.range (H - CACHED)).map (fun k ↦ [lowNodes.getD k [], surrogates.getD k []]) ++
       [[lowNodes.getD (H - CACHED) []]]⟩
+
+-- The surrogates are those of `surrogate`, and the levels from `10` up those of `spine`, which
+-- `keygen seed 10` stores above its node of level `10`.
+#guard run ((List.range (H - CACHED)).mapM fun k ↦ surrogate lowP seed (CACHED + k)) = surrogates
+
+#guard run (spine lowP seed CACHED level10 (H - CACHED)) = lowSecretKey.upper
 
 -- The nodes reach the root, and the surrogates are the signature's path from level 10 up.
 #guard lowNodes.length = H - CACHED + 1 ∧ lowNodes.getLastD [] = lowPublicKey.drop N
@@ -551,5 +560,85 @@ def R0 : Bytes := hex "af3ac3ab6d0d350d502f220f925a039fb5ec1038"
 
 -- `sign` reproduces `xmss.py`'s signature: the one evaluation that rebuilds `2^10` one-time keys.
 #guard run (sign lowSecretKey 235 message) = some lowSignature
+
+-- The key signs at no leaf index from `2^10` on.
+#guard run (sign lowSecretKey 1024 message) = none
+
+/-! ### The keys of `b = 0, 1, 2`, and a signature of the last
+
+The public keys of `xmss.py`'s `keygen_range(seed, 0, 2^b - 1)`, and its signature at the leaf index
+`3` of `b = 2` of a message whose search stops after 3 attempts. The signer rebuilds the `2^b` one-time
+keys below level `b < CACHED` and reads the surrogates of the levels from `b` up from the key. -/
+
+#guard (run (keygen seed 0)).1 =
+  hex "255db9e33e72e8089cb82d9296dda482e3f1b9f0871addc4c96f3ef8181d5d73ebcb99af86277dd3"
+
+#guard (run (keygen seed 1)).1 =
+  hex "4ab7f8a8d1618a9c21d8cb9e10e5c2bb57d271c258c2ba91516bda6bc9329884730ec3efd8810670"
+
+/-- The key of `b = 2`. -/
+def smallKey : Bytes × SecretKey := run (keygen seed 2)
+
+def smallMessage : Bytes := hex "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40414243440002c260"
+
+def smallSignature : Bytes := hex (
+    "0000000337d708c02927e6f2b8f0ccaee527486de5ccb67d705cd9c7fba6c6e8a6714c1ff26c827f3fe10dae9cc7e5a9" ++
+    "0c86e8d1cc915af10d9f61192b565c54a8f2e560e6500227edec2eccc2fb6ff8f45377882e4a9df146d447aa3e5cf6f4" ++
+    "af78e9077ddaa0bfbeb2153c3912f8e81112ed38b6bfa022ed9242a5ddd3ca539948f9204af5dc59933904b833bdb9a4" ++
+    "f72ba3b6a53fafcb9dadf161ac0149ba885d43b890353887caf12915369078b667191f6fb832fcc2c002cbb678510141" ++
+    "5c85b09f72b5c63dc71b3305840adc63e3c3c1d432026b527f3942439e9922b268eba88aa04eee8ac58a003bc211545e" ++
+    "fddbbb442d117d381756d799077346090d4810d5a366fad014079ea7f7a8010939afddddde710590bc6a34fd3ab7b7a5" ++
+    "c7ca892deeea5593f8b71705103180a750fc601e3750f263c9975a5443665b104d4c60c4fc40a694c31696ea5ae415dd" ++
+    "13fb637f9525f35649c6a1afd8b6f0fb6f36d44305c6d4801a977b9d94354840ec47b3e881334ef4a0838aa0b246eaa8" ++
+    "f07fed60f012ff415d1085ab6caeb2b3cd9124485fa43d332e19f2a6b6276fb4572b8f921571ea06f7d6a79f3944508f" ++
+    "c088e22b04fa849a5836cfc3362bd74c7733c3e550fecbc6c587df1980ce33d0895815fc8f104ed2af3ac3dc45ca5618" ++
+    "47623b297a11efd02b5de2b28dca2a46da0521344cdb9b3cf134673e3f61153aa591137b367cd2d42864982e2036e21a" ++
+    "72df2715f77d548d439dfb81fc829773c3c62696816cb047616a47330540018c0a319d248c6f5a240fc6e05955a6abdf" ++
+    "5795061e9d32567593b2b4853114ae23f79d83256767847df630728fe7ba20bde2c353531aaab271b1c0a0b75325b54a" ++
+    "dea4614762ddd29bd90eb6f7da2b13f2c54d8786128982b058749f0cca3e69a52e2057fbc93f3e50909ec79edfea10ac" ++
+    "97a4573a9a20f100ff1daa19595e232a9fea5e6a541ed93e1a815356d00e1586587bc0a37542d9118c5da39eeb525398" ++
+    "8d3726bdeb0f790f0fa1fd40761d41a4ea25739096c041a9a018ccd3220707c6a058044891bd929c539b36714d148230" ++
+    "8bfc65447161cb6a89a5f4f5bb490585ded5371a0eeb09c56a9b7f76fb5221be458659abf22507c02e68bc5672e496b2" ++
+    "32101f1e1adcef3e442c50a0b2c7a3b1146569217b0e04408bb2b45b83cfdb5c93deb6899c04c73c0f541d692f0453e0" ++
+    "0c7ec74f70381f30902a795dfd0ff338083c9771990256db7bd8ea4430f46d27fe0ec214d8dcee9cf262959e7c0812ed" ++
+    "b53fd7be2bbb108a26bc0c63d6bf072e91d2f1d54de4d1d1fe18f9ebf44c92eb6de3997265a8b245025d1dc5fb168cbd" ++
+    "a426881e024fb6781cdd4a293c9b983b1f6c5efe6a06fd14d9ad035f2c1159adec322eb635bc904e3773a33ed22cdf50" ++
+    "8fe5488f74551bf5635767aa21bbcd274eacbed32eb27153463a26aac0bf5fc25733b86cac3979d734f58f6a78bf9f71" ++
+    "175f6b85e83a7c8d431721533fd679d83c72d82bdba6b14d5a863034718198492495e99122008faa23ac3ee9cceed180" ++
+    "9a9dbb3f333922de9b53b1918843b40ef76138c40a0289ed701c0a32c87cb218cdde7b365aecdc8cf81fd1101d5dbb80" ++
+    "27b7542e921e4bf8ec01f893e4f3248526d3eb2e62b47547113153e325e11f3aa08d7e8164720f5ab7688b69200b0ae5" ++
+    "6b42c287ace5ad20a9681ce5a85eda3df07cfd9584ff14c30f47e2df677a87dd50530fd1ff85875b31fbf5f2bc6f80c3" ++
+    "036a37c9f3c95b0c22eeaad10a50bbb2ec6f5768db3b6d844638c76852669ab21de5ae2caa56d22da3e0834144fe6c67" ++
+    "29befcf179d931ac304b2b58d7026073247701c2143f146ed2edc788c3922ce5519f56982c33200aef6975d4163f88e6" ++
+    "a21bba5a49717b9a26c30d7ca4c390c2df421935551435e6a72e8c4897fdef5184952291b894b50abb90375de0890e5a" ++
+    "59330f956673ec8315bbe202eb78e889c00a68985e88154980c4df0c61e005cc9d3d95ca7aadbf423a66e0c04365dd55" ++
+    "9f4430c83c33e10bd232121a9a9ad7f6e95da43edd11983f9b6d856ed8b53d09348776b5d069a04681fad90f02a0d8f8" ++
+    "f2852c40ee5269448315f8f1aa1179440f618fdd22026dfd0edfa6f6c7aae91e07212750aafe3cfc81339dde67c64177" ++
+    "16feb029a9b3514cae37034f29d5861bfd6c912c5a737b97fef1d417e31ad75eec31c64bd10ca744fff6446bd38ed6cc" ++
+    "ddf94dfb148a19fe7f93328923a9150a165da1ca440ba1cdbd530387f050c4b1a5edf6699f218d31a3df755d87994ed2" ++
+    "15370b4453bed435da7247046b0e626120a38a45fbf66aae1b55625107287b7a3475558745e966bde45748c384547649" ++
+    "2901073ab9686b6ffafd6444b5463421606f54b338ca6b398aeee4fe70a6a33d5678cf6260d17dbe25f81ae9e694091c" ++
+    "949b9eeede5a778ba295d522154d218ff84387fcc748ef196b0859c14fa29e105f808b9cbfece0d41c8b9832530d2350" ++
+    "4bc8dc07ad1c0fa16528ce165df8ce5ad0cd9210ee295ecd67c27c9062478e7e8cdedffb3b5fdc31e280bc9b29181ba6" ++
+    "472bcf50732195b25889b67737ef71c921ee66caf1699d3867cf7327b985448611959213b6fea4cdfdf8a460d2e5aac9" ++
+    "9136284108f6beb5016cc5e0dc2e8672f0fc4284efac46318cec778c7bf4ad7bc9e035cddf6dfbabd02fdb340f74092d" ++
+    "58b87a91e09e93be57221606a112f9e7e5f6bf1aed5ee5980e2583b615a45fc2ea1ac9c119109044078b7041c4a0812e" ++
+    "06faa9c3abfdb3ebd7cafa75a3bcef8e4286c930c26600661536f46f440ee2cdba22fa5b8489e702e73be4bba2033b15" ++
+    "d4d8a76506fdf47322f428ccc2b326d4add9fa3a609ac270d3974b74d79c707a2bc2e54c3fa7bc3d4c05e6ff97bc194d" ++
+    "abb2a9164ae5882f9c080c911dde7008671c722749069f08b2187fe952ae4344cb1cff611064e5a494c005f34ff68d06" ++
+    "5cbc6c6c552512cfa0a618c98f714a85977c4964bfa6ac15a3ba6101ec271bcdf7eb5fb82d593526acf0cca5c06cd0cc" ++
+    "cfc1d7d0de93d6ce462da82a7e36ecf85b63da82ab5f23f490c140728dfffd1639c94d19131c5a3ff79a2ecf9affafd0" ++
+    "123423b9edb5b5e0d753a423bc04f1890d73c7f5a3ae573ff7adc06ca4b7488335a4c82104a70615e92dd1bc211b1b96" ++
+    "861eda46dcacd92d")
+
+#guard smallKey.1 = hex "4c1a7c5edb74460dfbabe25dc4b0c846959f05a0bc30d92237a971a89e6baeaa0cb07caaa0e1d23d"
+
+#guard smallKey.2.prf = hex "b77b39fdea87cfd919e285a66df2560a097ca878f49caa9b4a5c13e8595acb3f" ∧ smallKey.2.b = 2 ∧ smallKey.2.upper.length = H - 2 + 1
+
+#guard run (sign smallKey.2 3 smallMessage) = some smallSignature
+
+#guard run (verify smallKey.1 smallMessage smallSignature)
+
+#guard run (sign smallKey.2 4 smallMessage) = none
 
 end Tests.Spec

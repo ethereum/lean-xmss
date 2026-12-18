@@ -20,6 +20,8 @@ adversary's (`concreteScheme_security`): the bound at the adversary's own count
 
 open OracleComp OracleSpec ENNReal
 
+attribute [local instance] leanXMSS.Generic.fullTree
+
 namespace leanXMSS.Security.Bridge
 
 open Seeded DeterministicSigning

@@ -18,6 +18,8 @@ reference signer's distribution (`evalDist_tableSign`).
 
 open OracleComp OracleSpec
 
+attribute [local instance] leanXMSS.Generic.fullTree
+
 namespace leanXMSS.Security.Seeded
 
 attribute [local irreducible] Concrete.precomputedSignAttempt

@@ -75,7 +75,7 @@ theorem truncate_cost {α : Type} (oa : OracleComp (RandomPermutationOracles + (
     · exact ih _ _
 
 /-- The cut adversary keeps the adversary's bounds in every cost. -/
-theorem _root_.leanXMSS.Model.QueryCostAtMost.truncate {α : Type}
+theorem _root_.leanXMSS.Transfer.QueryCostAtMost.truncate {α : Type}
     {oa : OracleComp (RandomPermutationOracles + (Req →ₒ Resp)) α}
     {w : (RandomPermutationOracles + (Req →ₒ Resp)).Domain → ℕ} {Q : ℕ}
     (h : QueryCostAtMost oa w Q) (b : ℕ) : QueryCostAtMost (Transfer.truncate cost oa b) w Q := by

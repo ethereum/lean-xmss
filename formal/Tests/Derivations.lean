@@ -7,8 +7,8 @@ import Proof.Generic.Definitions
 Every hash of the proofs' scheme (`Proof/Generic/Definitions.lean`), over Keccak-f[1600], on
 `P = 00 01 … 13`, the seed `S = 80 81 … 9f`, the randomizer's secret `SK.prf = 60 61 … 7f`, the leaf
 index `e = 0x89abcdef` and the message `m = a0 a1 … c7`: the keys `P ‖ SK.prf` of `S`, a one-time
-key's chain starts, a chain step, a leaf, a node, the randomizer `R0` and the message digest, with
-their inputs. An addressed input is `P ‖ A ‖ payload`, the address `A` FIPS 205's compressed one,
+key's chain starts, a chain step, a leaf, a surrogate of a pruned key, a node, the randomizer `R0`
+and the message digest, with their inputs. An addressed input is `P ‖ A ‖ payload`, the address `A` FIPS 205's compressed one,
 `layer (1) ‖ tree (8) ‖ type (1) ‖ key pair (4) ‖ word 2 (4) ‖ word 3 (4)`, big-endian, written
 `A(type, key pair, word 2, word 3)`. The expected values are computed outside Lean by
 `evm/xmss.py`, its Keccak-256 pycryptodome's and its SHAKE256 Python's `hashlib`.
@@ -17,6 +17,14 @@ their inputs. An addressed input is `P ‖ A ‖ payload`, the address `A` FIPS 
 namespace Tests.Derivations
 
 open leanXMSS leanXMSS.HashSig leanXMSS.Generic
+
+/-- The whole tree, `2^32` leaves: the key of the vectors below. -/
+@[reducible] def fullTree : Pruning := ⟨logLifetime, le_rfl⟩
+
+/-- A key pruned to the leaf indices below `2^10`. -/
+@[reducible] def pruned10 : Pruning := ⟨10, by decide⟩
+
+attribute [local instance] fullTree
 
 /-- Keccak-f[1600], in `Id`. -/
 def keccakF : Model.KeccakState → Id Model.KeccakState := Keccak.keccakF1600
@@ -72,6 +80,18 @@ def keys : PublicParameter × PrfKey := Id.run (deriveKeys keccakF seed)
 #guard littleEndianBytes 32 keys.2 =
   hex "f65d140aed2cbab3b4ce7a1927063ab6605a059aabc0c502d4e948f0818976d8"
 
+/-! A key pruned to the leaf indices below `2^10` binds its last leaf index, `BE_32(2^10 - 1)`. -/
+
+#guard (letI := pruned10; keysInput seed) = hex (
+  "6c65616e584d53530000000000000000000003ff00000000000000000009000000000000000000000000" ++
+  "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f")
+
+#guard bytes (letI := pruned10; Id.run (deriveKeys keccakF seed)).1 =
+  hex "249b3f5c33cb7304617e77b817102e1ce1ee1322"
+
+#guard littleEndianBytes 32 (letI := pruned10; Id.run (deriveKeys keccakF seed)).2 =
+  hex "dea44d72c73a816bb5083bc19d6691181afdc11f53b8c887f837f8bd3bc70b37"
+
 /-! ## The chain starts: `SHAKE256(P ‖ A(5, e, 0, 0) ‖ S)`, 74 bytes, read to 1600 -/
 
 #guard secretsInput parameter key seed =
@@ -110,6 +130,16 @@ Step `t = 1` of chain `i = 3` from `x = 20 21 … 33`. -/
 
 #guard bytes (Id.run (Verification.leafHash keccakF parameter key fun c ↦ constant c.val)) =
   hex "22c4a77d8beb23313c1f2b6f686dddc198adb96c"
+
+/-! ## A surrogate: `SHAKE256(P ‖ A(8, 0, z, 1) ‖ S)`, 74 bytes, read to 20
+
+Node `1` of level `z = 12`, for a key pruned below that level. -/
+
+#guard surrogateInput parameter 12 seed =
+  ramp 20 ++ hex "00000000000000000008000000000000000c00000001" ++ (ramp 32).map (· + 0x80)
+
+#guard bytes (Id.run (KeyGenerationAndSigning.surrogate keccakF parameter seed 12)) =
+  hex "d6476f8642948a56c44fa5b0ba9250a8f5506e3a"
 
 /-! ## A node: `P ‖ A(2, 0, z, j) ‖ left ‖ right`, 82 bytes
 

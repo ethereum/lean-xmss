@@ -27,19 +27,23 @@ theorem runFixed_node (P a b : Digest) (z j : ℕ) :
   rfl
 
 /-- The spec's levels `0` to `height` above the leaves `first + j`, `j < len`, of a tree `T` whose
-nodes hash their children as the proofs' tree. -/
-theorem runFixed_merkle (P : Digest) (T : ℕ → ℕ → Digest)
-    (hT : ∀ z j, T (z + 1) j =
-      tweakableHash (idπ σ) P (.node (z + 1) j) (nodePayload (T z (2 * j)) (T z (2 * j + 1))))
-    (first len : ℕ) : ∀ height : ℕ, 2 ^ height ∣ first → ∀ leaves : List Bytes,
+nodes in that range hash their children as the proofs' tree. -/
+theorem runFixed_merkle (P : Digest) (T : ℕ → ℕ → Digest) (first len : ℕ) :
+    ∀ height : ℕ, 2 ^ height ∣ first →
+      (∀ z j, z < height → j < len / 2 ^ (z + 1) →
+        T (z + 1) (first / 2 ^ (z + 1) + j) =
+          tweakableHash (idπ σ) P (.node (z + 1) (first / 2 ^ (z + 1) + j))
+            (nodePayload (T z (2 * (first / 2 ^ (z + 1) + j)))
+              (T z (2 * (first / 2 ^ (z + 1) + j) + 1)))) →
+      ∀ leaves : List Bytes,
       leaves = (List.range len).map (fun j ↦ encDigest (T 0 (first + j))) →
       runFixed σ (merkle (treeNode (encDigest P)) first height leaves) =
         (List.range (height + 1)).map fun z ↦
           (List.range (len / 2 ^ z)).map fun j ↦ encDigest (T z (first / 2 ^ z + j))
-  | 0, _, leaves, hl => by simp [merkle, hl]
-  | h + 1, hdvd, leaves, hl => by
-    have ih := runFixed_merkle P T hT first len h (Nat.pow_dvd_of_le_of_pow_dvd (by omega) hdvd)
-      leaves hl
+  | 0, _, _, leaves, hl => by simp [merkle, hl]
+  | h + 1, hdvd, hT, leaves, hl => by
+    have ih := runFixed_merkle P T first len h (Nat.pow_dvd_of_le_of_pow_dvd (by omega) hdvd)
+      (fun z j hz hj ↦ hT z j (by omega) hj) leaves hl
     simp only [merkle, runFixed_bind, runFixed_pure, runFixed_mapM, ih]
     rw [List.range_succ (n := h + 1), List.map_append, List.map_singleton]
     congr 2
@@ -57,7 +61,7 @@ theorem runFixed_merkle (P : Digest) (T : ℕ → ℕ → Digest)
       rw [hk, Nat.mul_div_cancel_left _ (by positivity)]
     rw [getD_eq_getElem' (by simp; omega), getD_eq_getElem' (by simp; omega)]
     simp only [List.getElem_map, List.getElem_range]
-    rw [runFixed_node, hT, hfh, hfh1, show 2 * k + 2 * j = 2 * (k + j) by ring,
+    rw [runFixed_node, hT h j (by omega) hj', hfh, hfh1, show 2 * k + 2 * j = 2 * (k + j) by ring,
       show 2 * k + (2 * j + 1) = 2 * (k + j) + 1 by ring]
 
 /-- The spec's climb from a leaf along `k` siblings is the proofs' fold of the path. -/

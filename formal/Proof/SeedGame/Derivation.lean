@@ -21,6 +21,8 @@ programmed cache; no input of the model's tweakable hash is one of them, by its 
 
 open OracleComp OracleSpec ENNReal
 
+attribute [local instance] leanXMSS.Generic.fullTree
+
 namespace leanXMSS.Security.Bridge
 
 open Seeded

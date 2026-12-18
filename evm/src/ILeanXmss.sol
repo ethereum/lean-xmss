@@ -7,12 +7,13 @@ pragma solidity ^0.8.20;
 /// @notice Interface of the standalone leanXMSS verifier runtime (`evm/bytecode/leanxmss.hex`).
 /// @dev `pk` is the 40-byte public key `P || root`; `message` is 40 bytes; `sig` is 2264 bytes
 ///      (starting with the 4-byte big-endian leaf index). Wrong lengths (under valid Solidity
-///      ABI), off-sum codewords, or root mismatches return `false`; malformed calldata, non-zero
-///      `callvalue`, and non-canonical offsets or dirty ABI padding for valid `40 / 40 / 2,264`-byte
-///      lengths revert (see `evm/README.md` for raw calldata rules). Although the reference signer
-///      is deterministic, multiple distinct signatures can verify for the same `(pk, message)`;
-///      callers needing replay protection must bind and consume a domain-separated nonce or action
-///      ID inside `message`.
+///      ABI), off-sum codewords, or root mismatches return `false`. For valid `40 / 40 / 2,264`-byte
+///      lengths, calls must use canonical `abi.encodeCall` encoding (exact `2,596` bytes, offsets
+///      `0x60 / 0xc0 / 0x120`, zero ABI padding); malformed calldata, non-zero `callvalue`,
+///      non-canonical offsets, dirty ABI padding, truncated tail padding, or trailing bytes revert
+///      (see `evm/README.md`). Although the reference signer is deterministic, multiple distinct
+///      signatures can verify for the same `(pk, message)`; callers needing replay protection must
+///      bind and consume a domain-separated nonce or action ID inside `message`.
 interface ILeanXmss {
     function verify(
         bytes calldata pk,

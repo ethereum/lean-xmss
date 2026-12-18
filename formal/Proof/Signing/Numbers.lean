@@ -83,23 +83,27 @@ theorem rho_pow_add_le {Q : ℕ} (hQ : Q ≤ 2 ^ 161) :
   exact ENNReal.ofReal_le_ofReal hsum
 
 /-- **The adaptive bound's numbers**: below `2^160` calls of the adversary, `(q + 1) · rho ^ X` and
-the transfer's term for key generation, `2^32` signatures and the last one are at most
-`(q + 1) · 2^-160`. -/
-theorem adaptive_bound_le {q : ℕ} (hq : q < 2 ^ 160) :
+the transfer's term for key generation pruned to the leaf indices below `2^b`, `2^b` signatures and
+the last one are at most `(q + 1) · 2^-160`. -/
+theorem adaptive_bound_le {b : ℕ} (hb : b ≤ H) {q : ℕ} (hq : q < 2 ^ 160) :
     ((q : ℝ≥0∞) + 1) * rho ^ triesBound +
-        ((keygenCalls + (q + signCalls * 2 ^ H) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509 ≤
+        ((keygenCalls b + (q + signCalls * 2 ^ b) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509 ≤
       ((q : ℝ≥0∞) + 1) * (2 : ℝ≥0∞)⁻¹ ^ 160 := by
-  have hQ : keygenCalls + (q + signCalls * 2 ^ H) + signCalls ≤ 2 ^ 161 := by
-    rw [keygenCalls_eq, signCalls_eq]
-    norm_num [H] at hq ⊢
+  have hQ : keygenCalls b + (q + signCalls * 2 ^ b) + signCalls ≤ 2 ^ 161 := by
+    have hk := keygenCalls_le hb
+    have hs : signCalls * 2 ^ b ≤ signCalls * 2 ^ H :=
+      Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by norm_num) hb)
+    rw [keygenCalls_H] at hk
+    rw [signCalls_eq] at hs ⊢
+    norm_num [H] at hq hs ⊢
     omega
   calc ((q : ℝ≥0∞) + 1) * rho ^ triesBound +
-          ((keygenCalls + (q + signCalls * 2 ^ H) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509
+          ((keygenCalls b + (q + signCalls * 2 ^ b) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509
       ≤ ((q : ℝ≥0∞) + 1) * rho ^ triesBound + ((q : ℝ≥0∞) + 1) *
-          (((keygenCalls + (q + signCalls * 2 ^ H) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509) :=
+          (((keygenCalls b + (q + signCalls * 2 ^ b) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509) :=
         add_le_add le_rfl (le_mul_of_one_le_left zero_le le_add_self)
     _ = ((q : ℝ≥0∞) + 1) * (rho ^ triesBound +
-          ((keygenCalls + (q + signCalls * 2 ^ H) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509) :=
+          ((keygenCalls b + (q + signCalls * 2 ^ b) + signCalls : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509) :=
         (mul_add _ _ _).symm
     _ ≤ ((q : ℝ≥0∞) + 1) * (2 : ℝ≥0∞)⁻¹ ^ 160 := mul_le_mul' le_rfl (rho_pow_add_le hQ)
 

@@ -1,44 +1,65 @@
 module
 
-public import Proof.Rpm.Keys
+public import Proof.MultiUser.Main
 
 @[expose] public section
 
 /-!
-# leanXMSS: the security theorem
+# leanXMSS: the strong unforgeability (SUF-CMA) theorems
 
-The scheme (`Scheme/Spec.lean`): 20-byte hash values, one tree of height 32 over `2^32` WOTS+C keys
-of 80 chains of length 4 and target sum 160, Keccak-256 and SHAKE256.
+The SUF-CMA game (`Model/SufCma.lean`) in the random permutation model, with up to `maxUsers` users:
+the game counts the work of a run by kind, a counting mode says which kinds are charged to the
+adversary, and `maxSignings` caps the signing requests for the user of the forgery.
 
-The model (`Model/RandomPermutationModel.lean`): Keccak-f[1600] is a uniformly random permutation `π`
-that every party queries, the adversary in both directions. Keccak-256 is the sponge over `π`, and
-the scheme runs over `π`.
+A key is pruned to the leaf indices below `2^b`, `b ≤ 32` (`Spec.scheme b`); `b = 32` is the whole
+tree.
 
-The statement (`Model/SufCma.lean`): the adversary chooses the leaf index of every signing request,
-and a run that requests one leaf index twice is a loss. The game counts the work of a run by kind,
-and a counting mode says which kinds are charged to the adversary. The theorem is in the mode
-`{direct, verifier}`: the adversary's own calls of `π` and `π⁻¹` and the calls of `π` of the final
-verification are charged; key generation and the signer are not. An adversary whose charged work is
-at most `q ≥ 1`, with probability one, forges with probability at most `q · 2^-159`. The same bound
-holds in every mode that charges more kinds (`StronglyUnforgeable.mono_mode`).
+The first theorem is for one user, in the mode `{direct, verifier}`: the adversary's own calls of `π`
+and `π⁻¹` and the calls of `π` of the final verification are charged; key generation and the signer
+are not.
 
-Obligation: the scheme is stateful, so the application must never sign at one leaf index twice.
+The second is for up to `2^40` users, in the mode `{direct, sign, verifier}`, which charges the
+adversary's own calls, its signing requests (one unit each) and the final verification.
 
-Not covered: several keys, pruned keys (a range of leaf indices, the subtrees outside it replaced by
-surrogates); quantum adversaries; messages of other than 40 bytes; a signer other than the
-deterministic one of `Scheme/Spec.lean`; a seed that is not uniformly random; the link between this
-model and an implementation.
--/
+Both hold for every pruning `b`.
+
+Obligations: the scheme is stateful, so the application must never sign at one leaf index of a key
+twice; and every key comes from its own uniformly random seed, so the application must never
+generate two keys from one seed, not even with two different prunings `b` (the theorems sample an
+independent seed for every key and say nothing about two keys of one seed). -/
 
 namespace leanXMSS
 
 open Model
 
-/-- leanXMSS has 159 bits of security in the mode `{direct, verifier}`: an adversary that chooses the
-leaf index of each signing request, never twice the same, and whose calls of `π` and `π⁻¹`, with the
-calls of `π` of the final verification, are at most `q`, forges with probability at most
-`q · 2^-159`. Key generation and the signer are not charged to `q`. -/
-theorem security : StronglyUnforgeable Spec.scheme {.direct, .verifier} 159 :=
-  Rpm.spec_stronglyUnforgeable_159
+/-- In the random permutation model, leanXMSS with keys pruned to the leaf indices below `2^b` has
+159 bits of security for one user in the counting mode `{direct, verifier}`: for every adversary
+and every `q ≥ 1`, the probability that the adversary forges with signing requests never two at one
+leaf index (so at most `2^b` of them, the number of leaf indices: the cap `maxSignings := 2^32`
+restricts nothing further) and with at most `q` calls of `π` and `π⁻¹`, its own and those of the
+final verification, is at most `q · 2^-159`. -/
+theorem unforgeability (b : Fin 33) :
+    StronglyUnforgeable (Spec.scheme b)
+      (maxUsers := 1)
+      (maxSignings := 2 ^ 32)
+      (countingMode := {.direct, .verifier})
+      (securityBits := 159) :=
+  MultiUser.stronglyUnforgeable_one159 b
+
+/-- In the random permutation model, leanXMSS with keys pruned to the leaf indices below `2^b` has
+158 bits of security for up to `2^40` users in the counting mode `{direct, sign, verifier}`: for
+every number of users up to the bound, every adversary and every `q ≥ 1`, the probability that the
+adversary forges for a user to which it made signing requests never two at one leaf index (so at
+most `2^b` of them: the cap `maxSignings := 2^32` restricts nothing further), with its own calls of
+`π` and `π⁻¹`, its signing requests (for all users) and the calls of `π` of the final verification
+at most `q` in all, is at most `q · 2^-158`. The requests for the other users may repeat leaf
+indices. -/
+theorem unforgeabilityMultiUser (b : Fin 33) :
+    StronglyUnforgeable (Spec.scheme b)
+      (maxUsers := 2 ^ 40)
+      (maxSignings := 2 ^ 32)
+      (countingMode := {.direct, .sign, .verifier})
+      (securityBits := 158) :=
+  MultiUser.stronglyUnforgeable_users40 b _
 
 end leanXMSS
