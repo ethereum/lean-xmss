@@ -7,11 +7,11 @@ public import Proof.Scheme.Basic
 /-!
 # The codewords
 
-A digest is a codeword when its `v = 72` base-4 digits, all of its bits, sum to `T = 147`. Its
+A digest is a codeword when its `v = 80` base-4 digits, all of its bits, sum to `T = 160`. Its
 digits determine it, so codewords and digit words of sum `T` are in bijection, and there are
-`[z^147](1 + z + z^2 + z^3)^72` of them.
+`[z^160](1 + z + z^2 + z^3)^80` of them.
 
-The count packs the polynomial into one natural number in base `2^145`, above every coefficient, so
+The count packs the polynomial into one natural number in base `2^161`, above every coefficient, so
 the kernel evaluates the coefficient as a digit of a power.
 -/
 
@@ -23,7 +23,7 @@ namespace leanXMSS.Generic.Codeword
 open leanXMSS.HashSig
 
 /-- A base above every coefficient, so the coefficients are the digits. -/
-def base : Nat := 2 ^ 145
+def base : Nat := 2 ^ 161
 
 theorem digit_of_sum (B : Nat) (hB : 0 < B) (c : Nat → Nat) (hc : ∀ s, c s < B) :
     ∀ (n k : Nat), k < n → (∑ s ∈ range n, c s * B ^ s) / B ^ k % B = c k := by
@@ -89,20 +89,20 @@ theorem weight_pow (B : Nat) :
 /-- The number of digit words of sum `s`. -/
 def codeCount (s : Nat) : Nat := (Finset.univ.filter (fun x : Encoding => digitSum x = s)).card
 
-theorem sum_lt_217 (x : Encoding) : digitSum x < 217 := by
+theorem sum_lt_241 (x : Encoding) : digitSum x < 241 := by
   have : digitSum x ≤ ∑ _i : ChainIndex, 3 := by
     rw [digitSum]
     exact Finset.sum_le_sum (fun i _ => Nat.le_of_lt_succ (x i).isLt)
   simp only [Finset.sum_const, Finset.card_univ, smul_eq_mul] at this
-  have hcard : Fintype.card ChainIndex = 72 := by simp [chainCount]
+  have hcard : Fintype.card ChainIndex = 80 := by simp [chainCount]
   rw [hcard] at this
   omega
 
 set_option maxRecDepth 100000 in
 theorem sum_encoding_pow (B : Nat) :
-    ∑ x : Encoding, B ^ (digitSum x) = ∑ s ∈ range 217, codeCount s * B ^ s := by
-  rw [← Finset.sum_fiberwise_of_maps_to (g := digitSum) (t := range 217)
-    (fun x _ => Finset.mem_range.mpr (sum_lt_217 x)) (fun x => B ^ (digitSum x))]
+    ∑ x : Encoding, B ^ (digitSum x) = ∑ s ∈ range 241, codeCount s * B ^ s := by
+  rw [← Finset.sum_fiberwise_of_maps_to (g := digitSum) (t := range 241)
+    (fun x _ => Finset.mem_range.mpr (sum_lt_241 x)) (fun x => B ^ (digitSum x))]
   apply Finset.sum_congr rfl
   intro s _
   rw [Finset.sum_congr rfl (fun x hx => by rw [(Finset.mem_filter.mp hx).2]),
@@ -110,7 +110,7 @@ theorem sum_encoding_pow (B : Nat) :
 
 theorem codeCount_lt_base (s : Nat) : codeCount s < base := by
   have h : codeCount s ≤ Fintype.card Encoding := Finset.card_filter_le _ _
-  have hcard : Fintype.card Encoding = 4 ^ 72 := by
+  have hcard : Fintype.card Encoding = 4 ^ 80 := by
     simp [chainCount, chainLength, winternitzBits]
   rw [hcard] at h
   exact Nat.lt_of_le_of_lt h (by decide)
@@ -121,11 +121,11 @@ theorem codeCount_target_eq_digit :
     codeCount targetSum = (∑ d : WinternitzDigit, base ^ d.val) ^ chainCount / base ^ targetSum %
         base := by
   rw [weight_pow, sum_encoding_pow]
-  exact (digit_of_sum base (by decide) codeCount codeCount_lt_base 217 targetSum (by decide)).symm
+  exact (digit_of_sum base (by decide) codeCount codeCount_lt_base 241 targetSum (by decide)).symm
 
-/-- `[z^147](1 + z + z^2 + z^3)^72`, of `4^72 = 2^144` digit words: a uniform digest is a codeword
-with probability about `2^-16.988`. -/
-theorem codeCount_target : codeCount targetSum = 171599407929672932648141304823101934536 := by
+/-- `[z^160](1 + z + z^2 + z^3)^80`, of `4^80 = 2^160` digit words: a uniform digest is a codeword
+with probability about `2^-16.364`. -/
+theorem codeCount_target : codeCount targetSum = 17326145386381819991965458544813820423464375 := by
   rw [codeCount_target_eq_digit, weight_eq]
   decide
 
@@ -136,9 +136,9 @@ theorem eq_of_encoding_eq {d d' : Digest}
     (h : (digestDigits d : Encoding) = digestDigits d') : d = d' := by
   apply BitVec.eq_of_getLsbD_eq
   intro bit hbit
-  have hbelow : bit < 144 := by simpa [digestBits] using hbit
+  have hbelow : bit < 160 := by simpa [digestBits] using hbit
   let chain : ChainIndex := ⟨4 * (bit / 8) + (3 - bit % 8 / 2), by
-    change 4 * (bit / 8) + (3 - bit % 8 / 2) < 72
+    change 4 * (bit / 8) + (3 - bit % 8 / 2) < 80
     omega⟩
   have hoffsetBit : bit % 2 < winternitzBits := Nat.mod_lt bit (by decide)
   have hoffset : 8 * (chain.val / 4) + 6 - 2 * (chain.val % 4) + bit % 2 = bit := by

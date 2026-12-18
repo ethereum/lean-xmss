@@ -36,16 +36,16 @@ theorem encSignature_length (sig : Generic.Signature) : (encSignature sig).lengt
     flatMap_encDigest_length]
   rfl
 
-theorem take_encSignature (sig : Generic.Signature) : (encSignature sig).take 4 = le 4 sig.leafIndex.val := by
+theorem take_encSignature (sig : Generic.Signature) : (encSignature sig).take 4 = be 4 sig.leafIndex.val := by
   simp only [encSignature, List.append_assoc]
-  exact List.take_left' (le_length _ _)
+  exact List.take_left' (be_length _ _)
 
 theorem drop_encSignature (sig : Generic.Signature) :
     (encSignature sig).drop 4 = encRandomizer sig.randomizer ++
       ((List.ofFn sig.chainValues).flatMap encDigest ++
         (List.ofFn sig.authenticationPath).flatMap encDigest) := by
   simp only [encSignature, List.append_assoc]
-  exact List.drop_left' (le_length _ _)
+  exact List.drop_left' (be_length _ _)
 
 theorem randomizer_encSignature (sig : Generic.Signature) :
     ((encSignature sig).drop 4).take N = encRandomizer sig.randomizer := by
@@ -63,9 +63,9 @@ theorem path_encSignature (sig : Generic.Signature) :
     List.drop_left' (encRandomizer_length _)]
   exact List.drop_left' (flatMap_encDigest_length _)
 
-theorem ofLe_take_encSignature (sig : Generic.Signature) :
-    ofLe ((encSignature sig).take 4) = sig.leafIndex.val := by
-  rw [take_encSignature, ofLe_le, Nat.mod_eq_of_lt]
+theorem toNat_take_encSignature (sig : Generic.Signature) :
+    toNat ((encSignature sig).take 4) = sig.leafIndex.val := by
+  rw [take_encSignature, toNat_be, Nat.mod_eq_of_lt]
   exact sig.leafIndex.isLt.trans_le (by decide)
 
 /-! ## Verification -/
@@ -110,10 +110,10 @@ theorem runFixed_verify_enc (pk : PublicKey) (msg : Message) (sig : Generic.Sign
     simp only [encPublicKey, List.length_append, encDigest_length, encMessage, le_length,
       encSignature_length]
     decide
-  have hroot : (encPublicKey pk).take N = encDigest pk.root := List.take_left' (encDigest_length _)
-  have hP : (encPublicKey pk).drop N = encDigest pk.parameter := List.drop_left' (encDigest_length _)
+  have hP : (encPublicKey pk).take N = encDigest pk.parameter := List.take_left' (encDigest_length _)
+  have hroot : (encPublicKey pk).drop N = encDigest pk.root := List.drop_left' (encDigest_length _)
   rw [verify, ite_eq_right hcond]
-  simp only [runFixed_bind, hroot, hP, ofLe_take_encSignature, randomizer_encSignature,
+  simp only [runFixed_bind, hP, hroot, toNat_take_encSignature, randomizer_encSignature,
     values_encSignature, chunks_flatMap_encDigest, path_encSignature, wotsPkFromSig,
     runFixed_digits]
   simp only [Verification.verify, otsLeaf, id_bind]

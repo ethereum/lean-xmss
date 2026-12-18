@@ -10,8 +10,8 @@ section
 /-!
 # Hash addresses
 
-`AtHashAddress parameter domain` holds of the inputs whose 41-byte prefix is the tag, the parameter
-and the domain's address, and whose length is not an encoding input's `123` bytes: an encoding
+`AtHashAddress parameter domain` holds of the inputs whose 43-byte prefix is the tag, the parameter
+and the domain's address, and whose length is not an encoding input's `125` bytes: an encoding
 input lies at no address (`not_atHashAddress_encodingHashInput`). An input lies at one address at
 most (`atHashAddress_unique`), a tweakable hash input whose payload is not `82` bytes long at its
 own domain's, so one tweakable-hash call makes one query at its address and none at any other.
@@ -21,11 +21,11 @@ open OracleComp OracleSpec
 
 namespace leanXMSS.Security
 
-/-- Inputs of one concrete hash address: the 41-byte prefix `tag || P || A`, of a length other
+/-- Inputs of one concrete hash address: the 43-byte prefix `tag || P || A`, of a length other
 than an encoding input's. -/
 def AtHashAddress (parameter : PublicParameter) (domain : HashDomain)
     (input : HashInput) : Prop :=
-  input.take 41 = keccakTag ++ bytesLE 18 parameter ++ tweakBytes domain ∧ input.length ≠ 123
+  input.take 43 = keccakTag ++ bytesLE 20 parameter ++ tweakBytes domain ∧ input.length ≠ 125
 
 noncomputable instance (parameter : PublicParameter) (domain : HashDomain) :
     DecidablePred (AtHashAddress parameter domain) :=
@@ -38,7 +38,7 @@ theorem atHashAddress_unique
     (hright : AtHashAddress parameter right input) :
     left = right := by
   have htweaks : tweakBytes left = tweakBytes right :=
-    List.append_right_injective (keccakTag ++ bytesLE 18 parameter)
+    List.append_right_injective (keccakTag ++ bytesLE 20 parameter)
       (hleft.1.symm.trans hright.1)
   exact domain_eq_of_hashDomainFields_eq (fieldBytes_injective htweaks)
 
@@ -55,13 +55,13 @@ theorem atHashAddress_tweakableHashInput_iff (parameter : PublicParameter)
     AtHashAddress parameter targetDomain
       (tweakableHashInput parameter calledDomain payload) ↔
       calledDomain = targetDomain ∧ payload.length ≠ 82 := by
-  have hprefix : (tweakableHashInput parameter calledDomain payload).take 41 =
-      keccakTag ++ bytesLE 18 parameter ++ tweakBytes calledDomain := by
-    have hlength : (keccakTag ++ bytesLE 18 parameter ++ tweakBytes calledDomain).length = 41 := by
+  have hprefix : (tweakableHashInput parameter calledDomain payload).take 43 =
+      keccakTag ++ bytesLE 20 parameter ++ tweakBytes calledDomain := by
+    have hlength : (keccakTag ++ bytesLE 20 parameter ++ tweakBytes calledDomain).length = 43 := by
       simp [tweakBytes]
     rw [tweakableHashInput_append, List.take_append_of_le_length (by omega),
       List.take_of_length_le (by omega)]
-  have hlength : (tweakableHashInput parameter calledDomain payload).length ≠ 123 ↔
+  have hlength : (tweakableHashInput parameter calledDomain payload).length ≠ 125 ↔
       payload.length ≠ 82 := by
     rw [length_tweakableHashInput]
     omega

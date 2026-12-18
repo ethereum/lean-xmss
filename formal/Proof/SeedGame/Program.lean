@@ -19,6 +19,8 @@ no tweakable input.
 
 open OracleComp OracleSpec
 
+attribute [local instance] leanXMSS.Generic.fullTree
+
 namespace leanXMSS.Security.Bridge
 
 open Seeded DeterministicSigning
@@ -32,7 +34,7 @@ theorem xofPrefix_chains (x : leanXMSS.HashSig.XofOutput) :
 
 theorem secretOf_chains (w : HashOutput) (i : Nat) :
     leanXMSS.HashSig.secretOf i (leanXMSS.HashSig.xofPrefix .chains (xofAnswer w)) =
-      w.extractLsb' (144 * i) 144 := by
+      w.extractLsb' (160 * i) 160 := by
   rw [xofPrefix_chains]
   apply BitVec.eq_of_toNat_eq
   simp [leanXMSS.HashSig.secretOf, xofAnswer, BitVec.extractLsb'_toNat, leanXMSS.HashSig.digestBits]
@@ -40,15 +42,15 @@ theorem secretOf_chains (w : HashOutput) (i : Nat) :
 theorem keyParameter_keys (w : HashOutput) :
     leanXMSS.Generic.keyParameter (leanXMSS.HashSig.xofPrefix .keys (xofAnswer w)) = truncateHash w := by
   apply BitVec.eq_of_toNat_eq
-  show ((leanXMSS.HashSig.xofPrefix .keys (xofAnswer w)).extractLsb' 0 144).toNat =
-    (w.extractLsb' 0 144).toNat
+  show ((leanXMSS.HashSig.xofPrefix .keys (xofAnswer w)).extractLsb' 0 160).toNat =
+    (w.extractLsb' 0 160).toNat
   simp only [BitVec.extractLsb'_toNat,
     leanXMSS.Generic.xofPrefix_toNat, xofAnswer, BitVec.toNat_cast, Nat.shiftRight_zero]
-  rw [show 8 * leanXMSS.HashSig.XofRead.keys.bytes = 144 + 256 from rfl, pow_add,
+  rw [show 8 * leanXMSS.HashSig.XofRead.keys.bytes = 160 + 256 from rfl, pow_add,
     Nat.mod_mul_right_mod]
 
 theorem keyPrf_keys (w : HashOutput) :
-    leanXMSS.Generic.keyPrf (leanXMSS.HashSig.xofPrefix .keys (xofAnswer w)) = w.extractLsb' 144 256 := by
+    leanXMSS.Generic.keyPrf (leanXMSS.HashSig.xofPrefix .keys (xofAnswer w)) = w.extractLsb' 160 256 := by
   apply BitVec.eq_of_toNat_eq
   simp only [leanXMSS.Generic.keyPrf, BitVec.extractLsb'_toNat,
     leanXMSS.Generic.xofPrefix_toNat, xofAnswer, BitVec.toNat_cast, Nat.shiftRight_eq_div_pow]
@@ -62,11 +64,11 @@ noncomputable opaque otsSampleable : SampleableType (LeafIndex → HashOutput) :
 noncomputable def sampleOts : ProbComp (LeafIndex → HashOutput) :=
   @uniformSample _ otsSampleable
 
-/-- `P`, the first 18 bytes of a keys' answer. -/
+/-- `P`, the first 20 bytes of a keys' answer. -/
 def keysParameter (param : HashOutput) : PublicParameter := truncateHash param
 
 /-- `SK.prf`, its next 32 bytes. -/
-def keysPrf (param : HashOutput) : PrfKey := param.extractLsb' 144 256
+def keysPrf (param : HashOutput) : PrfKey := param.extractLsb' 160 256
 
 /-- The parameter a derivation table fixes. -/
 def Derivations.parameter (d : Derivations) : PublicParameter := keysParameter d.param

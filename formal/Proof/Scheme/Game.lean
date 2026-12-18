@@ -24,9 +24,9 @@ namespace Concrete
 
 abbrev digestBytes (value : Digest) : HashInput := valueBytes value
 
-abbrev messageBytes (message : Message) : HashInput := bytesLE 36 message
+abbrev messageBytes (message : Message) : HashInput := bytesLE 40 message
 
-abbrev randomnessBytes (randomness : Randomness) : HashInput := bytesBE 18 randomness
+abbrev randomnessBytes (randomness : Randomness) : HashInput := bytesBE 20 randomness
 
 end Concrete
 

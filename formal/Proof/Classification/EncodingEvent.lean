@@ -23,7 +23,7 @@ open OracleComp OracleSpec ENNReal
 
 namespace leanXMSS.Security
 
-/-- A winning encoding event identifies a genuine returned signature and a distinct forged encoding input with the same cached 144-bit digest. Its transcript contains at most one request per leaf index. -/
+/-- A winning encoding event identifies a genuine returned signature and a distinct forged encoding input with the same cached 160-bit digest. Its transcript contains at most one request per leaf index. -/
 theorem winning_encoding_event_has_signed_collision
     (cache : QueryCache HashSpec) (outcome : GameOutcome)
     (hevent : WinningOutcomeBadEventOccurs cache outcome .encoding) :

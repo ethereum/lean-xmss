@@ -57,11 +57,11 @@ theorem Concrete.keygen_support_rootTree
   rw [hroute, h2, h1] at hresult
   exact ⟨parameter, secret, result, rfl, hresult⟩
 
-/-- Key generation's honest computation queries no input of an encoding input's `123` bytes. -/
+/-- Key generation's honest computation queries no input of an encoding input's `125` bytes. -/
 theorem Concrete.honestKeygen_queryBound_zero_encodingLength
     (parameter : PublicParameter) (secret : LeafIndex → ChainIndex → Digest) :
     (Concrete.honestKeygen parameter secret :
-      OracleComp HashSpec _).IsQueryBoundP (fun input => input.length = 123) 0 :=
+      OracleComp HashSpec _).IsQueryBoundP (fun input => input.length = 125) 0 :=
   Concrete.honestKeygen_queryBound_zero parameter _
     (fun domain payload hne hlength => hne (by
       rw [length_tweakableHashInput] at hlength
@@ -125,7 +125,7 @@ theorem Concrete.keygen_cache_unique_merkleAddress
     keyResult.2 hroot targetLevel targetNode left right leftOutput rightOutput
     hleftP hrightP hleft hright
 
-/-- Key generation evaluates only chain, leaf, and Merkle domains, whose inputs are not `123` bytes
+/-- Key generation evaluates only chain, leaf, and Merkle domains, whose inputs are not `125` bytes
 long, so its cache contains no encoding input. -/
 theorem Concrete.keygen_cache_none_encodingInput
     (keyResult : (PublicKey × SecretKey) × QueryCache HashSpec)

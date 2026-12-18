@@ -21,7 +21,7 @@ open Seeded DeterministicSigning
 
 /-! ## The model key over a table -/
 
-/-- The chain starts: chain `i` of key `idx` is bytes `18 i` to `18 i + 17` of the key's
+/-- The chain starts: chain `i` of key `idx` is bytes `20 i` to `20 i + 19` of the key's
 derivation, as the real signer reads them. -/
 def Derivations.secret (d : Derivations) : LeafIndex → ChainIndex → Digest :=
   fun index chain =>

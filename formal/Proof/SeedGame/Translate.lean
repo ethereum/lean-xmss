@@ -20,6 +20,8 @@ oracle (`tagHash`), equals the model's, with the leaf index of a signature moved
 
 open OracleComp OracleSpec
 
+attribute [local instance] leanXMSS.Generic.fullTree
+
 namespace leanXMSS.Security.Bridge
 
 open leanXMSS.Generic (SchemeHashSpec)
@@ -51,7 +53,7 @@ theorem encoding_input (parameter : PublicParameter) (root : Digest) (leafIndex 
 
 theorem truncate_keccakAnswer (output : HashOutput) :
     leanXMSS.HashSig.truncateHash (keccakAnswer output) = truncateHash output := by
-  show (output.extractLsb' 0 256).extractLsb' 0 144 = output.extractLsb' 0 144
+  show (output.extractLsb' 0 256).extractLsb' 0 160 = output.extractLsb' 0 160
   ext i hi
   simp [BitVec.getElem_extractLsb']
 

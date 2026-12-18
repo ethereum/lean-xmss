@@ -46,19 +46,19 @@ noncomputable def pReal : ℝ := landing.toReal
 
 theorem landing_eq_ofReal : landing = ENNReal.ofReal pReal := (ENNReal.ofReal_toReal landing_ne_top).symm
 
-theorem pReal_eq : pReal = (TargetSum.validDigests.card : ℝ) / 2 ^ 144 := by
+theorem pReal_eq : pReal = (TargetSum.validDigests.card : ℝ) / 2 ^ 160 := by
   rw [pReal, landing, ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_natCast, ENNReal.toReal_natCast,
     div_eq_mul_inv, Nat.cast_pow, Nat.cast_ofNat]
   rfl
 
 theorem pReal_ge : 1 / 2 ^ 17 ≤ pReal := by
   rw [pReal_eq, le_div_iff₀ (by positivity)]
-  have : (2 : ℝ) ^ 127 ≤ TargetSum.validDigests.card := by exact_mod_cast TargetSum.two_pow_127_le_validDigests_card
+  have : (2 : ℝ) ^ 143 ≤ TargetSum.validDigests.card := by exact_mod_cast TargetSum.two_pow_143_le_validDigests_card
   linarith
 
 theorem pReal_le : pReal ≤ 1 / 2 ^ 16 := by
   rw [pReal_eq, div_le_iff₀ (by positivity)]
-  have : (TargetSum.validDigests.card : ℝ) ≤ 2 ^ 128 := by exact_mod_cast TargetSum.validDigests_card_le_two_pow_128
+  have : (TargetSum.validDigests.card : ℝ) ≤ 2 ^ 144 := by exact_mod_cast TargetSum.validDigests_card_le_two_pow_144
   linarith
 
 theorem pReal_pos : 0 < pReal := lt_of_lt_of_le (by positivity) pReal_ge
@@ -292,7 +292,7 @@ theorem inv_step (input : (OracleWorld + SigningSpec).Domain) (s : State) (hs : 
       rw [(counts_sign secretKey hr0).1]
       exact hs
 
-theorem f3_step (hQ : Q ≤ 2 ^ 143) (input : (OracleWorld + SigningSpec).Domain) (s : State)
+theorem f3_step (hQ : Q ≤ 2 ^ 159) (input : (OracleWorld + SigningSpec).Domain) (s : State)
     (hs : Inv secretKey s) :
     ∑' r, Pr{let x ← (impl publicKey secretKey input).run s}[x = r] * f3 secretKey Q r.2 ≤
       f3 secretKey Q s + cost3 secretKey Q input s := by

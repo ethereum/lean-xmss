@@ -21,21 +21,21 @@ open Seeded DeterministicSigning
 
 /-! ## Chain starts from a key's derivation -/
 
-/-- The chain starts a key's derivation answer gives: chain `i` starts at its bits `144 i`. -/
+/-- The chain starts a key's derivation answer gives: chain `i` starts at its bits `160 i`. -/
 def startsOf (output : HashOutput) : ChainIndex → Digest :=
-  fun chain => output.extractLsb' (144 * chain.val) 144
+  fun chain => output.extractLsb' (160 * chain.val) 160
 
 theorem startsOf_injective : Function.Injective startsOf := by
   intro x y h
   apply BitVec.eq_of_getLsbD_eq
   intro j hj
-  have hj' : j < 144 * 72 := by unfold hashOutputBits at hj; omega
-  have hc := congrArg (fun f => (f ⟨j / 144, by unfold numChains; omega⟩).getLsbD (j % 144)) h
+  have hj' : j < 160 * 80 := by unfold hashOutputBits at hj; omega
+  have hc := congrArg (fun f => (f ⟨j / 160, by unfold numChains; omega⟩).getLsbD (j % 160)) h
   simp only [startsOf] at hc
   unfold digestBits at hc
   rw [BitVec.getLsbD_extractLsb', BitVec.getLsbD_extractLsb'] at hc
-  have h1 : j % 144 < 144 := Nat.mod_lt _ (by decide)
-  have h2 : 144 * (j / 144) + j % 144 = j := Nat.div_add_mod j 144
+  have h1 : j % 160 < 160 := Nat.mod_lt _ (by decide)
+  have h2 : 160 * (j / 160) + j % 160 = j := Nat.div_add_mod j 160
   simpa [h1, h2] using hc
 
 theorem card_starts : Fintype.card HashOutput = Fintype.card (ChainIndex → Digest) := by

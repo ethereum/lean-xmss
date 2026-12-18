@@ -1,13 +1,15 @@
 module
 
 public import Model.RandomPermutationModel
+public import VCVio.OracleComp.QueryTracking.QueryBound.Basic
 
 @[expose] public section
 
 /-!
 # Worst-case query costs
 
-The algebra of `QueryCostAtMost`, VCVio's generalized query bound with budget `ℕ`, a query `t`
+`QueryCostAtMost`, a proof device: the definitions of `Model/` bound costs in the events of their
+games, not on every path. The algebra of `QueryCostAtMost`, VCVio's generalized query bound with budget `ℕ`, a query `t`
 allowed when `w t ≤ b` and costing `w t`: through a query, a bind, a map, a larger budget, a
 smaller weight and a stateful simulation (`isWeightBound_run_simulateQ`).
 -/
@@ -17,6 +19,12 @@ open OracleComp OracleSpec
 namespace leanXMSS.Transfer
 
 open leanXMSS.Model
+
+/-- `oa` makes queries of total cost at most `Q` on every path: whatever the oracles answer, the
+costs `cost t` of its queries `t` add up to at most `Q`. A worst-case count. -/
+def QueryCostAtMost {ι : Type} {spec : OracleSpec.{0, 0} ι} {α : Type} (oa : OracleComp spec α)
+    (cost : ι → ℕ) (Q : ℕ) : Prop :=
+  IsQueryBound oa Q (fun t b ↦ cost t ≤ b) (fun t b ↦ b - cost t)
 
 variable {ι ι' : Type} {spec : OracleSpec.{0, 0} ι} {spec' : OracleSpec.{0, 0} ι'} {σ α β : Type}
 
@@ -29,7 +37,7 @@ theorem isWeightBound_pure (a : α) (w : ι → ℕ) (Q : ℕ) :
     QueryCostAtMost (pure a : OracleComp spec α) w Q := trivial
 
 /-- A larger budget is still a bound. -/
-theorem _root_.leanXMSS.Model.QueryCostAtMost.mono {oa : OracleComp spec α} {w : ι → ℕ} {Q Q' : ℕ}
+theorem _root_.leanXMSS.Transfer.QueryCostAtMost.mono {oa : OracleComp spec α} {w : ι → ℕ} {Q Q' : ℕ}
     (h : QueryCostAtMost oa w Q) (hQ : Q ≤ Q') : QueryCostAtMost oa w Q' := by
   induction oa using OracleComp.inductionOn generalizing Q Q' with
   | pure a => trivial
@@ -38,7 +46,7 @@ theorem _root_.leanXMSS.Model.QueryCostAtMost.mono {oa : OracleComp spec α} {w 
     exact ⟨h.1.trans hQ, fun u ↦ ih u (h.2 u) (by omega)⟩
 
 /-- Nothing weighs nothing. -/
-theorem _root_.leanXMSS.Model.QueryCostAtMost.zero_weight (oa : OracleComp spec α) :
+theorem _root_.leanXMSS.Transfer.QueryCostAtMost.zero_weight (oa : OracleComp spec α) :
     QueryCostAtMost oa (fun _ ↦ 0) 0 := by
   induction oa using OracleComp.inductionOn with
   | pure a => trivial
@@ -47,7 +55,7 @@ theorem _root_.leanXMSS.Model.QueryCostAtMost.zero_weight (oa : OracleComp spec 
     exact ⟨le_rfl, fun u ↦ ih u⟩
 
 /-- **Two weights' bounds add.** -/
-theorem _root_.leanXMSS.Model.QueryCostAtMost.add_weight {oa : OracleComp spec α} {w₁ w₂ : ι → ℕ} {a b : ℕ}
+theorem _root_.leanXMSS.Transfer.QueryCostAtMost.add_weight {oa : OracleComp spec α} {w₁ w₂ : ι → ℕ} {a b : ℕ}
     (h₁ : QueryCostAtMost oa w₁ a) (h₂ : QueryCostAtMost oa w₂ b) :
     QueryCostAtMost oa (fun t ↦ w₁ t + w₂ t) (a + b) := by
   induction oa using OracleComp.inductionOn generalizing a b with
@@ -57,7 +65,7 @@ theorem _root_.leanXMSS.Model.QueryCostAtMost.add_weight {oa : OracleComp spec �
     exact ⟨by omega, fun u ↦ (ih u (h₁.2 u) (h₂.2 u)).mono (by omega)⟩
 
 /-- Weight bounds add along a bind. -/
-theorem _root_.leanXMSS.Model.QueryCostAtMost.bind {oa : OracleComp spec α} {ob : α → OracleComp spec β}
+theorem _root_.leanXMSS.Transfer.QueryCostAtMost.bind {oa : OracleComp spec α} {ob : α → OracleComp spec β}
     {w : ι → ℕ} {a b : ℕ} (ha : QueryCostAtMost oa w a) (hb : ∀ x, QueryCostAtMost (ob x) w b) :
     QueryCostAtMost (oa >>= ob) w (a + b) :=
   isQueryBound_bind (· + ·)
@@ -75,7 +83,7 @@ theorem isWeightBound_map (f : α → β) {oa : OracleComp spec α} {w : ι → 
   rwa [Nat.add_zero, bind_pure_comp] at this
 
 /-- A smaller weight keeps a bound. -/
-theorem _root_.leanXMSS.Model.QueryCostAtMost.mono_weight {oa : OracleComp spec α} {w w' : ι → ℕ} {Q : ℕ}
+theorem _root_.leanXMSS.Transfer.QueryCostAtMost.mono_weight {oa : OracleComp spec α} {w w' : ι → ℕ} {Q : ℕ}
     (h : QueryCostAtMost oa w' Q) (hw : ∀ t, w t ≤ w' t) : QueryCostAtMost oa w Q := by
   induction oa using OracleComp.inductionOn generalizing Q with
   | pure a => trivial

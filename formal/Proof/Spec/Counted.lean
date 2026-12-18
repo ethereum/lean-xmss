@@ -1,6 +1,7 @@
 module
 
 public import Scheme.Spec
+public import Proof.Spec.Bytes
 public import Model.Costs
 import all Batteries.Data.List.Basic
 
@@ -204,7 +205,7 @@ theorem adrs_length (typ keypair word2 word3 : ℕ) : (adrs typ keypair word2 wo
 
 theorem TAG_length : TAG.length = 8 := by decide +kernel
 
-theorem FRAME_length : FRAME.length = 28 := by decide +kernel
+theorem FRAME_length : FRAME.length = 20 := by decide +kernel
 
 theorem sum_map_const {α : Type} (l : List α) (c : ℕ) : (l.map fun _ ↦ c).sum = l.length * c := by
   induction l with

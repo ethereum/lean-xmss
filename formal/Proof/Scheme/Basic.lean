@@ -57,7 +57,7 @@ theorem chainWalk_eq_succ (chainIdx : ChainIndex) (start steps : Nat) (value : D
       let previous ← chainWalkWithHash parameter key chainIdx start steps value
       if hstep : start + steps < chainLength - 1 then
         tweakableHashWithHash parameter (.chain key chainIdx ⟨start + steps, hstep⟩)
-          (littleEndianBytes 18 previous)
+          (littleEndianBytes 20 previous)
       else
         pure 0) := rfl
 
@@ -82,21 +82,34 @@ end Verification
 
 namespace KeyGenerationAndSigning
 
-variable {m : Type → Type} [Monad m] [HasQuery HashSpec m] [HasQuery XofCallSpec m]
+variable {m : Type → Type} [Monad m] [HasQuery HashSpec m] [HasQuery XofCallSpec m] [Pruning]
   (parameter : PublicParameter) (seed : MasterSeed)
 
-theorem treeNode_eq_zero (nodeIdx : Nat) :
+theorem treeNode_eq_zero (nodeIdx : Nat) (h : ¬(keptHeight = 0 ∧ nodeIdx = 1)) :
     treeNodeWithHash (m := m) parameter seed 0 nodeIdx = (do
       let key : LeafIndex := ⟨nodeIdx % lifetime, Nat.mod_lt _ (by decide)⟩
       let endpoints ← oneTimePublicKeyWithHash parameter key seed
-      Verification.leafHashWithHash parameter key endpoints) := rfl
+      Verification.leafHashWithHash parameter key endpoints) := by
+  simp only [treeNodeWithHash, OverPermutation.buildTree, ite_eq_right h]
 
-theorem treeNode_eq_succ (level nodeIdx : Nat) :
+theorem treeNode_eq_succ (level nodeIdx : Nat) (h : ¬(keptHeight ≤ level + 1 ∧ nodeIdx = 1)) :
     treeNodeWithHash (m := m) parameter seed (level + 1) nodeIdx = (do
       let left ← treeNodeWithHash parameter seed level (2 * nodeIdx)
       let right ← treeNodeWithHash parameter seed level (2 * nodeIdx + 1)
       Verification.tweakableHashWithHash parameter (.node (level + 1) nodeIdx)
-        (OverPermutation.nodePayload left right)) := rfl
+        (OverPermutation.nodePayload left right)) := by
+  simp only [treeNodeWithHash, OverPermutation.buildTree, ite_eq_right h]
+
+/-- From level `b` up, node `1` is the surrogate. -/
+theorem treeNode_eq_surrogate (level : Nat) (h : keptHeight ≤ level) :
+    treeNodeWithHash (m := m) parameter seed level 1 = surrogateWithHash parameter seed level := by
+  cases level with
+  | zero =>
+    simp only [treeNodeWithHash, OverPermutation.buildTree, and_true]
+    rw [ite_eq_left (by omega)]
+  | succ level =>
+    simp only [treeNodeWithHash, OverPermutation.buildTree, and_true]
+    rw [ite_eq_left h]
 
 end KeyGenerationAndSigning
 

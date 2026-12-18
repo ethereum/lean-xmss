@@ -24,10 +24,10 @@ namespace leanXMSS.Security.CappedChain
 /-! ## The verifier's charge in the first lane -/
 
 /-- The first lane's charge on the verifier: its digest, its chains' remaining
-`verificationChainHashes = 69` steps and its leaf; its Merkle nodes are never hazards. -/
+`verificationChainHashes = 80` steps and its leaf; its Merkle nodes are never hazards. -/
 def verifierHazardCalls : Nat := 1 + (verificationChainHashes + 1)
 
-theorem verifierHazardCalls_eq : verifierHazardCalls = 71 := by
+theorem verifierHazardCalls_eq : verifierHazardCalls = 82 := by
   simp [verifierHazardCalls, verificationChainHashes, numChains, chainLength, winternitzBits,
     targetSum]
 

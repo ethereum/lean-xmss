@@ -7,12 +7,12 @@ public import Proof.Correctness.Main
 /-!
 # leanXMSS: correctness
 
-An adversary calls `π` and `π⁻¹` and then chooses a 32-byte seed, a leaf index and a 36-byte message.
-The signer of `Scheme/Spec.lean`, under the keys of that seed, returns a signature of that message at
-that leaf index that the verifier accepts, except with probability `(q + 2^41)² / 2^508` over the
-random permutation, `q` the adversary's calls. A signature that the signer returns always verifies;
-the signer returns none when its search reaches its limit of `2^32` attempts, and the bound is on
-that event.
+An adversary calls `π` and `π⁻¹` and then chooses a 32-byte seed, a leaf index below `2^b` and a
+40-byte message. The signer of `Scheme/Spec.lean`, under the keys of that seed pruned to the leaf
+indices below `2^b`, returns a signature of that message at that leaf index that the verifier
+accepts, except with probability `(q + 2^41)² / 2^508` over the random permutation, `q` the
+adversary's calls. A signature that the signer returns always verifies; the signer returns none
+when its search reaches its limit of `2^32` attempts, and the bound is on that event.
 -/
 
 namespace leanXMSS
@@ -20,11 +20,11 @@ namespace leanXMSS
 open Model
 open scoped ENNReal
 
-/-- Correctness: for a seed, a leaf index and a message that an adversary chooses after `q` calls of
-`π` and `π⁻¹`, the signer returns a signature that verifies, except with probability
-`(q + 2^41)² / 2^508`. -/
-theorem correctness :
-    Correct Spec.scheme fun q ↦ ((q : ℝ≥0∞) + 2 ^ 41) ^ 2 * (2 : ℝ≥0∞)⁻¹ ^ 508 :=
-  Spec.correct
+/-- Correctness: for keys pruned to the leaf indices below `2^b`, and a seed, a leaf index below
+`2^b` and a message that an adversary chooses after `q` calls of `π` and `π⁻¹`, the signer returns a
+signature that verifies, except with probability `(q + 2^41)² / 2^508`. -/
+theorem correctness (b : Fin 33) :
+    Correct (Spec.scheme b) fun q ↦ ((q : ℝ≥0∞) + 2 ^ 41) ^ 2 * (2 : ℝ≥0∞)⁻¹ ^ 508 :=
+  Spec.correct b
 
 end leanXMSS

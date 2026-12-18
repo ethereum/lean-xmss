@@ -33,7 +33,7 @@ noncomputable def validDigests : Finset Digest :=
   Finset.univ.filter ValidDigest
 
 def exampleValidEncoding : Encoding := fun chain =>
-  if chain.val < 49 then ⟨3, by decide⟩ else ⟨0, by decide⟩
+  if chain.val < 53 then ⟨3, by decide⟩ else if chain.val = 53 then ⟨1, by decide⟩ else ⟨0, by decide⟩
 
 theorem exampleValidEncoding_valid : Valid exampleValidEncoding := by
   unfold Valid sum

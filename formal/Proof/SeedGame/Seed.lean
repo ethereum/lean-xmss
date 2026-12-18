@@ -20,6 +20,8 @@ game (`forgeAdvantage_le_clean`), each query stopped at the first that names eit
 
 open OracleComp OracleSpec ENNReal
 
+attribute [local instance] leanXMSS.Generic.fullTree
+
 namespace leanXMSS.Security.Bridge
 
 open Seeded DeterministicSigning

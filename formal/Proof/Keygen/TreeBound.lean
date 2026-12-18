@@ -125,7 +125,7 @@ The tree queries only chain, leaf and Merkle domains, so key generation's honest
 no query a predicate rejecting those domains accepts. -/
 
 /-- A predicate rejecting every tweakable input whose payload is not `82` bytes long, as the
-tree's payloads are not (`18`, `36` and `1296` bytes). -/
+tree's payloads are not (`20`, `40` and `1600` bytes). -/
 def RejectsTree (parameter : PublicParameter) (p : HashInput → Prop) : Prop :=
   ∀ domain payload, payload.length ≠ 82 → ¬ p (tweakableHashInput parameter domain payload)
 

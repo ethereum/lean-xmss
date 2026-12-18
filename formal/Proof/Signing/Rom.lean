@@ -15,12 +15,12 @@ The scheme with Keccak-256 and SHAKE256 queries of two hash oracles (`khH`, `shH
 the specification (`simulate_keygen`, `simulate_signTries`, `simulate_verify`). With the two lazily
 sampled random oracles (`roRun`):
 
-* key generation and the randomizer `R0` hash no search input, an input of 104 or 122 bytes
-  (`IsSearchInput`) to Keccak-256: a chain step hashes 58 bytes, a leaf `40 + 18 k`, a node at most
-  76, `R0` 118 (`allQ_keygenWith`, `allQ_th`); SHAKE256 is the other oracle;
+* key generation and the randomizer `R0` hash no search input, an input of 104 or 124 bytes
+  (`IsSearchInput`) to Keccak-256: a chain step hashes 62 bytes, a leaf `42 + 20 k`, a node at most
+  82, `R0` 116 (`allQ_keygenWith`, `allQ_th`); SHAKE256 is the other oracle;
 * so when the signer starts from a cache without its search's inputs (after key generation, say),
   none of them is cached when the search starts: they are the inputs
-  `R ‖ P ‖ root ‖ FRAME ‖ M ‖ BE32 e` (`dIn`), of 104 or 122 bytes as the root has 0 or 18,
+  `R ‖ P ‖ root ‖ FRAME ‖ M ‖ BE32 e` (`dIn`), of 104 or 124 bytes as the root has 0 or 20,
   distinct for distinct attempts (`dIn_inj`), and each attempt draws a fresh answer, which the
   search rejects with probability `rho` (`search_rom`): it makes more than `n` attempts with
   probability at most `rho ^ n`;
@@ -80,10 +80,10 @@ theorem simulate_kh : (fun d ↦ simulateQ overPi (khH d)) = keccak256 :=
 theorem simulate_sh : (fun d k ↦ simulateQ overPi (shH d k)) = shake :=
   funext fun d ↦ funext (simulate_shH d)
 
-theorem simulate_keygen (S : Bytes) :
-    simulateQ overPi (keygen khH shH S) = Spec.keygen S := by
+theorem simulate_keygen (S : Bytes) (b : ℕ) :
+    simulateQ overPi (keygen khH shH S b) = Spec.keygen S b := by
   rw [keygen_eq, ← simulate_kh, ← simulate_sh]
-  exact (simulateMap overPi).keygen khH shH S
+  exact (simulateMap overPi).keygen khH shH S b
 
 theorem simulate_signTries (sk : SecretKey) (e : ℕ) (m : Bytes) :
     simulateQ overPi (signTries khH shH sk e m) = Spec.signTries sk e m := by
@@ -177,8 +177,8 @@ end RoRun
 
 /-! ### Search inputs -/
 
-/-- A search input: 104 or 122 bytes, to Keccak-256. -/
-def IsSearchInput (x : Bytes) : Prop := x.length = 104 ∨ x.length = 122
+/-- A search input: 104 or 124 bytes, to Keccak-256. -/
+def IsSearchInput (x : Bytes) : Prop := x.length = 104 ∨ x.length = 124
 
 /-- The queries other than search inputs. -/
 def NotSearch : Bytes ⊕ (Bytes × XofRead) → Prop
@@ -257,9 +257,9 @@ theorem allQ_shH (d : Bytes) (k : XofRead) : NoSearch (shH d k) :=
   allQ_map _ ((allQueriesSatisfy_query_iff (spec := Hashes) (Sum.inr (d, k)) _).mpr trivial)
 
 /-- The tweakable hash under an `N`-byte parameter and a 22-byte address, of a payload of neither
-64 nor 82 bytes. -/
+62 nor 82 bytes. -/
 theorem allQ_th {P A : Bytes} (hP : P.length = N) (hA : A.length = 22) {y : Bytes}
-    (hy : y.length ≠ 64 ∧ y.length ≠ 82) :
+    (hy : y.length ≠ 62 ∧ y.length ≠ 82) :
     NoSearch (th khH P A y) ∧ ∀ v ∈ support (th khH P A y), v.length = N := by
   refine ⟨allQ_map _ (allQ_khH fun h ↦ ?_), fun v hv ↦ length_of_mem_support_th hv⟩
   simp only [IsSearchInput, List.length_append, hP, hA, N] at h
@@ -349,37 +349,97 @@ theorem allQ_merkle (first : ℕ) : ∀ h leaves, (∀ v ∈ leaves, v.length = 
     · rw [List.mem_singleton.mp hlvl] at hv
       exact (hhigh levels hlev).2 high hhi v hv
 
+theorem allQ_surrogate (S : Bytes) (z : ℕ) :
+    NoSearch (surrogate shH P S z) ∧ ∀ v ∈ support (surrogate shH P S z), v.length = N := by
+  refine ⟨allQ_map _ (allQ_map _ (allQ_shH _ _)), fun v hv ↦ ?_⟩
+  simp only [surrogate, support_map, Set.mem_image] at hv
+  obtain ⟨l, ⟨o, ho, rfl⟩, rfl⟩ := hv
+  have hlen := length_of_mem_support_shH ho
+  have h1 := Calls.chunks_length 1 N (by decide) o hlen
+  have h2 := Calls.chunks_mem_length 1 N (by decide) o hlen
+  obtain ⟨x, hx⟩ := List.length_eq_one_iff.mp h1
+  rw [hx] at h2 ⊢
+  exact h2 x (List.mem_singleton_self x)
+
+/-- The spine hashes no search input, and its levels hold values of none or `N` bytes. -/
+theorem allQ_spine (S : Bytes) : ∀ (k z : ℕ) (top : Bytes), (top.length = 0 ∨ top.length = N) →
+    NoSearch (spine khH shH P S z top k) ∧ ∀ levels ∈ support (spine khH shH P S z top k),
+      ∀ lvl ∈ levels, ∀ v ∈ lvl, v.length = 0 ∨ v.length = N
+  | 0, _, top, ht => ⟨allQueriesSatisfy_pure _ _, fun levels h ↦ by
+      rw [spine, support_pure, Set.mem_singleton_iff] at h
+      subst h
+      simpa using ht⟩
+  | k + 1, z, top, ht => by
+    have hsur := allQ_surrogate hP S z
+    have hnode : ∀ s ∈ support (surrogate shH P S z),
+        NoSearch (treeNode khH P (z + 1) 0 (top ++ s)) ∧
+          ∀ v ∈ support (treeNode khH P (z + 1) 0 (top ++ s)), v.length = N := fun s hs ↦
+      allQ_th hP (adrs_length _ _ _ _) (by
+        rw [List.length_append, hsur.2 s hs]
+        rcases ht with h | h <;> rw [h] <;> decide)
+    rw [spine]
+    refine ⟨allQ_bind_support hsur.1 fun s hs ↦ allQ_bind_support (hnode s hs).1 fun up hup ↦
+      allQueriesSatisfy_bind (allQ_spine S k (z + 1) up (Or.inr ((hnode s hs).2 up hup))).1
+        fun _ ↦ allQueriesSatisfy_pure _ _, fun levels' hl' lvl hlvl v hv ↦ ?_⟩
+    simp only [mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hl'
+    obtain ⟨s, hs, up, hup, levels, hlev, rfl⟩ := hl'
+    rcases List.mem_cons.mp hlvl with rfl | hlvl
+    · rcases List.mem_pair.mp hv with rfl | rfl
+      · exact ht
+      · exact Or.inr (hsur.2 v hs)
+    · exact (allQ_spine S k (z + 1) up (Or.inr ((hnode s hs).2 up hup))).2 levels hlev lvl hlvl v hv
+
 end Blocks
 
 /-- Key generation hashes no search input, and its secret key has a parameter of `N` bytes, a
 randomizer's secret of 32 and a root of none or `N`. -/
-theorem allQ_keygenWith (n h c : ℕ) (S : Bytes) :
-    NoSearch (keygenWith khH shH n h c S) ∧ ∀ keys ∈ support (keygenWith khH shH n h c S),
+theorem allQ_keygenWith (b c : ℕ) (S : Bytes) :
+    NoSearch (keygenWith khH shH b c S) ∧ ∀ keys ∈ support (keygenWith khH shH b c S),
       keys.2.P.length = N ∧ keys.2.prf.length = 32 ∧
         (keys.2.root.length = 0 ∨ keys.2.root.length = N) := by
-  have hP : ∀ o ∈ support (shH (keysInput S) .keys), (o.take N).length = N := fun o ho ↦ by
+  have hP : ∀ o ∈ support (shH (keysInput S b) .keys), (o.take N).length = N := fun o ho ↦ by
     rw [List.length_take, length_of_mem_support_shH ho]
     rfl
-  have hleaves : ∀ o ∈ support (shH (keysInput S) .keys),
-      NoSearch ((List.range n).mapM fun e ↦ wotsPk khH shH (o.take N) S e) ∧
-        ∀ leaves ∈ support ((List.range n).mapM fun e ↦ wotsPk khH shH (o.take N) S e),
+  have hleaves : ∀ o ∈ support (shH (keysInput S b) .keys),
+      NoSearch ((List.range (2 ^ b)).mapM fun e ↦ wotsPk khH shH (o.take N) S e) ∧
+        ∀ leaves ∈ support ((List.range (2 ^ b)).mapM fun e ↦ wotsPk khH shH (o.take N) S e),
           ∀ v ∈ leaves, v.length = N := fun o ho ↦
     allQ_mapM _ fun e _ ↦ allQ_wotsPk (hP o ho) S e
+  have htop : ∀ o ∈ support (shH (keysInput S b) .keys),
+      ∀ leaves ∈ support ((List.range (2 ^ b)).mapM fun e ↦ wotsPk khH shH (o.take N) S e),
+      ∀ kept ∈ support (merkle (treeNode khH (o.take N)) 0 b leaves),
+        ((kept.getD b []).getD 0 []).length = 0 ∨ ((kept.getD b []).getD 0 []).length = N := by
+    intro o ho leaves hl kept hk
+    have hm := (allQ_merkle (hP o ho) 0 b leaves ((hleaves o ho).2 leaves hl)).2 kept hk
+    rcases getD_mem_or (kept.getD b []) 0 [] with hr | hr
+    · rcases getD_mem_or kept b [] with hr' | hr'
+      · exact Or.inr (hm _ hr' _ hr)
+      · rw [hr'] at hr
+        cases hr
+    · rw [hr]
+      exact Or.inl rfl
   unfold keygenWith
   refine ⟨allQ_bind_support (allQ_shH _ _) fun o ho ↦ allQ_bind_support (hleaves o ho).1
-    fun leaves hl ↦ allQueriesSatisfy_bind
-      (allQ_merkle (hP o ho) 0 h leaves ((hleaves o ho).2 leaves hl)).1 fun _ ↦
-        allQueriesSatisfy_pure _ _, fun keys hk ↦ ?_⟩
-  simp only [mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hk
-  obtain ⟨o, ho, leaves, hl, levels, hlev, rfl⟩ := hk
-  have hm := (allQ_merkle (hP o ho) 0 h leaves ((hleaves o ho).2 leaves hl)).2 levels hlev
+    fun leaves hl ↦ allQ_bind_support
+      (allQ_merkle (hP o ho) 0 b leaves ((hleaves o ho).2 leaves hl)).1 fun kept hk ↦
+        allQueriesSatisfy_bind (allQ_spine (hP o ho) S _ _ _ (htop o ho leaves hl kept hk)).1
+          fun _ ↦ allQueriesSatisfy_pure _ _, fun keys hkeys ↦ ?_⟩
+  simp only [mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hkeys
+  obtain ⟨o, ho, leaves, hl, kept, hk, spineLevels, hsp, rfl⟩ := hkeys
+  have hm := (allQ_merkle (hP o ho) 0 b leaves ((hleaves o ho).2 leaves hl)).2 kept hk
+  have hs := (allQ_spine (hP o ho) S _ _ _ (htop o ho leaves hl kept hk)).2 spineLevels hsp
+  have hall : ∀ lvl ∈ kept.dropLast ++ spineLevels, ∀ v ∈ lvl, v.length = 0 ∨ v.length = N := by
+    intro lvl hlvl v hv
+    rcases List.mem_append.mp hlvl with hlvl | hlvl
+    · exact Or.inr (hm lvl (List.dropLast_subset _ hlvl) v hv)
+    · exact hs lvl hlvl v hv
   refine ⟨hP o ho, ?_, ?_⟩
   · rw [List.length_drop, length_of_mem_support_shH ho]
     rfl
   · dsimp only
-    rcases getD_mem_or (levels.getD h []) 0 [] with hr | hr
-    · rcases getD_mem_or levels h [] with hr' | hr'
-      · exact Or.inr (hm _ hr' _ hr)
+    rcases getD_mem_or ((kept.dropLast ++ spineLevels).getD H []) 0 [] with hr | hr
+    · rcases getD_mem_or (kept.dropLast ++ spineLevels) H [] with hr' | hr'
+      · exact hall _ hr' _ hr
       · rw [hr'] at hr
         cases hr
     · rw [hr]
@@ -516,7 +576,7 @@ theorem search_rom (P root : Bytes) (e : ℕ) (m : Bytes) (R0 : ℕ) :
 
 /-! ### The signer -/
 
-/-- The input of `R0` is no search input: 118 bytes. -/
+/-- The input of `R0` is no search input: 116 bytes. -/
 theorem not_isSearchInput_prfInput {sk : SecretKey} (hP : sk.P.length = N)
     (hprf : sk.prf.length = 32) (e : ℕ) {m : Bytes} (hm : m.length = MSG_LEN) :
     ¬ IsSearchInput (prfInput sk e m) := by

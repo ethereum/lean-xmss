@@ -7,9 +7,9 @@ public import Proof.Spec.CountBlocks
 /-!
 # The calls of the verifier
 
-A verification makes at most `verifyCalls = 112` calls of `π`, whatever `π` answers, and exactly
-112 when it accepts: the digits, then, once they sum to `T`, the `V · (W − 1) − T = 69` steps to the
-chain ends, the 10 calls of the leaf and the `H` nodes of the path, whatever root it reaches.
+A verification makes at most `verifyCalls = 126` calls of `π`, whatever `π` answers, and exactly
+126 when it accepts: the digits, then, once they sum to `T`, the `V · (W − 1) − T = 80` steps to the
+chain ends, the 13 calls of the leaf and the `H` nodes of the path, whatever root it reaches.
 -/
 
 namespace leanXMSS.Spec
@@ -18,9 +18,9 @@ open Model Calls
 
 /-- The calls of `π` of a verification that reaches the root: the digits, the chain steps from
 digits of sum `T`, the leaf and the path. -/
-def verifyCalls : ℕ := 1 + (V * (W - 1) - T) + 10 + H
+def verifyCalls : ℕ := 1 + (V * (W - 1) - T) + 13 + H
 
-theorem verifyCalls_eq : verifyCalls = 112 := by decide
+theorem verifyCalls_eq : verifyCalls = 126 := by decide
 
 namespace Calls
 
@@ -33,8 +33,8 @@ theorem runs_verify (pk m sig : Bytes) :
   · next hlen =>
     simp only [not_or, Decidable.not_not] at hlen
     obtain ⟨hpk, hm, hsig⟩ := hlen
-    have hP : (pk.drop N).length = N := by rw [List.length_drop, hpk]; decide
-    have hroot : (pk.take N).length ≤ N := List.length_take_le _ _
+    have hP : (pk.take N).length = N := by rw [List.length_take, hpk]; decide
+    have hroot : (pk.drop N).length ≤ N := by rw [List.length_drop, hpk]; decide
     have hR : ((sig.drop 4).take N).length = N := by
       rw [List.length_take, List.length_drop, hsig]
       decide

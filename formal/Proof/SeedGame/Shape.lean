@@ -12,12 +12,12 @@ section
 /-!
 # The inputs that name a secret
 
-The seed `S` is named only by an input of 73 bytes, `SK.prf` only by one of 119 bytes
-(`SeedShape`). An input of the model's tweakable hash with an honest payload has 59, 77 or 1337
-bytes, and the digest's input 123, so neither names a secret (`not_seedShape_tweakableHashInput`,
+The seed `S` is named only by an input of 75 bytes, `SK.prf` only by one of 117 bytes
+(`SeedShape`). An input of the model's tweakable hash with an honest payload has 63, 83 or 1643
+bytes, and the digest's input 125, so neither names a secret (`not_seedShape_tweakableHashInput`,
 `not_seedShape_encodingHashInput`).
 
-The keys' answer is its first 18 bytes `P` above a residual (`Rom.hashOutputEquivDigestPair`), and
+The keys' answer is its first 20 bytes `P` above a residual (`Rom.hashOutputEquivDigestPair`), and
 `SK.prf` is the residual's low 32 bytes (`Derivations.withResidual`). The seed and the residual are
 drawn independently of `P` (`sampleSeeds`), and an input names them with probability at most
 `2^-256` (`shapedGuessBound_seeds`).
@@ -31,9 +31,9 @@ open Seeded
 
 /-! ## Shapes -/
 
-/-- An input that may name the seed `S` or `SK.prf`: 73 or 119 bytes. -/
+/-- An input that may name the seed `S` or `SK.prf`: 75 or 117 bytes. -/
 def SeedShape (input : HashInput) : Prop :=
-  input.length = 73 ∨ input.length = 119
+  input.length = 75 ∨ input.length = 117
 
 noncomputable instance : DecidablePred SeedShape := Classical.decPred _
 
@@ -97,9 +97,9 @@ theorem keysPrf_join (residual : Residual) (P : Digest) :
   simp only [keysPrf, Rom.joinDigest, BitVec.extractLsb'_toNat, BitVec.toNat_cast, BitVec.toNat_append,
     Nat.shiftRight_zero]
   rw [← Nat.shiftLeft_add_eq_or_of_lt P.isLt, Nat.shiftLeft_eq, Nat.shiftRight_eq_div_pow]
-  have hP : BitVec.toNat P < 2 ^ 144 := P.isLt
-  have h144 : (2 : Nat) ^ digestBits = 2 ^ 144 := rfl
-  rw [h144, Nat.mul_comm, Nat.mul_add_div (by positivity), Nat.div_eq_of_lt hP, Nat.add_zero]
+  have hP : BitVec.toNat P < 2 ^ 160 := P.isLt
+  have h160 : (2 : Nat) ^ digestBits = 2 ^ 160 := rfl
+  rw [h160, Nat.mul_comm, Nat.mul_add_div (by positivity), Nat.div_eq_of_lt hP, Nat.add_zero]
 
 theorem withResidual_prf (d : Derivations) (residual : Residual) :
     (d.withResidual residual).prf = prfOfResidual residual :=

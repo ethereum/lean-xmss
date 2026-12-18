@@ -13,8 +13,8 @@ The cached-selection term counts the adversary's own encoding queries and the ve
 structural term the adversary's own moved queries and the verification's: the signer's queries are
 encoding queries, never moved. The adversary's two kinds are disjoint, so both terms together cost at
 most the adversary's own hash calls and the verification's; so does a third kind of the adversary's
-queries off the tweakable inputs, the seed guesses, weighted `2^-112` (`secondLane_add_extra_le`).
-The potential argument needs only the adversary's own count below `2^143`: the ghost count of its
+queries off the tweakable inputs, the seed guesses, weighted `2^-96` (`secondLane_add_extra_le`).
+The potential argument needs only the adversary's own count below `2^159`: the ghost count of its
 queries never passes it.
 -/
 
@@ -200,7 +200,7 @@ noncomputable def ownDigestTerm (adversary : Adversary)
 open Ghost in
 /-- Lane 2's digest term, key by key. -/
 theorem capped_cachedSelection_le (q : Nat) (adversary : Adversary)
-    (hown : OwnHashBound adversary q) (hq : q < 2 ^ 143) :
+    (hown : OwnHashBound adversary q) (hq : q < 2 ^ 159) :
     Pr{let x ← cappedDetailedGameWithEncodingTrace adversary}[WinningCachedSelectionOccurs x] ≤
       (∑' keyResult, Pr{let x ← (simulateQ romImpl Concrete.scheme.keygen).run ∅}[x = keyResult] *
         ownDigestTerm adversary keyResult) / ((2 ^ digestBits : Nat) : ENNReal) := by
@@ -281,7 +281,7 @@ theorem advEncoding_add_structural_le (keyResult : (PublicKey × SecretKey) × Q
 
 /-! ## A third kind of the adversary's queries
 
-Lane 2 charges the adversary's encoding and moved queries at `2^-144` each. Another kind of its own
+Lane 2 charges the adversary's encoding and moved queries at `2^-160` each. Another kind of its own
 queries, `extra`, disjoint from the encoding inputs and from the model's tweakable inputs with an
 honest payload's length, costs `2^-256` each on top (`secondLane_add_extra_le`): one own call pays
 for at most one of the three. -/
@@ -290,9 +290,9 @@ section Extra
 
 variable (extra : OracleWorld.Domain → Prop) [DecidablePred extra]
 
-/-- The lengths of the model's honest payloads: a chain value, a node's two children, a leaf's `72`
+/-- The lengths of the model's honest payloads: a chain value, a node's two children, a leaf's `80`
 chain ends. -/
-def HonestPayloadLength (length : ℕ) : Prop := length = 18 ∨ length = 36 ∨ length = 1296
+def HonestPayloadLength (length : ℕ) : Prop := length = 20 ∨ length = 40 ∨ length = 1600
 
 /-- No `extra` query is a uniform sample, an encoding input, or an input of the model's tweakable
 hash with an honest payload's length. -/
@@ -447,13 +447,13 @@ theorem ownDigestTerm_add_structural_add_extra_le (q : Nat) (adversary : Adversa
 
 /-- **Lane 2 at the adversary's own count, with `extra` at `2^-256` per query.** -/
 theorem secondLane_add_extra_le (q : Nat) (adversary : Adversary) (hown : OwnHashBound adversary q)
-    (hq : q < 2 ^ 143) (hextra : OffTweakable extra) :
+    (hq : q < 2 ^ 159) (hextra : OffTweakable extra) :
     Pr{let x ← cappedDetailedGameWithEncodingTrace adversary}[WinningSecondLaneBadEventOccurs x] +
         (∑' keyResult, Pr{let x ← (simulateQ romImpl Concrete.scheme.keygen).run ∅}[x = keyResult] *
           extraTerm extra adversary keyResult) / ((2 ^ 256 : Nat) : ℝ≥0∞) ≤
       ((q + verifyHashCalls : Nat) : ℝ≥0∞) / ((2 ^ digestBits : Nat) : ℝ≥0∞) := by
   set keyRun := (simulateQ romImpl Concrete.scheme.keygen).run ∅
-  set w : ℝ≥0∞ := ((2 ^ 112 : Nat) : ℝ≥0∞)⁻¹
+  set w : ℝ≥0∞ := ((2 ^ 96 : Nat) : ℝ≥0∞)⁻¹
   have hw : w ≤ 1 := ENNReal.inv_le_one.2 (by exact_mod_cast Nat.one_le_two_pow)
   have hstructural :
       Pr{let execution ← cappedDetailedGameWithEncodingTrace adversary}[WinningStructuralCollisionOccurs
@@ -470,7 +470,7 @@ theorem secondLane_add_extra_le (q : Nat) (adversary : Adversary) (hown : OwnHas
         (w * extraTerm extra adversary keyResult)) / ((2 ^ digestBits : Nat) : ℝ≥0∞) := by
     simp only [mul_left_comm _ w, ENNReal.tsum_mul_left, div_eq_mul_inv, w]
     rw [mul_comm _ (∑' _, _), mul_assoc, ← ENNReal.mul_inv (Or.inr (by simp)) (Or.inr (by simp)),
-      ← Nat.cast_mul, show digestBits = 144 from rfl]
+      ← Nat.cast_mul, show digestBits = 160 from rfl]
     norm_num
   unfold WinningSecondLaneBadEventOccurs
   calc

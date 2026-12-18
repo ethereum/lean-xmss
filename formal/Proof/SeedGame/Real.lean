@@ -16,6 +16,8 @@ node with the derivation queries erased, and the real key generation resolves to
 
 open OracleComp OracleSpec
 
+attribute [local instance] leanXMSS.Generic.fullTree
+
 namespace leanXMSS.Security.Bridge
 
 open Seeded DeterministicSigning
@@ -68,7 +70,8 @@ theorem erases_treeNode (seed : MasterSeed) (d : Derivations) (level : Nat) (hle
       (Concrete.treeNode d.parameter d.secret level (Concrete.merkleNodeOfNat j)) := by
   induction level generalizing j with
   | zero =>
-      rw [leanXMSS.Generic.KeyGenerationAndSigning.treeNode_eq_zero, Concrete.treeNode_zero_eq,
+      rw [leanXMSS.Generic.KeyGenerationAndSigning.treeNode_eq_zero
+          (h := leanXMSS.Generic.fullTree_not_surrogate_zero j), Concrete.treeNode_zero_eq,
           leafKey_eq j]
       unfold leanXMSS.Generic.KeyGenerationAndSigning.oneTimePublicKeyWithHash Concrete.leafAt
           Concrete.oneTimePublicKey
@@ -77,7 +80,8 @@ theorem erases_treeNode (seed : MasterSeed) (d : Derivations) (level : Nat) (hle
       simp only [tag_sequenceFin, tag_chainWalk, tag_leafHash]
       exact .refl _ _
   | succ level ih =>
-      rw [leanXMSS.Generic.KeyGenerationAndSigning.treeNode_eq_succ, Concrete.treeNode_succ_eq]
+      rw [leanXMSS.Generic.KeyGenerationAndSigning.treeNode_eq_succ
+          (h := leanXMSS.Generic.fullTree_not_surrogate_succ hj), Concrete.treeNode_succ_eq]
       simp only [simulateQ_bind, dite_eq_left (show level < treeHeight by simp only [treeHeight]; omega)]
       have hj2 : 2 * j + 1 < 2 ^ (32 - level) := by
         rw [show 32 - level = 32 - (level + 1) + 1 by omega, pow_succ]

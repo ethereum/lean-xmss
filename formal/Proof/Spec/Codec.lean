@@ -25,41 +25,45 @@ open Model HashSig HashSig.OverPermutation Generic Generic.Verification Generic.
 
 /-! ## Encoders and decoders -/
 
-/-- A hash value as its 18 bytes. -/
+/-- A hash value as its 20 bytes. -/
 def encDigest (d : Digest) : Bytes := le N d.toNat
 
-/-- 18 bytes as a hash value. -/
-def decDigest (l : Bytes) : Digest := ofBytes 18 l
+/-- 20 bytes as a hash value. -/
+def decDigest (l : Bytes) : Digest := ofBytes 20 l
 
-/-- A public key as `root ‖ P`. -/
-def encPublicKey (pk : PublicKey) : Bytes := encDigest pk.root ++ encDigest pk.parameter
+/-- A public key as `P ‖ root`. -/
+def encPublicKey (pk : PublicKey) : Bytes := encDigest pk.parameter ++ encDigest pk.root
 
 /-- A 32-byte seed as the proofs' seed. -/
 def decSeed (s : Vector UInt8 32) : MasterSeed := ofBytes 32 s.toList
 
-/-- A 36-byte message as the proofs' message. -/
-def decMessage (m : Vector UInt8 MSG_LEN) : Message := ofBytes 36 m.toList
+/-- A 40-byte message as the proofs' message. -/
+def decMessage (m : Vector UInt8 MSG_LEN) : Message := ofBytes 40 m.toList
 
-/-- The proofs' message as its 36 bytes. -/
-def encMessage (m : Message) : Bytes := le 36 m.toNat
+/-- The proofs' message as its 40 bytes. -/
+def encMessage (m : Message) : Bytes := le 40 m.toNat
 
-/-- A leaf index as the proofs' leaf index. -/
-def decIndex (e : Fin (2 ^ H)) : LeafIndex := ⟨e.val, e.isLt⟩
+/-- The pruning of `scheme b`: the proofs' key signs at the leaf indices below `2^b`. -/
+@[reducible] def pruning (b : Fin (H + 1)) : Pruning := ⟨b.val, Nat.le_of_lt_succ b.isLt⟩
 
-/-- A randomizer as its 18 bytes, big-endian. -/
+/-- A leaf index below `2^b` as the proofs' leaf index. -/
+def decIndex {b : Fin (H + 1)} (e : Fin (2 ^ b.val)) : LeafIndex :=
+  ⟨e.val, lt_of_lt_of_le e.isLt (Nat.pow_le_pow_right (by norm_num) (Nat.le_of_lt_succ b.isLt))⟩
+
+/-- A randomizer as its 20 bytes, big-endian. -/
 def encRandomizer (r : Randomizer) : Bytes := be N r.toNat
 
-/-- 18 bytes as a randomizer, big-endian. -/
+/-- 20 bytes as a randomizer, big-endian. -/
 def decRandomizer (l : Bytes) : Randomizer := BitVec.ofNat digestBits (toNat l)
 
-/-- A signature as its 1,894 bytes: the leaf index, the randomizer, the chain values, the path. -/
+/-- A signature as its 2,264 bytes: the leaf index, the randomizer, the chain values, the path. -/
 def encSignature (s : Generic.Signature) : Bytes :=
-  le 4 s.leafIndex.val ++ encRandomizer s.randomizer ++ (List.ofFn s.chainValues).flatMap encDigest ++
+  be 4 s.leafIndex.val ++ encRandomizer s.randomizer ++ (List.ofFn s.chainValues).flatMap encDigest ++
     (List.ofFn s.authenticationPath).flatMap encDigest
 
-/-- Bytes as a signature: the inverse of `encSignature` on the 1,894-byte strings. -/
+/-- Bytes as a signature: the inverse of `encSignature` on the 2,264-byte strings. -/
 def decSignature (b : Bytes) : Generic.Signature where
-  leafIndex := ⟨ofLe (b.take 4) % 2 ^ 32, Nat.mod_lt _ (by decide)⟩
+  leafIndex := ⟨toNat (b.take 4) % 2 ^ 32, Nat.mod_lt _ (by decide)⟩
   randomizer := decRandomizer ((b.drop 4).take N)
   chainValues i := decDigest ((chunks ((b.drop (4 + N)).take (V * N)) N).getD i.val [])
   authenticationPath z := decDigest ((chunks (b.drop (4 + N + V * N)) N).getD z.val [])
@@ -68,24 +72,24 @@ def decSignature (b : Bytes) : Generic.Signature where
 
 theorem encDigest_length (d : Digest) : (encDigest d).length = N := le_length _ _
 
-theorem encDigest_eq (d : Digest) : encDigest d = littleEndianBytes 18 d :=
-  (littleEndianBytes_eq 18 d).symm
+theorem encDigest_eq (d : Digest) : encDigest d = littleEndianBytes 20 d :=
+  (littleEndianBytes_eq 20 d).symm
 
 theorem encDigest_injective : Function.Injective encDigest := fun _ _ h ↦ le_toNat_inj h
 
 theorem encDigest_decDigest {l : Bytes} (h : l.length = N) : encDigest (decDigest l) = l :=
   le_ofBytes h
 
-theorem decDigest_encDigest (d : Digest) : decDigest (encDigest d) = d := ofBytes_le 18 d
+theorem decDigest_encDigest (d : Digest) : decDigest (encDigest d) = d := ofBytes_le 20 d
 
-theorem encMessage_eq (m : Message) : encMessage m = littleEndianBytes 36 m :=
-  (littleEndianBytes_eq 36 m).symm
+theorem encMessage_eq (m : Message) : encMessage m = littleEndianBytes 40 m :=
+  (littleEndianBytes_eq 40 m).symm
 
 theorem encMessage_decMessage (m : Vector UInt8 MSG_LEN) : encMessage (decMessage m) = m.toList :=
   le_ofBytes (by rw [Vector.length_toList]; rfl)
 
-theorem encRandomizer_eq (r : Randomizer) : encRandomizer r = bigEndianBytes 18 r :=
-  (bigEndianBytes_eq 18 r).symm
+theorem encRandomizer_eq (r : Randomizer) : encRandomizer r = bigEndianBytes 20 r :=
+  (bigEndianBytes_eq 20 r).symm
 
 theorem encRandomizer_length (r : Randomizer) : (encRandomizer r).length = N := be_length _ _
 
@@ -154,7 +158,7 @@ theorem xofReading_toNat {l : Bytes} (h : l.length ≤ xofBytes) : (xofReading l
   rw [xofReading, BitVec.toNat_ofNat, pow256]
   exact Nat.mod_eq_of_lt ((ofLe_lt l).trans_le (Nat.pow_le_pow_right (by decide) h))
 
-/-- Bytes `18 i .. 18 i + 17` of a SHAKE256 output, read, are chunk `i`. -/
+/-- Bytes `20 i .. 20 i + 19` of a SHAKE256 output, read, are chunk `i`. -/
 theorem encDigest_secretOf {c : ℕ} {l : Bytes} (hl : l.length = c * N) (hc : c * N ≤ xofBytes)
     {i : ℕ} (hi : i < c) : encDigest (secretOf i (xofReading l)) = (chunks l N).getD i [] := by
   rw [chunks, toChunks_mul N (by decide) c l hl, getD_eq_getElem' (by simpa using hi)]
@@ -170,15 +174,15 @@ theorem encDigest_secretOf {c : ℕ} {l : Bytes} (hl : l.length = c * N) (hc : c
       rw [show digestBits * i = 8 * (i * N) by simp only [digestBits, N]; ring, pow256],
     ← ofLe_drop, ← ofLe_take, le_ofLe_of_length hlen]
 
-/-- `P`, read, is the first 18 bytes of the keys' derivation. -/
-theorem encDigest_keyParameter {l : Bytes} (hl : l.length = 50) :
+/-- `P`, read, is the first 20 bytes of the keys' derivation. -/
+theorem encDigest_keyParameter {l : Bytes} (hl : l.length = 52) :
     encDigest (keyParameter (xofReading l)) = l.take N := by
   rw [encDigest, keyParameter, BitVec.extractLsb'_toNat, xofReading_toNat (by rw [hl]; decide),
     Nat.shiftRight_zero, show (2 : ℕ) ^ digestBits = 256 ^ N by decide, ← ofLe_take,
     le_ofLe_of_length (by rw [List.length_take, hl]; decide)]
 
 /-- `SK.prf`, read, is the last 32 bytes of the keys' derivation. -/
-theorem le_keyPrf {l : Bytes} (hl : l.length = 50) :
+theorem le_keyPrf {l : Bytes} (hl : l.length = 52) :
     le 32 (keyPrf (xofReading l)).toNat = l.drop N := by
   rw [keyPrf, BitVec.extractLsb'_toNat, xofReading_toNat (by rw [hl]; decide),
     Nat.shiftRight_eq_div_pow, show (2 : ℕ) ^ 256 = 256 ^ 32 by norm_num,

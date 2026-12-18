@@ -1,31 +1,31 @@
 #!/usr/bin/env python3
 """Checks that the repository is consistent. Exits 1 and lists what differs.
 
-    python3 scripts/check.py            (needs pycryptodome, as evm/gen.py does)
-    python3 scripts/check.py --write    writes the generated files instead of comparing them
-    python3 scripts/check.py --built    records the Lean sources as built: run it after `lake build` succeeds
+    python3 scripts/check.py            (needs Go or GEAS for `make -C evm check`, no pip deps)
+    python3 scripts/check.py --write    writes formal/StatementsCheck.lean
 
-- the generated files are what their generators give now: the EVM verifier and its tests (evm/gen.py) and
-  formal/StatementsCheck.lean (below, from the cost model);
-- evm/gas.json measures that verifier with those tests (their hashes);
-- the Lean sources are the ones built last (formal/BUILT).
+Checks:
+- the message context is the same in formal/Scheme/Spec.lean, evm/xmss.py, and scripts/scheme.py;
+- formal/StatementsCheck.lean matches scripts/scheme.py;
+- evm/xmss.py, evm/asm/main.eas, and evm/src/LeanXmss.sol parameters match scripts/scheme.py;
+- evm/xmss.py verifies the shared KAT vector in evm/test/LeanXmss.t.sol;
+- `make -C evm check` passes (geas formatting, zero stack-comment warnings, bytecode/*.hex match asm/*.eas);
+- evm/src/LeanXmss.sol (RUNTIME_CODEHASH) matches evm/bytecode/leanxmss.hex.
 
-The proofs are checked by `lake build`, not here: it also runs formal/AxiomsCheck.lean (the theorems use no
-`sorry` and no axiom beyond Lean's three). formal/StatementsCheck.lean states the security level, the
-parameters and the costs to Lean, which fails to build if a theorem or a definition differs.
+Does not run `lake build` or `forge test`.
 """
 
-import glob
-import hashlib
-import json
 import os
+import re
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-sys.path[:0] = [HERE, os.path.join(ROOT, "evm")]
-import gen
+EVM = os.path.join(ROOT, "evm")
+sys.path[:0] = [HERE, EVM]
 import scheme as S
+import xmss
 
 errors = []
 
@@ -39,55 +39,104 @@ def read(*path):
     return open(os.path.join(ROOT, *path)).read()
 
 
-# ---------------------------------------------------------------- formal/BUILT: the Lean sources of the last build
+# ---------------------------------------------------------------- the message context
 
-FORMAL = os.path.join(ROOT, "formal")
-sources = sorted(p for p in glob.glob(os.path.join(FORMAL, "**", "*.lean"), recursive=True) if "/.lake/" not in p)
-built = hashlib.sha256(b"".join(open(p, "rb").read() for p in sources)).hexdigest() + "\n"
-if "--built" in sys.argv:
-    open(os.path.join(FORMAL, "BUILT"), "w").write(built)
-    sys.exit(0)
-check(os.path.exists(os.path.join(FORMAL, "BUILT")) and read("formal", "BUILT") == built,
-      "formal/ changed since the build that formal/BUILT records: build it, then `scripts/check.py --built`")
+context = re.search(
+    r'^def CONTEXT : Bytes := "([^"]*)"\.toUTF8\.toList(?: \+\+ List\.replicate (\d+) 0)?$',
+    read("formal", "Scheme", "Spec.lean"), re.M,
+)
+spec_context = (context.group(1).encode() + bytes(int(context.group(2) or 0))) if context else None
+check(spec_context is not None and xmss.CONTEXT == spec_context
+      and xmss.FRAME == bytes([0, len(xmss.CONTEXT)]) + xmss.CONTEXT and len(xmss.FRAME) == S.FRAME,
+      "the context of formal/Scheme/Spec.lean, evm/xmss.py and scripts/scheme.py differ")
 
-# ---------------------------------------------------------------- the generated files
+# ---------------------------------------------------------------- formal/StatementsCheck.lean
 
-# formal/StatementsCheck.lean is scripts/StatementsCheck.lean.in with the model's figures in place of its @NAME@.
 parameters = dict(N=S.N, V=S.CHAINS, W=S.CHAIN_LENGTH, T=S.TARGET_SUM, H=S.H, CACHED=S.CACHED,
                   MSG_LEN=S.MESSAGE, SIG=S.SIZE, ATTEMPTS=S.ATTEMPTS)
+ctx_text = xmss.CONTEXT.rstrip(b"\x00").decode()
+ctx_pad = len(xmss.CONTEXT) - len(ctx_text)
+check(xmss.CONTEXT == ctx_text.encode() + bytes(ctx_pad), "CONTEXT has non-trailing NUL bytes")
+ctx_expr = f'"{ctx_text}".toUTF8.toList' + (f" ++ List.replicate {ctx_pad} 0" if ctx_pad else "")
 figures = {
-    "BITS": S.BITS, "KEYGEN": S.keygen(), "VERIFY": S.VERIFY,
-    "SIGN_WITHIN": S.sign_within(144),
-    "PARAMETERS": "".join(f"example : leanXMSS.Spec.{f} = {v} := rfl\n" for f, v in parameters.items()),
+    "BITS": S.BITS, "H1": S.H + 1,
+    "KEYGEN": S.KEYGEN_FORMULA, "VERIFY": S.VERIFY,
+    "SIGN_WITHIN": S.sign_within(160),
+    "PARAMETERS": "".join(f"example : leanXMSS.Spec.{f} = {v} := rfl\n" for f, v in parameters.items())
+    + f"example : leanXMSS.Spec.CONTEXT = {ctx_expr} := rfl\n"
+    + "example : leanXMSS.Spec.FRAME =\n    [%s] := by\n  decide +kernel\n"
+    % ", ".join("0x%02x" % b for b in xmss.FRAME),
 }
 statements = read("scripts", "StatementsCheck.lean.in")
 for name, value in figures.items():
     statements = statements.replace("@%s@" % name, str(value))
 
-generated = {"formal/StatementsCheck.lean": statements}     # path: the text its generator gives
-generated["evm/src/LeanXmss.sol"], generated["evm/test/LeanXmss.t.sol"] = gen.sources()
-
 if "--write" in sys.argv:
-    for path, text in generated.items():
-        if not os.path.exists(os.path.join(ROOT, path)) or read(path) != text:
-            open(os.path.join(ROOT, path), "w").write(text)
-            print("written:", path)
+    full = os.path.join(ROOT, "formal", "StatementsCheck.lean")
+    if not os.path.exists(full) or read("formal", "StatementsCheck.lean") != statements:
+        open(full, "w").write(statements)
+        print("written: formal/StatementsCheck.lean")
     sys.exit(0)
 
-for path, text in generated.items():
-    now = read(path) if os.path.exists(os.path.join(ROOT, path)) else ""
-    if now != text:
-        lines = [i + 1 for i, (a, b) in enumerate(zip(now.split("\n"), text.split("\n"))) if a != b]
-        where = "from line %d" % lines[0] if lines else "the lengths differ"
-        check(False, f"{path} is stale ({where}): `scripts/check.py --write`")
+now = read("formal", "StatementsCheck.lean") if os.path.exists(os.path.join(ROOT, "formal", "StatementsCheck.lean")) else ""
+if now != statements:
+    check(False, "formal/StatementsCheck.lean is stale: run `python3 scripts/check.py --write`")
 
-# the gas is measured on the verifier and the tests that are here
-gas = json.loads(read("evm", "gas.json"))
-check(gas["verifier_sha256"] == gen.file_sha256("src", "LeanXmss.sol")
-      and gas["test_sha256"] == gen.file_sha256("test", "LeanXmss.t.sol"),
-      "evm/gas.json was measured on another verifier or other tests: `evm/gen.py --measure`")
+# ---------------------------------------------------------------- evm/ parameters, KAT, assembly, bytecode & wrapper
+
+check(xmss.N == S.N
+      and xmss.H == S.H
+      and (xmss.V, xmss.W, xmss.T) == (S.CHAINS, S.CHAIN_LENGTH, S.TARGET_SUM)
+      and xmss.MSG_LEN == S.MESSAGE
+      and xmss.SIG == S.SIZE
+      and xmss.ATTEMPTS == S.ATTEMPTS
+      and len(xmss.FRAME) == S.FRAME,
+      "evm/xmss.py parameters do not match scripts/scheme.py")
+
+asm_src = read("evm", "asm", "main.eas")
+asm_expected = {
+    "N": str(S.N),
+    "ADRS_BYTES": str(S.ADRS),
+    "H": str(S.H),
+    "WOTS_V": str(S.CHAINS),
+    "WOTS_TARGET_SUM": str(S.TARGET_SUM),
+    "MSG_BYTES": str(S.MESSAGE),
+    "FRAME_WORD": "0x" + xmss.FRAME.hex() + "00" * (32 - len(xmss.FRAME)),
+}
+for name, want in asm_expected.items():
+    m = re.search(rf"^#define\s+{name}\s*=\s*([^;\n]+?)\s*(?:;.*)?$", asm_src, re.M)
+    check(m is not None and m.group(1).strip().lower() == want.lower(),
+          f"evm/asm/main.eas #define {name} does not match {want}")
+
+test_src = read("evm", "test", "LeanXmss.t.sol")
+m_kat = re.search(
+    r'function pythonKey0_0\(\).*?pk = hex"([0-9a-fA-F]+)";\s*message = hex"([0-9a-fA-F]+)";\s*sig = hex"([0-9a-fA-F]+)";',
+    test_src,
+    re.S,
+)
+check(m_kat is not None, "could not locate pythonKey0_0() KAT in evm/test/LeanXmss.t.sol")
+if m_kat is not None:
+    kat_pk, kat_msg, kat_sig = (bytes.fromhex(g) for g in m_kat.groups())
+    check(xmss.verify(kat_pk, kat_msg, kat_sig),
+          "evm/xmss.py rejected pythonKey0_0() KAT from evm/test/LeanXmss.t.sol")
+    check(not xmss.verify(kat_pk, kat_msg, kat_sig[:-1] + bytes([kat_sig[-1] ^ 1])),
+          "evm/xmss.py accepted tampered pythonKey0_0() KAT")
+
+make_check = subprocess.run(["make", "-C", EVM, "check"], capture_output=True, text=True)
+check(make_check.returncode == 0, f"`make -C evm check` failed:\n{make_check.stdout}{make_check.stderr}")
+
+runtime = bytes.fromhex(read("evm", "bytecode", "leanxmss.hex"))
+runtime_codehash = "0x" + xmss.keccak256(runtime).hex()
+lib_src = read("evm", "src", "LeanXmss.sol")
+for name, want in [("PUBLIC_KEY_BYTES", S.PUBLIC_KEY), ("MESSAGE_BYTES", S.MESSAGE), ("SIGNATURE_BYTES", S.SIZE)]:
+    m = re.search(rf"\b{name}\s*=\s*(\d+)\s*;", lib_src)
+    check(m is not None and int(m.group(1)) == want,
+          f"evm/src/LeanXmss.sol {name} does not match {want}")
+m_hash = re.search(r"RUNTIME_CODEHASH\s*=\s*(0x[0-9a-fA-F]{64})\s*;", lib_src)
+check(m_hash is not None and m_hash.group(1).lower() == runtime_codehash,
+      f"evm/src/LeanXmss.sol RUNTIME_CODEHASH does not match evm/bytecode/leanxmss.hex ({runtime_codehash})")
 
 if errors:
     print("\n".join("DIFFERS: " + e for e in errors))
     sys.exit(1)
-print("ok: the generated files are current, evm/gas.json measures this verifier, formal/ is the tree built last")
+print("ok: evm/ bytecode and wrapper match asm/, and formal/StatementsCheck.lean matches scripts/scheme.py")

@@ -159,9 +159,9 @@ def Encoding.request (e : Encoding old new) (r : Index' × M') : Index × M :=
 
 /-- The adversary against `old` that runs an adversary against `new`. -/
 def Encoding.adversary (e : Encoding old new)
-    (adversary : PK' → OracleComp (RandomPermutationOracles + SigningOracle Index' M' Sig')
+    (adversary : PK' → OracleComp (RandomPermutationOracles + SingleUser.SigningOracle Index' M' Sig')
       (M' × Sig'))
-    (pk : PK) : OracleComp (RandomPermutationOracles + SigningOracle Index M Sig) (M × Sig) :=
+    (pk : PK) : OracleComp (RandomPermutationOracles + SingleUser.SigningOracle Index M Sig) (M × Sig) :=
   e.forgery <$> simulateQ (translate e.request e.response) (adversary (e.publicKey pk))
 
 variable [DecidableEq Index] [DecidableEq M] [DecidableEq Sig] [DecidableEq Index']
@@ -179,7 +179,7 @@ theorem Encoding.wins (e : Encoding old new) (σ : Equiv.Perm KeccakState) (pk :
   obtain ⟨⟨hnodup, hfresh⟩, hver⟩ := h
   obtain ⟨hverOld, hdec⟩ := e.forgery_wins σ pk f hver
   refine ⟨⟨?_, ?_⟩, hverOld⟩
-  · simp only [NoIndexReused, List.map_map] at hnodup ⊢
+  · simp only [SingleUser.NoIndexReused, List.map_map] at hnodup ⊢
     have := List.Nodup.map e.index_injective hnodup
     simp only [List.map_map] at this
     convert this using 2
@@ -200,12 +200,12 @@ theorem Encoding.stronglyUnforgeableOnPaths (e : Encoding old new)
       (translate_adversaryPermutationCost e.request e.response) (hq _))))
   refine prEvent_runWithRandomPermutation_le _ _ _ _ fun σ ↦ ?_
   let N : Seed' → ProbComp Bool := fun s ↦
-    (fun z : (M' × Sig') × QueryLog (SigningOracle Index' M' Sig') ↦
+    (fun z : (M' × Sig') × QueryLog (SingleUser.SigningOracle Index' M' Sig') ↦
       new.toSufCma.winningCondition z.2 z.1 && e.verifyNew σ (e.keysNew σ s).1 z.1.1 z.1.2) <$>
       simulateQ (permutationImpl σ)
         (phase (new.toSufCma.sign (e.keysNew σ s).2) (adversary (e.keysNew σ s).1))
   let O : Seed → ProbComp Bool := fun s ↦
-    (fun z : (M × Sig) × QueryLog (SigningOracle Index M Sig) ↦
+    (fun z : (M × Sig) × QueryLog (SingleUser.SigningOracle Index M Sig) ↦
       old.toSufCma.winningCondition z.2 z.1 && e.verifyOld σ (e.keysOld σ s).1 z.1.1 z.1.2) <$>
       simulateQ (permutationImpl σ)
         (phase (old.toSufCma.sign (e.keysOld σ s).2) (e.adversary adversary (e.keysOld σ s).1))

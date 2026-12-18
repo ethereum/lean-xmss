@@ -10,8 +10,8 @@ set_option linter.constructorNameAsVariable false
 # leanXMSS security statement, and its game with one random oracle
 
 Strong unforgeability under chosen-message attacks (SUF-CMA) in the classical random-oracle model,
-for the hash-query scheme (`Proof/Generic/WithHash.lean`): Keccak-256 and SHAKE256 two independent
-random oracles (`Transfer.romExperiment`). The adversary picks each request's leaf index and may not
+for the hash-query scheme (`Proof/Generic/WithHash.lean`) over the whole tree (`fullTree`, the pruning
+`b = 32`): Keccak-256 and SHAKE256 two independent random oracles (`Transfer.romExperiment`). The adversary picks each request's leaf index and may not
 reuse one: the scheme is stateful.
 
 The model has one random oracle with long answers. Keccak-256 of `x` is the low 256 bits of its
@@ -26,6 +26,28 @@ namespace leanXMSS.Generic
 open leanXMSS.HashSig
 
 @[expose] public section
+
+/-- The whole tree, `2^32` leaves: the pruning of the one-key proof of `Proof/Rom` and
+`Proof/SeedGame` (`Spec.pruning (Fin.last 32)`). -/
+@[reducible] def fullTree : Pruning := ⟨logLifetime, le_rfl⟩
+
+attribute [local instance] fullTree
+
+/-- Over the whole tree no leaf is a surrogate. -/
+theorem fullTree_not_surrogate_zero (j : ℕ) : ¬(keptHeight = 0 ∧ j = 1) :=
+  fun h ↦ absurd h.1 (by decide)
+
+/-- Over the whole tree no node below the root is a surrogate: the root's level has one node. -/
+theorem fullTree_not_surrogate_succ {level j : ℕ} (hj : j < 2 ^ (32 - (level + 1))) :
+    ¬(keptHeight ≤ level + 1 ∧ j = 1) := by
+  rintro ⟨h, rfl⟩
+  have h32 : (keptHeight : ℕ) = 32 := rfl
+  rw [show 32 - (level + 1) = 0 by omega] at hj
+  omega
+
+/-- Over the whole tree the signer refuses no leaf index. -/
+theorem fullTree_not_pruned (index : LeafIndex) : ¬(2 ^ keptHeight ≤ index.val) :=
+  Nat.not_le.mpr index.isLt
 
 namespace Security
 
@@ -53,6 +75,8 @@ end leanXMSS.Generic
 namespace leanXMSS.Security.Bridge
 
 @[expose] public section
+
+attribute [local instance] leanXMSS.Generic.fullTree
 
 /-! ## Two hashes in one oracle -/
 

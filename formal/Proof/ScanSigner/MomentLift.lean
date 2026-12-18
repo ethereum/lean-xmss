@@ -42,7 +42,7 @@ theorem F3_budget {n v k : ℕ} (hk : k < Q) : F3 p Q n v (k + 1) ≤ F3 p Q n v
     linarith
   · exact le_rfl
 
-theorem F3_encoding (hp : 1 / 2 ^ 17 ≤ p) (hp' : p ≤ 1 / 2 ^ 16) (hQ : Q ≤ 2 ^ 143) {n v k : ℕ}
+theorem F3_encoding (hp : 1 / 2 ^ 17 ≤ p) (hp' : p ≤ 1 / 2 ^ 16) (hQ : Q ≤ 2 ^ 159) {n v k : ℕ}
     (hn : n ≤ k) (hk : k < Q) :
     ENNReal.ofReal p * F3 p Q (n + 1) (v + 1) (k + 1) + ENNReal.ofReal (1 - p) * F3 p Q (n + 1) v (k + 1) ≤
       F3 p Q n v k + ENNReal.ofReal (momentA p Q) := by

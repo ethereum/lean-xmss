@@ -59,11 +59,11 @@ def keccakOf (msg : List UInt8) : List UInt8 := (xofBytes (.inl msg)).take 32
   (xofHash (.inr (ramp v.1, (v.2.1 - 1) / 136))).length = (v.2.1 - 1) / 136 + 1 ∧
     (xofBytes (.inr (ramp v.1, (v.2.1 - 1) / 136))).take v.2.1 = v.2.2
 
--- A one-time key's 1,296 bytes of chain starts: 10 blocks.
-#guard (xofHash (.inr (ramp 72, 9))).length = 10
+-- A one-time key's 1,600 bytes of chain starts: 12 blocks.
+#guard (xofHash (.inr (ramp 74, 11))).length = 12
 
-#guard shakeWindows1296.all fun v ↦
-  ((xofBytes (.inr (ramp 72, 9))).drop v.1).take v.2.length = v.2
+#guard shakeWindows1600.all fun v ↦
+  ((xofBytes (.inr (ramp 74, 11))).drop v.1).take v.2.length = v.2
 
 /-! ## The padding: `⌊n / 136⌋ + 1` blocks for `n` bytes -/
 
@@ -81,13 +81,13 @@ def keccakOf (msg : List UInt8) : List UInt8 := (xofBytes (.inl msg)).take 32
 
 /-! ## The two functions differ, and the padding's decoder tells them apart -/
 
-#guard [0, 3, 72, 80, 84, 135, 136, 137].all fun n ↦
+#guard [0, 3, 74, 80, 84, 135, 136, 137].all fun n ↦
   xofHash (.inl (ramp n)) ≠ xofHash (.inr (ramp n, 0))
 
-#guard [0, 3, 72, 84, 134, 135, 136, 137, 271, 272].all fun n ↦
+#guard [0, 3, 74, 84, 134, 135, 136, 137, 271, 272].all fun n ↦
   xofUnpad (xofPad (.inl (ramp n))) = some (.inl (ramp n)) ∧
     (xofPad (.inl (ramp n))).length = n / 136 + 1 ∧
-      [0, 1, 4, 9].all fun i ↦
+      [0, 1, 4, 11].all fun i ↦
         xofUnpad (xofPad (.inr (ramp n, i))) = some (.inr (ramp n, i)) ∧
           xofPad (.inl (ramp n)) ≠ xofPad (.inr (ramp n, i)) ∧
             (xofPad (.inr (ramp n, i))).length = n / 136 + 1 + i
@@ -125,13 +125,13 @@ def xofOf (msg : List UInt8) (read : XofRead) : XofOutput :=
 -- `H("abc")` modulo `2^64`: the first eight bytes `4e 03 65 7a ea 45 a9 4f`, least significant first.
 #guard (hashOf [0x61, 0x62, 0x63]).toNat % 2 ^ 64 = 0x4fa945ea7a65034e
 
--- SHAKE256 read to the keys' 50 bytes and to a one-time key's 1,296: the bytes read, little-endian,
+-- SHAKE256 read to the keys' 52 bytes and to a one-time key's 1,600: the bytes read, little-endian,
 -- the rest zero.
-#guard (leanXMSS.HashSig.littleEndianBytes 1296 (xofOf (ramp 72) .keys)).take 50 =
-    (xofBytes (.inr (ramp 72, 0))).take 50 ∧
-  (leanXMSS.HashSig.littleEndianBytes 1296 (xofOf (ramp 72) .keys)).drop 50 = List.replicate 1246 0
+#guard (leanXMSS.HashSig.littleEndianBytes 1600 (xofOf (ramp 74) .keys)).take 52 =
+    (xofBytes (.inr (ramp 74, 0))).take 52 ∧
+  (leanXMSS.HashSig.littleEndianBytes 1600 (xofOf (ramp 74) .keys)).drop 52 = List.replicate 1548 0
 
-#guard leanXMSS.HashSig.littleEndianBytes 1296 (xofOf (ramp 72) .chains) =
-  (xofBytes (.inr (ramp 72, 9))).take 1296
+#guard leanXMSS.HashSig.littleEndianBytes 1600 (xofOf (ramp 74) .chains) =
+  (xofBytes (.inr (ramp 74, 11))).take 1600
 
 end Tests

@@ -9,7 +9,7 @@ public import Proof.Signing.Numbers
 # The numbers of the correctness bound
 
 A search that rejects `2^31` answers in a row: at most `(1 - p)^(2^31) ≤ e^{-p 2^31} ≤ 2^-509`,
-`p 2^31 ≈ 16,525`. Key generation and one signature make `Vc = 1,022,202,459,293 < 2^41` calls of
+`p 2^31 ≈ 25,458`. Key generation and one signature make `Vc = 1,146,756,540,588 < 2^41` calls of
 `π`, so `(q + Vc) 2^-509 + (q + Vc)² / 2^509 ≤ (q + 2^41)² / 2^508`.
 -/
 
@@ -19,8 +19,8 @@ namespace leanXMSS.Correctness
 
 open Spec Spec.Gen
 
-theorem real_rho_pow : (1 - (codeWords : ℝ) / 2 ^ 144) ^ 2 ^ 31 ≤ ((2 : ℝ) ^ 509)⁻¹ := by
-  set p : ℝ := (codeWords : ℝ) / 2 ^ 144 with hp
+theorem real_rho_pow : (1 - (codeWords : ℝ) / 2 ^ 160) ^ 2 ^ 31 ≤ ((2 : ℝ) ^ 509)⁻¹ := by
+  set p : ℝ := (codeWords : ℝ) / 2 ^ 160 with hp
   have h1 : 1 - p ≤ Real.exp (-p) := by linarith [Real.add_one_le_exp (-p)]
   have hp1 : 0 ≤ 1 - p := by rw [hp]; norm_num [codeWords]
   have h2 : (1 - p) ^ 2 ^ 31 ≤ Real.exp (((2 ^ 31 : ℕ) : ℝ) * -p) := by
@@ -39,7 +39,7 @@ theorem real_rho_pow : (1 - (codeWords : ℝ) / 2 ^ 144) ^ 2 ^ 31 ≤ ((2 : ℝ)
 
 /-- A search that rejects `2^31` answers in a row: at most `2^-509`. -/
 theorem rho_pow_le : rho ^ 2 ^ 31 ≤ (2 : ℝ≥0∞)⁻¹ ^ 509 := by
-  have hr : (1 - (codeWords : ℝ≥0∞) / 2 ^ 144) = ENNReal.ofReal (1 - (codeWords : ℝ) / 2 ^ 144) := by
+  have hr : (1 - (codeWords : ℝ≥0∞) / 2 ^ 160) = ENNReal.ofReal (1 - (codeWords : ℝ) / 2 ^ 160) := by
     rw [ENNReal.ofReal_sub _ (by positivity), ENNReal.ofReal_one,
       ENNReal.ofReal_div_of_pos (by positivity), ENNReal.ofReal_natCast,
       ENNReal.ofReal_pow (by norm_num), ENNReal.ofReal_ofNat]
@@ -51,7 +51,7 @@ theorem rho_pow_le : rho ^ 2 ^ 31 ≤ (2 : ℝ≥0∞)⁻¹ ^ 509 := by
   exact ENNReal.ofReal_le_ofReal real_rho_pow
 
 theorem Vc_le : Vc ≤ 2 ^ 41 := by
-  rw [Vc, keygenCalls_eq, signCalls_eq]
+  rw [Vc, keygenCalls_H, signCalls_eq]
   decide
 
 /-- The bound in the adversary's calls. -/

@@ -20,7 +20,7 @@ open OracleComp ENNReal
 
 namespace leanXMSS.Security.Rom
 
-/-- A uniform 256-bit oracle output has any fixed 144-bit truncation with probability exactly `2^-144`. -/
+/-- A uniform oracle output has any fixed 160-bit truncation with probability exactly `2^-160`. -/
 theorem uniform_truncate_probability (target : Digest) :
     Pr{let output ← $ᵗ HashOutput}[truncateHash output = target] =
       ((2 ^ digestBits : Nat) : ℝ≥0∞)⁻¹ := by

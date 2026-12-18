@@ -39,8 +39,8 @@ theorem decMessage_injective : Function.Injective decMessage := fun a b h ↦ by
   rw [encMessage_decMessage, encMessage_decMessage] at h'
   exact Vector.toList_inj.mp h'
 
-theorem decIndex_injective : Function.Injective decIndex := fun _ _ h ↦
-  Fin.ext (congrArg Fin.val h)
+theorem decIndex_injective {b : Fin (H + 1)} : Function.Injective (decIndex (b := b)) :=
+  fun _ _ h ↦ Fin.ext (by simpa [decIndex] using congrArg Fin.val h)
 
 /-- `c` hash values of `c * N` bytes, encoded again, are these bytes. -/
 theorem flatMap_decDigest {c : ℕ} {l : Bytes} (hl : l.length = c * N) :
@@ -58,9 +58,10 @@ theorem flatMap_decDigest {c : ℕ} {l : Bytes} (hl : l.length = c * N) :
 theorem encSignature_decSignature {b : Bytes} (h : b.length = SIG) :
     encSignature (decSignature b) = b := by
   have hS : SIG = 4 + N + V * N + H * N := rfl
-  have h1 : le 4 (ofLe (b.take 4) % 2 ^ 32) = b.take 4 := by
-    rw [show (2 : ℕ) ^ 32 = 256 ^ 4 by norm_num, le_mod]
-    exact le_ofLe_of_length (by rw [List.length_take]; omega)
+  have h1 : be 4 (toNat (b.take 4) % 2 ^ 32) = b.take 4 := by
+    rw [show (2 : ℕ) ^ 32 = 256 ^ 4 by norm_num, be_mod]
+    have hl : (b.take 4).length = 4 := by rw [List.length_take]; omega
+    simpa only [hl] using be_toNat (b.take 4)
   have h2 : encRandomizer (decRandomizer ((b.drop 4).take N)) = (b.drop 4).take N :=
     encRandomizer_decRandomizer (by rw [List.length_take, List.length_drop]; omega)
   have h3 := flatMap_decDigest (c := V) (l := (b.drop (4 + N)).take (V * N))

@@ -82,29 +82,43 @@ theorem Fixed.foldPath {node : ℕ → ℕ → HashInput → OracleComp RandomPe
   | 0, _ => .pure _
   | l + 1, value => .bind (Fixed.foldPath h idx sib l value) fun _ ↦ h _ _ _
 
-theorem runFixed_buildTree {leaf : ℕ → OracleComp RandomPermutationOracles Digest}
+theorem runFixed_buildTree {kept : ℕ} {surrogate : ℕ → OracleComp RandomPermutationOracles Digest}
+    {leaf : ℕ → OracleComp RandomPermutationOracles Digest}
     {node : ℕ → ℕ → HashInput → OracleComp RandomPermutationOracles Digest}
-    {leaf' : ℕ → Id Digest} {node' : ℕ → ℕ → HashInput → Id Digest}
+    {surrogate' : ℕ → Id Digest} {leaf' : ℕ → Id Digest} {node' : ℕ → ℕ → HashInput → Id Digest}
+    (hs : ∀ l, runFixed σ (surrogate l) = surrogate' l)
     (hl : ∀ i, runFixed σ (leaf i) = leaf' i) (hn : ∀ l i x, runFixed σ (node l i x) = node' l i x) :
     ∀ (level index : ℕ),
-      runFixed σ (buildTree leaf node level index) = buildTree (m := Id) leaf' node' level index
-  | 0, _ => hl _
+      runFixed σ (buildTree kept surrogate leaf node level index) =
+        buildTree (m := Id) kept surrogate' leaf' node' level index
+  | 0, _ => by
+    simp only [buildTree]
+    split
+    · exact hs _
+    · exact hl _
   | l + 1, index => by
-    simp only [buildTree, runFixed_bind]
-    rw [runFixed_buildTree hl hn, runFixed_buildTree hl hn, hn]
-    rfl
+    simp only [buildTree]
+    split
+    · exact hs _
+    · simp only [runFixed_bind]
+      rw [runFixed_buildTree hs hl hn, runFixed_buildTree hs hl hn, hn]
+      rfl
 
-theorem Fixed.buildTree {leaf : ℕ → OracleComp RandomPermutationOracles Digest}
+theorem Fixed.buildTree {kept : ℕ} {surrogate : ℕ → OracleComp RandomPermutationOracles Digest}
+    {leaf : ℕ → OracleComp RandomPermutationOracles Digest}
     {node : ℕ → ℕ → HashInput → OracleComp RandomPermutationOracles Digest}
+    (hs : ∀ l, Fixed σ impl (surrogate l))
     (hl : ∀ i, Fixed σ impl (leaf i)) (hn : ∀ l i x, Fixed σ impl (node l i x)) :
-    ∀ (level index : ℕ), Fixed σ impl (OverPermutation.buildTree leaf node level index)
-  | 0, _ => hl _
-  | l + 1, _ => .bind (Fixed.buildTree hl hn l _) fun _ ↦
-      .bind (Fixed.buildTree hl hn l _) fun _ ↦ hn _ _ _
+    ∀ (level index : ℕ), Fixed σ impl (OverPermutation.buildTree kept surrogate leaf node level index)
+  | 0, _ => .ite _ (fun _ ↦ hs _) (fun _ ↦ hl _)
+  | l + 1, _ => .ite _ (fun _ ↦ hs _) fun _ ↦ .bind (Fixed.buildTree hs hl hn l _) fun _ ↦
+      .bind (Fixed.buildTree hs hl hn l _) fun _ ↦ hn _ _ _
 
 end Combinators
 
 /-! ## The algorithms: values -/
+
+variable [Pruning]
 
 theorem runFixed_keccakHash (input : HashInput) :
     runFixed σ (keccakHash queryPermutation input) = keccakHash (m := Id) (idπ σ) input := by
@@ -202,10 +216,14 @@ theorem runFixed_otsSign (P : PublicParameter) (prfKey : PrfKey) (root : Digest)
       otsSign (m := Id) (idπ σ) P prfKey root key seed message := by
   simp only [otsSign, runFixed_bind, runFixed_randomizerBaseOf, runFixed_otsSignFrom, id_bind]
 
+theorem runFixed_surrogate (P : PublicParameter) (seed : MasterSeed) (level : ℕ) :
+    runFixed σ (surrogate queryPermutation P seed level) = surrogate (m := Id) (idπ σ) P seed level := by
+  simp only [surrogate, runFixed_bind, runFixed_pure, runFixed_xofHash, id_bind, id_pure]
+
 theorem runFixed_treeNode (P : PublicParameter) (seed : MasterSeed) (level index : ℕ) :
     runFixed σ (treeNode queryPermutation P seed level index) =
       treeNode (m := Id) (idπ σ) P seed level index :=
-  runFixed_buildTree (fun _ ↦ by
+  runFixed_buildTree (fun _ ↦ runFixed_surrogate σ _ _ _) (fun _ ↦ by
       simp only [runFixed_bind, runFixed_oneTimePublicKey, leafHash, tweakableHash, runFixed_th]
       rfl)
     (fun _ _ _ ↦ runFixed_th σ _ _ _) _ _
@@ -222,7 +240,10 @@ theorem runFixed_keygenFromSeed (s : MasterSeed) :
 theorem runFixed_sign (sk : Generic.SecretKey) (key : LeafIndex) (message : Message) :
     runFixed σ (KeyGenerationAndSigning.sign queryPermutation sk key message) =
       KeyGenerationAndSigning.sign (m := Id) (idπ σ) sk key message := by
-  simp only [KeyGenerationAndSigning.sign, runFixed_bind, runFixed_otsSign, id_bind]
+  simp only [KeyGenerationAndSigning.sign]
+  split
+  · simp only [runFixed_pure]; rfl
+  simp only [runFixed_bind, runFixed_otsSign, id_bind]
   split
   · simp only [runFixed_bind, runFixed_pure, runFixed_treePath, id_pure]
   · simp only [runFixed_pure, id_pure]
@@ -275,9 +296,13 @@ theorem fixed_otsSignFrom (P : PublicParameter) (root : Digest) (key : LeafIndex
         .bind (.sequenceFin fun _ ↦ fixed_chainWalk h _ _ _ _ _ _) fun _ ↦ .pure _
     · exact fixed_otsSignFrom P root key seed message base attempts _
 
+theorem fixed_xsurrogate (P : PublicParameter) (seed : MasterSeed) (level : ℕ) :
+    Fixed σ impl (surrogate queryPermutation P seed level) :=
+  .bind (fixed_xofHash h _ _) fun _ ↦ .pure _
+
 theorem fixed_treeNode (P : PublicParameter) (seed : MasterSeed) (level index : ℕ) :
     Fixed σ impl (treeNode queryPermutation P seed level index) :=
-  Fixed.buildTree (fun _ ↦ .bind (.bind (fixed_otsSecrets h _ _ _) fun _ ↦
+  Fixed.buildTree (fun _ ↦ fixed_xsurrogate h _ _ _) (fun _ ↦ .bind (.bind (fixed_otsSecrets h _ _ _) fun _ ↦
       .sequenceFin fun _ ↦ fixed_chainWalk h _ _ _ _ _ _) fun _ ↦ fixed_xth h _ _ _)
     (fun _ _ _ ↦ fixed_xth h _ _ _) _ _
 
@@ -288,6 +313,9 @@ theorem fixed_keygenFromSeed (s : MasterSeed) :
 
 theorem fixed_xsign (sk : Generic.SecretKey) (key : LeafIndex) (message : Message) :
     Fixed σ impl (KeyGenerationAndSigning.sign queryPermutation sk key message) := by
+  unfold KeyGenerationAndSigning.sign
+  split
+  · exact .pure _
   refine .bind (.bind (.bind (fixed_keccakHash h _) fun _ ↦ .pure _) fun _ ↦
     fixed_otsSignFrom h _ _ _ _ _ _ _ _) fun r ↦ ?_
   rcases r with _ | ⟨R, values⟩

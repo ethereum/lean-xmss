@@ -20,6 +20,8 @@ namespace leanXMSS.Rpm
 
 open Model Transfer Generic HashSig
 
+variable [Pruning]
+
 /-- The proofs' leanXMSS over `π`, as a scheme of the statement. -/
 noncomputable def xmssScheme :
     SignatureScheme MasterSeed PublicKey Generic.SecretKey LeafIndex Message Generic.Signature where
@@ -36,7 +38,7 @@ theorem advantageAtMost_xmssScheme {N : ℕ} {bound : ℕ → ℝ≥0∞}
     (fun r ↦ ⟨r.1, r.2⟩) (fun f ↦ ⟨f.1, f.2⟩) rfl rfl (fun _ _ ↦ rfl) (fun _ _ ↦ rfl)
     (fun L f ↦ by
       rw [Bool.eq_iff_iff]
-      simp [RandomPermutationModel.sufCmaScheme, SignatureScheme.toSufCma, NoIndexReused,
+      simp [RandomPermutationModel.sufCmaScheme, SignatureScheme.toSufCma, SingleUser.NoIndexReused,
         SigningTranscript.NoLeafIndexReused, List.map_map, Function.comp_def])
     h
 

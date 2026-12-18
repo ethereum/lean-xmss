@@ -23,6 +23,8 @@ generation and verification unchanged.
 
 open OracleComp OracleSpec
 
+attribute [local instance] leanXMSS.Generic.fullTree
+
 namespace leanXMSS.Security.Seeded
 
 noncomputable def signRequestEquiv : SignRequest ≃ (LeafIndex × Message) where
@@ -56,7 +58,7 @@ def tableSignFrom (base : Randomness) (secretKey : leanXMSS.Security.SecretKey)
       | some signature => return some signature
       | none => tableSignFrom base secretKey leafIndex message attempts (trial + 1)
 
-/-- The randomizer base a derivation's answer gives: the first 18 bytes of Keccak-256's answer, read
+/-- The randomizer base a derivation's answer gives: the first 20 bytes of Keccak-256's answer, read
 big-endian. -/
 def randomizerBase (output : HashOutput) : Randomness :=
   leanXMSS.Generic.randomizerOf (Bridge.keccakAnswer output)

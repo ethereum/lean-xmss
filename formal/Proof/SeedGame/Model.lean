@@ -23,6 +23,8 @@ real budget bounds the model's calls after key generation.
 
 open OracleComp OracleSpec ENNReal
 
+attribute [local instance] leanXMSS.Generic.fullTree
+
 namespace leanXMSS.Security.Bridge
 
 open Seeded DeterministicSigning

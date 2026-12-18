@@ -6,39 +6,42 @@ for the parameters of formal/Scheme/Spec.lean.
 
 The unit of every cost is the Keccak-f permutation: a call of l bytes to Keccak-256 costs floor(l / 136) + 1 of
 them, and a call to SHAKE256 absorbs the same way and then one more permutation for each block of 136 output bytes
-after the first. Every tweakable hash is P || ADRS || payload (18 + 22 bytes before its payload), truncated to 18
+after the first. Every tweakable hash is P || ADRS || payload (20 + 22 bytes before its payload), truncated to 20
 bytes; the secrets are read from SHAKE256(P || ADRS || S), the seed S last.
 
-The scheme is stateful: a key signs once at each of its 2^H leaf indices. Key generation hashes all 2^H one-time
-keys; a signature grinds its randomizer until the digits of the digest sum to the target (CODEWORD is the chance of
+The scheme is stateful: a key signs once at each of its leaf indices. A key pruned to the leaf indices below 2^b
+(b <= H; b = H is the whole tree) hashes the 2^b one-time keys below them and, at each level from b up, a surrogate
+for the pruned subtree beside them (SHAKE256(P || ADRS || S), N bytes) and the node above both. Key generation hashes
+its 2^b one-time keys; a signature grinds its randomizer until the digits of the digest sum to the target (CODEWORD is the chance of
 one attempt, exact), opens the chains and rebuilds the 2^CACHED one-time keys under the signed leaf for the lower
 levels of its path (the key keeps the levels from CACHED up).
 """
 
-import json
 import math
-import os
 from fractions import Fraction
-
-HERE = os.path.dirname(os.path.abspath(__file__))
 
 # ---------------------------------------------------------------- the parameters, which formal/Scheme/Spec.lean defines
 
-N = 18            # bytes of a hash value, of the public parameter P and of the randomizer R
-BITS = 143        # the security level that formal/Statements/ states
+N = 20            # bytes of a hash value, of the public parameter P and of the randomizer R
+BITS = 159        # the security level that formal/Statements/ states for one user, for every pruning
 ADRS = 22         # bytes of FIPS 205's compressed address (ADRSc)
 H = 32            # the height of the tree: 2^H one-time keys, one per leaf index
 CACHED = 10       # the key keeps the levels of the tree from CACHED up; a signature rebuilds those below
-CHAINS, CHAIN_LENGTH, TARGET_SUM = 72, 4, 147   # WOTS+C: V chains of W positions (2-bit digits), digits of sum T
-MESSAGE = 36      # bytes of a message
+CHAINS, CHAIN_LENGTH, TARGET_SUM = 80, 4, 160   # WOTS+C: V chains of W positions (2-bit digits), digits of sum T
+MESSAGE = 40      # bytes of a message
 ATTEMPTS = 2**H   # the signer's search for a randomizer stops after this many
 SEED, TAG = 32, 8  # bytes of the key's seed S and of the tag hashed before it ("leanXMSS")
-FRAME = 2 + 26    # 0x00, the length of the context, the context: FIPS 205's framing of the message
-# the digits are the first 144 bits of the digest, all of its N bytes
-assert CHAINS * (CHAIN_LENGTH.bit_length() - 1) == 8 * N
+FRAME = 2 + 18    # 0x00, the length of the context, the context: FIPS 205's framing of the message
+def _check(cond, msg="scheme invariant failed"):
+    if not cond:
+        raise RuntimeError(msg)
+
+
+# the digits are the first 160 bits of the digest, all of its N bytes
+_check(CHAINS * (CHAIN_LENGTH.bit_length() - 1) == 8 * N)
 
 SIZE = 4 + N + CHAINS * N + H * N   # bytes of a signature: leaf index, randomizer, chain values, path
-PUBLIC_KEY = 2 * N                  # root || P
+PUBLIC_KEY = 2 * N                  # P || root
 RATE = 136                          # bytes Keccak-256 and SHAKE256 absorb per Keccak-f permutation
 
 # ---------------------------------------------------------------- hash calls
@@ -54,8 +57,8 @@ def call(payload):
     return cost(N + ADRS + payload)
 
 
-DERIVE = cost(N + ADRS + SEED)      # SHAKE256(P || ADRS || S) absorbs 72 bytes in one permutation
-assert DERIVE == 1
+DERIVE = cost(N + ADRS + SEED)      # SHAKE256(P || ADRS || S) absorbs 74 bytes in one permutation
+_check(DERIVE == 1)
 
 
 def derive(count):
@@ -75,34 +78,44 @@ def n_sum(v, q, s):
     return poly[s] if 0 <= s < len(poly) else 0
 
 
-KEYS = cost(TAG + 2 + 4 + 4 + ADRS + SEED)  # P and SK.prf: SHAKE256(tag || 0^2 || first || last || ADRS || S), 50 bytes
-SECRETS = derive(CHAINS)                   # the chain starts of a one-time key: one SHAKE256 call, 1,296 bytes
+KEYS = cost(TAG + 4 + 4 + 4 + ADRS + SEED)  # P and SK.prf: SHAKE256(tag || 0^4 || first || last || ADRS || S), 74 bytes read to 52
+SECRETS = derive(CHAINS)                   # the chain starts of a one-time key: one SHAKE256 call, 1,600 bytes
 STEP = call(N)                             # a chain step
 LEAF = call(CHAINS * N)                    # a one-time public key, from its chain ends
 NODE = call(2 * N)                         # a node, from its two children
-RANDOMIZER = cost(32 + N + FRAME + MESSAGE + 4)    # R0: Keccak-256(SK.prf || P || FRAME || M || e), 118 bytes
-DIGEST = cost(3 * N + FRAME + MESSAGE + 4)         # the digest: Keccak-256(R || P || root || FRAME || M || e), 122 bytes
-assert (KEYS, SECRETS, STEP, LEAF, NODE, RANDOMIZER, DIGEST) == (1, 10, 1, 10, 1, 1, 1)
+RANDOMIZER = cost(32 + N + FRAME + MESSAGE + 4)    # R0: Keccak-256(SK.prf || P || FRAME || M || e), 116 bytes
+DIGEST = cost(3 * N + FRAME + MESSAGE + 4)         # the digest: Keccak-256(R || P || root || FRAME || M || e), 124 bytes
+_check((KEYS, SECRETS, STEP, LEAF, NODE, RANDOMIZER, DIGEST) == (1, 12, 1, 13, 1, 1, 1))
 
-WOTS_KEY = SECRETS + CHAINS * (CHAIN_LENGTH - 1) * STEP + LEAF   # one leaf: 236 permutations
+WOTS_KEY = SECRETS + CHAINS * (CHAIN_LENGTH - 1) * STEP + LEAF   # one leaf: 265 permutations
 WOTS_KEY_CALLS = 1 + CHAINS * (CHAIN_LENGTH - 1) + 1
-VERIFY_STEPS = CHAINS * (CHAIN_LENGTH - 1) - TARGET_SUM   # the chain steps left to the verifier: 69
+VERIFY_STEPS = CHAINS * (CHAIN_LENGTH - 1) - TARGET_SUM   # the chain steps left to the verifier: 80
 
 CODEWORD = Fraction(n_sum(CHAINS, CHAIN_LENGTH, TARGET_SUM), CHAIN_LENGTH**CHAINS)   # an attempt's digits sum to T
-TRIES = 1 / CODEWORD   # the expected attempts of a search that never stops, ~2^16.99
+TRIES = 1 / CODEWORD   # the expected attempts of a search that never stops, ~2^16.36
 # The expected attempts of the signer's search, which stops after ATTEMPTS: sum over k < ATTEMPTS of (1 - p)^k,
 # TRIES less TRIES (1 - p)^ATTEMPTS, a term below 2^-40000: TRIES to every printed digit.
-assert ATTEMPTS * -math.log2(1 - float(CODEWORD)) > 40000
+_check(ATTEMPTS * -math.log2(1 - float(CODEWORD)) > 40000)
 
 
-def keygen():
-    """Permutations of key generation: P and SK.prf, the 2^H one-time keys, the 2^H - 1 nodes above them."""
-    return KEYS + 2**H * WOTS_KEY + (2**H - 1) * NODE
+SURROGATE = derive(1)   # a surrogate: SHAKE256(P || ADRS || S) read to N bytes
+_check(SURROGATE == 1)
 
 
-def keygen_calls():
-    """Hash calls of key generation."""
-    return 1 + 2**H * WOTS_KEY_CALLS + 2**H - 1
+def keygen(b=H):
+    """Permutations of key generation pruned to the leaf indices below 2^b: P and SK.prf, the 2^b one-time keys,
+    the 2^b - 1 nodes above them, and a surrogate and a node at each of the H - b levels above."""
+    return KEYS + 2**b * WOTS_KEY + (2**b - 1) * NODE + (H - b) * (SURROGATE + NODE)
+
+
+def keygen_calls(b=H):
+    """Hash calls of key generation pruned to the leaf indices below 2^b."""
+    return 1 + 2**b * WOTS_KEY_CALLS + 2**b - 1 + 2 * (H - b)
+
+
+# The bound formal/Statements/Costs.lean states for every b: 266 permutations a kept leaf, 2 a pruned level.
+_check(all(keygen(b) == (WOTS_KEY + NODE) * 2**b + (SURROGATE + NODE) * (H - b) for b in range(H + 1)))
+KEYGEN_FORMULA = f"{WOTS_KEY + NODE} * 2 ^ ↑b + {SURROGATE + NODE} * ({H} - ↑b)"
 
 
 # What a signature costs besides its search: R0, the chains opened at the digits (the starts and T steps), the
@@ -123,7 +136,7 @@ def sign_expected():
 def search_within(bits):
     """The fewest attempts k with exp(-p k) <= 2^-bits, so (1 - p)^k <= 2^-bits: the search takes more than k attempts
     with probability at most 2^-bits. formal/Statements/Costs.lean proves this k (it bounds (1 - p)^k by
-    exp(-p k)); the least k with (1 - p)^k <= 2^-144 is 50 smaller. Floating point: k is far from a boundary."""
+    exp(-p k)); the least k with (1 - p)^k <= 2^-160 is 55 smaller. Floating point: k is far from a boundary."""
     return math.ceil(bits * math.log(2) / float(CODEWORD))
 
 
@@ -132,40 +145,36 @@ def sign_within(bits):
     return SIGN_FIXED + search_within(bits) * DIGEST
 
 
-VERIFY = DIGEST + VERIFY_STEPS * STEP + LEAF + H * NODE        # 112 permutations, those of an accepting verification
-VERIFY_CALLS = 1 + VERIFY_STEPS + 1 + H                        # 103 hash calls
-assert (keygen(), SIGN_FIXED, VERIFY) == (237 * 2**32, 242_845, 112)
+VERIFY = DIGEST + VERIFY_STEPS * STEP + LEAF + H * NODE        # 126 permutations, those of an accepting verification
+VERIFY_CALLS = 1 + VERIFY_STEPS + 1 + H                        # 114 hash calls
+_check((keygen(), SIGN_FIXED, VERIFY) == (266 * 2**32, 272_556, 126))
 
 # ---------------------------------------------------------------- the EVM
 
-# verify(bytes32 root, bytes32 P, bytes32 m0, bytes32 m1, bytes sig): selector, root, P, the message as two words,
-# offset, length; then the signature, padded to 32 bytes
-CALLDATA_HEAD = 4 + 32 + 32 + 32 + 32 + 32 + 32
-CALLDATA = CALLDATA_HEAD + -(-SIZE // 32) * 32
+def abi_bytes(n):
+    """ABI-encoded size of a dynamic `bytes` tail: 32-byte length word + data padded to 32 bytes."""
+    return 32 + ((n + 31) // 32) * 32
 
 
-def execution_gas():
-    """The most gas one verification takes, for any input, called from a contract with the account warm (add 2,500
-    for a cold call): the bound `evm/gen.py --measure` computes from the gas model it fits and checks on the test
-    vectors, a sample of signatures and rejected calls (evm/gas.json)."""
-    return json.load(open(os.path.join(HERE, "..", "evm", "gas.json")))["execution_gas"]
+# verify(bytes pk, bytes message, bytes sig): 4-byte selector + 3 offset words + 3 dynamic `bytes` tails
+CALLDATA = 4 + 3 * 32 + abi_bytes(PUBLIC_KEY) + abi_bytes(MESSAGE) + abi_bytes(SIZE)
 
 
 # ---------------------------------------------------------------- output
 
 
 def main():
-    print(f"leanXMSS: {BITS} bits, hash values of {N} bytes; tree of height {H} (2^{H} signatures), WOTS+C {CHAINS} "
+    print(f"leanXMSS: {BITS} bits (158 for up to 2^40 users), hash values of {N} bytes; tree of height {H} (2^{H} signatures), WOTS+C {CHAINS} "
           f"chains of length {CHAIN_LENGTH}, T = {TARGET_SUM} (codeword probability 2^{math.log2(CODEWORD):.3f}, "
           f"{float(TRIES):,.2f} attempts expected)")
     print(f"public key {PUBLIC_KEY} bytes, signature {SIZE:,} bytes; verification {VERIFY} Keccak-f permutations "
           f"in {VERIFY_CALLS} hash calls")
-    print(f"key generation {keygen():,} permutations (237 * 2^32) in {keygen_calls():,} hash calls")
+    print(f"key generation {keygen():,} permutations (266 * 2^32) in {keygen_calls():,} hash calls; pruned to the "
+          f"leaf indices below 2^b, 266 * 2^b + 2 * (32 - b) permutations (2^20: {keygen(20):,})")
     print(f"signing: {float(sign_expected()):,.0f} expected ({SIGN_FIXED:,} besides the search), at most "
-          f"{sign_worst():,} (2^32 + {sign_worst() - 2**32:,}), more than {sign_within(144):,} with probability at most "
-          f"2^-144")
-    print(f"EVM: calldata {CALLDATA:,} bytes, execution at most {execution_gas():,} gas for any input "
-          "(warm call; add 2,500 for a cold one)")
+          f"{sign_worst():,} (2^32 + {sign_worst() - 2**32:,}), more than {sign_within(160):,} with probability at most "
+          f"2^-160")
+    print(f"EVM: calldata {CALLDATA:,} bytes")
 
 
 if __name__ == "__main__":
