@@ -32,8 +32,7 @@ The scope covers:
 The audit aims to answer, with evidence, the following questions.
 
 1. Is the signature scheme (its syntax, functionality, properties and limitations) a good fit for
-   the intended use, signing on the Ethereum consensus layer? The scheme is stateful: each key is
-   pruned to `[0, 2^b)` for `b <= 32` (at most 2^32 one-time keys, one per leaf index); the
+   the intended use, signing on the Ethereum consensus layer? The scheme is stateful; there are at  most 2^32 one-time keys, one per leaf index; the
    application must never request two signatures at the same leaf index of a key, and must never
    generate two keys from the same seed (even with different prunings `b`).
 2. Is the security game in Lean a correct instantiation of stateful strong unforgeability under
@@ -63,11 +62,7 @@ The audit aims to answer, with evidence, the following questions.
 Multi-user security (`Statements/Security.lean`, `unforgeabilityMultiUser`):
 
 10. Is the multi-user game an adequate model of a deployment in which many keys share the same
-    Keccak-f[1600]? In the game every user has its own uniformly random seed, all users share one
-    permutation and one pruning `b`, the adversary may request signatures from every user (and may
-    repeat leaf indices for non-target users) and wins with a fresh forgery for any user for which
-    it never requested one leaf index twice, and no user is corrupted (no secret key or seed is
-    revealed).
+    Keccak-f[1600]?
 11. Do the Lean statements prove 158 bits of security for every pruning `b <= 32` for up to 2^40
     users? Is the counting mode `{direct, sign, verifier}`, which charges each signing request to
     any user as one unit, an appropriate measure of the adversary's work, and how does this level
@@ -100,4 +95,3 @@ The audit does not answer the following questions:
 
 1. Properties beyond strong unforgeability, such as the BUFF properties (exclusive ownership,
    message-bound and non-resignability), which the scheme does not claim (`SECURITYMODEL.md`).
-2. The derivation of key-generation seeds in wallets, for example from a BIP-39 recovery phrase.
