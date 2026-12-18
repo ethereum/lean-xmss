@@ -578,7 +578,7 @@ theorem sourceGlobalExactErasedResult_mem_support
   rw [← sourceGlobalExactTracedProgram_projection, support_map]
   exact ⟨left, hleft, rfl⟩
 
-def sourceGlobalExactExecutionResult
+noncomputable def sourceGlobalExactExecutionResult
     (keyView : ProgrammedGlobalChainKeygenView)
     (execution : (Forgery × Bool) × SourceExactTracedState) :
     CappedBothTraceExecution :=
@@ -587,7 +587,7 @@ def sourceGlobalExactExecutionResult
     execution.1.1, execution.2.1.1.2.toSigningLog, execution.1.2⟩,
     execution.2)
 
-def sourceGlobalExactProgramResult
+noncomputable def sourceGlobalExactProgramResult
     (result : SourceGlobalExactTracedProgramResult) :
     CappedBothTraceGameResult :=
   (Concrete.materializeCachedKeyResult result.1.keyResult,

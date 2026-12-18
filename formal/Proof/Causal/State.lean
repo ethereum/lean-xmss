@@ -57,7 +57,7 @@ abbrev GlobalChainActionTracedResult :=
   ((ProgrammedGlobalChainKeygenView × (GameOutcome × QueryCache HashSpec)) ×
     AttackerActionTrace)
 
-def eraseGlobalChainKeygenView
+noncomputable def eraseGlobalChainKeygenView
     (result : GlobalChainActionTracedResult) :
     ((((PublicKey × SecretKey) × QueryCache HashSpec) ×
       (GameOutcome × QueryCache HashSpec)) × AttackerActionTrace) :=

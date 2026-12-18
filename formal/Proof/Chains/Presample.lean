@@ -136,7 +136,7 @@ namespace leanXMSS.Security
 open Concrete.CacheReplay
 
 /-- Key generation's honest computation from a start function over chain keys. -/
-abbrev Concrete.honestKeygenFrom (parameter : PublicParameter)
+noncomputable abbrev Concrete.honestKeygenFrom (parameter : PublicParameter)
     (start : ChainKey → ChainIndex → Digest) :
     OracleComp HashSpec Digest :=
   Concrete.honestKeygen parameter start

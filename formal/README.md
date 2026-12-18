@@ -63,12 +63,18 @@ same `b`; for users with different prunings, see its section *Users with differe
 ```sh
 lake exe cache get    # Mathlib's prebuilt files
 lake build            # every proof
+lake comparator       # sandboxed statement, axiom, and kernel check against Challenge.lean (needs bwrap)
 ```
 
 The build also runs `AxiomsCheck.lean` (the theorems, and every module `leanXMSS.lean` imports, use only
 `propext`, `Classical.choice` and `Quot.sound`), `StatementsCheck.lean` (the statements and the definitions they
 are stated with are the ones written there) and the known answers of `Tests/` (`Tests/Spec.lean` signs once with
 the interpreted Keccak-f: about 7 minutes).
+
+`Challenge.lean` (configured by `comparator.json`) states all 7 headline theorems using only `Model/` and
+`Scheme/Spec.lean`, with no `Proof/` imports. Running `lake comparator` independently verifies in a `bwrap`
+sandbox that `leanXMSS` proves those exact statements using only `[propext, Quot.sound, Classical.choice]`,
+closing `lake build`-only gaps such as `debug.skipKernelTC` or instance/delaborator overrides in `Proof/`.
 
 The security proof is adapted from leanVM's `formal/lean_xmss`, and parts of the Keccak and permutation models
 from leanVM's `formal/`.

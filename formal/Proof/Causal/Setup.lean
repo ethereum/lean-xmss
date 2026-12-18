@@ -1190,7 +1190,7 @@ theorem relTriple_programmed_globalFilteredCausalSignBoundedAttempts
       (GlobalFilteredSigningResultRelation left right.1) := by
   induction attempts generalizing trial leftCache rightState with
   | zero =>
-      simp only [Concrete.signBoundedAttempts,
+      simp only [Concrete.signBoundedAttempts_zero_eq,
         globalFilteredCausalSignBoundedAttempts, simulateQ_pure,
         StateT.run_pure, WriterT.run_pure]
       apply relTriple_pure_pure

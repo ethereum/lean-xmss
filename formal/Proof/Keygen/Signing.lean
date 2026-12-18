@@ -209,7 +209,8 @@ theorem Concrete.evalDist_precomputedSignBoundedAttempts_materialized_eq
         (Concrete.signBoundedAttempts keyResult.1.2 leafIndex message base attempts trial)).run
           largerCache) := by
   induction attempts generalizing trial largerCache with
-  | zero => rfl
+  | zero =>
+      rw [Concrete.precomputedSignBoundedAttempts_zero_eq, Concrete.signBoundedAttempts_zero_eq]
   | succ attempts ih =>
       rw [Concrete.precomputedSignBoundedAttempts_run_succ_eq,
         Concrete.signBoundedAttempts_run_succ_eq]

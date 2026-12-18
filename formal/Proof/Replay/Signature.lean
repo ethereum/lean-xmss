@@ -38,9 +38,9 @@ theorem Concrete.precomputedSignBoundedAttempts_success_origin
       resultCache ≤ finalCache := by
   induction attempts generalizing trial initialCache finalCache signature with
   | zero =>
-      simp [Concrete.precomputedSignBoundedAttempts] at hmem
+      simp [Concrete.precomputedSignBoundedAttempts_zero_eq] at hmem
   | succ attempts ih =>
-      rw [Concrete.precomputedSignBoundedAttempts] at hmem
+      rw [Concrete.precomputedSignBoundedAttempts_succ_eq] at hmem
       rw [simulateQ_bind, StateT.run_bind, mem_support_bind_iff] at hmem
       obtain ⟨⟨result, resultCache⟩, hattempt, hcontinue⟩ := hmem
       set randomness := base + BitVec.ofNat randomnessBits trial

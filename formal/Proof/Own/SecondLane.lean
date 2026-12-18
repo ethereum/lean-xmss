@@ -87,9 +87,11 @@ theorem precomputedSignBoundedAttempts_zero (secretKey : SecretKey) (leafIndex :
     (henc : ∀ payload, ¬p (.inr (Concrete.CacheView.encodingInput secretKey.parameter secretKey.root leafIndex payload))) :
     ∀ attempts trial, IsQueryBoundP (Concrete.precomputedSignBoundedAttempts secretKey leafIndex message
       base attempts trial) p 0
-  | 0, _ => isQueryBoundP_pure _ _ _
+  | 0, _ => by
+      rw [Concrete.precomputedSignBoundedAttempts_zero_eq]
+      exact isQueryBoundP_pure _ _ _
   | attempts + 1, trial => by
-      rw [Concrete.precomputedSignBoundedAttempts]
+      rw [Concrete.precomputedSignBoundedAttempts_succ_eq]
       refine isQueryBoundP_bind_zero _ _ (precomputedSignAttempt_zero _ _ _ _ p henc) fun result => ?_
       split
       · exact isQueryBoundP_pure _ _ _

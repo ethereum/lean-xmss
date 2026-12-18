@@ -45,13 +45,13 @@ def signedChainValues {m : Type → Type} [Monad m] [HasQuery HashSpec m]
     chainWalk secretKey.parameter leafIndex chain 0 (encoding chain).val
       (secretKey.chainStart leafIndex chain)
 
-def authenticationPath {m : Type → Type} [Monad m] [HasQuery HashSpec m]
+noncomputable def authenticationPath {m : Type → Type} [Monad m] [HasQuery HashSpec m]
     (secretKey : SecretKey) (leafIndex : LeafIndex) : m (Fin treeHeight → Digest) :=
   sequenceFin fun level =>
     treeNode secretKey.parameter secretKey.chainStart level.val
       (authenticationPathNode leafIndex level)
 
-def signWithEncoding {m : Type → Type} [Monad m] [HasQuery HashSpec m]
+noncomputable def signWithEncoding {m : Type → Type} [Monad m] [HasQuery HashSpec m]
     (secretKey : SecretKey) (leafIndex : LeafIndex) (randomness : Randomness)
     (encoding : Encoding) : m Signature := do
   let chainValue ← signedChainValues secretKey leafIndex encoding
@@ -66,7 +66,7 @@ noncomputable def signAttempt {m : Type → Type} [Monad m] [HasQuery HashSpec m
   | none => pure none
   | some encoding => some <$> signWithEncoding secretKey leafIndex randomness encoding
 
-noncomputable def signBoundedAttempts (secretKey : SecretKey) (leafIndex : LeafIndex)
+noncomputable def signBoundedAttemptsAux (secretKey : SecretKey) (leafIndex : LeafIndex)
     (message : Message) (base : Randomness) : Nat → Nat → OracleComp OracleWorld (Option Signature)
   | 0, _ => pure none
   | attempts + 1, trial => do
@@ -74,7 +74,32 @@ noncomputable def signBoundedAttempts (secretKey : SecretKey) (leafIndex : LeafI
         (base + BitVec.ofNat randomnessBits trial) : OracleComp HashSpec (Option Signature))
       match result with
       | some signature => pure (some signature)
-      | none => signBoundedAttempts secretKey leafIndex message base attempts (trial + 1)
+      | none => signBoundedAttemptsAux secretKey leafIndex message base attempts (trial + 1)
+
+noncomputable def signBoundedAttempts (secretKey : SecretKey) (leafIndex : LeafIndex)
+    (message : Message) (base : Randomness) : Nat → Nat → OracleComp OracleWorld (Option Signature) :=
+  kernelOpaque (signBoundedAttemptsAux secretKey leafIndex message base)
+
+theorem signBoundedAttempts_eq_aux (secretKey : SecretKey) (leafIndex : LeafIndex)
+    (message : Message) (base : Randomness) :
+    signBoundedAttempts secretKey leafIndex message base =
+      signBoundedAttemptsAux secretKey leafIndex message base :=
+  kernelOpaque_eq _
+
+theorem signBoundedAttempts_zero_eq (secretKey : SecretKey) (leafIndex : LeafIndex)
+    (message : Message) (base : Randomness) (trial : Nat) :
+    signBoundedAttempts secretKey leafIndex message base 0 trial = pure none := by
+  rw [signBoundedAttempts_eq_aux]; rfl
+
+theorem signBoundedAttempts_succ_eq (secretKey : SecretKey) (leafIndex : LeafIndex)
+    (message : Message) (base : Randomness) (attempts trial : Nat) :
+    signBoundedAttempts secretKey leafIndex message base (attempts + 1) trial = (do
+      let result ← liftM (signAttempt secretKey leafIndex message
+        (base + BitVec.ofNat randomnessBits trial) : OracleComp HashSpec (Option Signature))
+      match result with
+      | some signature => pure (some signature)
+      | none => signBoundedAttempts secretKey leafIndex message base attempts (trial + 1)) := by
+  simp only [signBoundedAttempts_eq_aux]; rfl
 
 noncomputable def cappedSign (secretKey : SecretKey)
     (leafIndex : LeafIndex) (message : Message) : OracleComp OracleWorld (Option Signature) := do

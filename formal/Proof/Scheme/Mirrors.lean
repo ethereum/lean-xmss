@@ -109,22 +109,29 @@ def leafAt (cache : QueryCache HashSpec) (parameter : PublicParameter)
   CacheView.leafHash cache parameter leafIndex
     (oneTimePublicKey cache parameter secret leafIndex)
 
-def treeNode (cache : QueryCache HashSpec) (parameter : PublicParameter)
+def treeNodeAux (cache : QueryCache HashSpec) (parameter : PublicParameter)
     (secret : LeafIndex → ChainIndex → Digest) : Nat → MerkleNode → Digest
   | 0, node => leafAt cache parameter secret node
   | levels + 1, node =>
       if hlevel : levels < treeHeight then
         CacheView.merkleHash cache parameter ⟨levels, hlevel⟩ node
-          (treeNode cache parameter secret levels (Concrete.childNode node false))
-          (treeNode cache parameter secret levels (Concrete.childNode node true))
+          (treeNodeAux cache parameter secret levels (Concrete.childNode node false))
+          (treeNodeAux cache parameter secret levels (Concrete.childNode node true))
       else
         0
+
+noncomputable def treeNode (cache : QueryCache HashSpec) (parameter : PublicParameter)
+    (secret : LeafIndex → ChainIndex → Digest) : Nat → MerkleNode → Digest :=
+  Concrete.kernelOpaque (treeNodeAux cache parameter secret)
 
 attribute [irreducible] treeNode
 
 end CacheReplay
 
-attribute [local semireducible] treeNode CacheReplay.treeNode sampleSecret signingRandomness
+attribute [local semireducible] treeNode CacheReplay.treeNode samplePublicParameter sampleSecret signingRandomness
+
+noncomputable local instance : SampleableType PublicParameter :=
+  SampleableType.ofFintype PublicParameter
 
 noncomputable local instance : SampleableType (LeafIndex → ChainIndex → Digest) :=
   SampleableType.ofFintype (LeafIndex → ChainIndex → Digest)
@@ -132,12 +139,18 @@ noncomputable local instance : SampleableType (LeafIndex → ChainIndex → Dige
 noncomputable local instance : SampleableType Randomness :=
   SampleableType.ofFintype Randomness
 
+theorem treeNode_eq_aux {m : Type → Type} [Monad m] [HasQuery HashSpec m]
+    (parameter : PublicParameter) (secret : LeafIndex → ChainIndex → Digest) :
+    treeNode (m := m) parameter secret = treeNodeAux (m := m) parameter secret :=
+  kernelOpaque_eq _
+
 @[simp]
 theorem treeNode_zero_eq {m : Type → Type} [Monad m] [HasQuery HashSpec m]
     (parameter : PublicParameter) (secret : LeafIndex → ChainIndex → Digest)
     (node : MerkleNode) :
     treeNode (m := m) parameter secret 0 node =
-      leafAt (m := m) parameter secret node := rfl
+      leafAt (m := m) parameter secret node := by
+  rw [treeNode_eq_aux]; rfl
 
 theorem treeNode_succ_eq {m : Type → Type} [Monad m] [HasQuery HashSpec m]
     (parameter : PublicParameter) (secret : LeafIndex → ChainIndex → Digest)
@@ -148,19 +161,30 @@ theorem treeNode_succ_eq {m : Type → Type} [Monad m] [HasQuery HashSpec m]
       if hlevel : levels < treeHeight then
         nodeHash (m := m) parameter ⟨levels, hlevel⟩ node left right
       else
-        pure 0) := rfl
+        pure 0) := by
+  simp only [treeNode_eq_aux]; rfl
 
-theorem sampleSecret_eq : sampleSecret = $ᵗ (LeafIndex → ChainIndex → Digest) := rfl
+theorem samplePublicParameter_eq : samplePublicParameter = $ᵗ PublicParameter :=
+  kernelOpaque_eq _
 
-theorem signingRandomness_eq : signingRandomness = $ᵗ Randomness := rfl
+theorem sampleSecret_eq : sampleSecret = $ᵗ (LeafIndex → ChainIndex → Digest) :=
+  kernelOpaque_eq _
+
+theorem signingRandomness_eq : signingRandomness = $ᵗ Randomness :=
+  kernelOpaque_eq _
 
 namespace CacheReplay
+
+theorem treeNode_eq_aux (cache : QueryCache HashSpec) (parameter : PublicParameter)
+    (secret : LeafIndex → ChainIndex → Digest) :
+    treeNode cache parameter secret = treeNodeAux cache parameter secret :=
+  Concrete.kernelOpaque_eq _
 
 @[simp]
 theorem treeNode_zero_eq (cache : QueryCache HashSpec) (parameter : PublicParameter)
     (secret : LeafIndex → ChainIndex → Digest) (node : MerkleNode) :
     treeNode cache parameter secret 0 node = leafAt cache parameter secret node := by
-  with_unfolding_all rfl
+  rw [treeNode_eq_aux]; rfl
 
 theorem treeNode_succ_eq (cache : QueryCache HashSpec) (parameter : PublicParameter)
     (secret : LeafIndex → ChainIndex → Digest) (levels : Nat) (node : MerkleNode) :
@@ -171,7 +195,7 @@ theorem treeNode_succ_eq (cache : QueryCache HashSpec) (parameter : PublicParame
           (treeNode cache parameter secret levels (Concrete.childNode node true))
       else
         0 := by
-  with_unfolding_all rfl
+  simp only [treeNode_eq_aux]; rfl
 
 end CacheReplay
 
