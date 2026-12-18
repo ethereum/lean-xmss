@@ -4,11 +4,6 @@
 ;;; WOTS+C: V = 80 chains of W = 4 positions (3 transitions, 0..2) with target digit sum T = 160,
 ;;; 40-byte public keys and messages, 2264-byte signatures, 114 keccak256 calls.
 ;;;
-;;; Sections:
-;;;   CONSTANTS   Scheme parameters, memory/calldata offsets, ADRS tags, SWAR masks
-;;;   PROGRAM     ABI dispatch -> 1. Digest & codeword -> 2. WOTS+C -> 3. Merkle path & root check
-;;;   MACROS      Grouped into ABI and WOTS
-;;;
 ;;; ABI:
 ;;;   verify(bytes,bytes,bytes)(bool)
 ;;;
