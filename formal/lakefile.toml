@@ -23,3 +23,9 @@ leanOptions = { autoImplicit = false, relaxedAutoImplicit = false, weak.linter.u
 name = "Tests"
 globs = ["Tests.+"]
 leanOptions = { warningAsError = true, autoImplicit = false, relaxedAutoImplicit = false, pp.unicode.fun = true }
+
+# Compiled verification oracle directly over `Scheme/Spec.lean` (outside `leanXMSS` proof roots).
+[[lean_exe]]
+name = "verify-vectors"
+root = "Tools.VerifyVectors"
+leanOptions = { warningAsError = true, autoImplicit = false, relaxedAutoImplicit = false }

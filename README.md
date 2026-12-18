@@ -34,20 +34,27 @@ A cold call from another contract adds 2,500 gas on Prague. On Glamsterdam,
 | Verify signatures on chain | [evm/README.md](evm/README.md) (reference verifier)            |
 | Produce signatures         | [evm/xmss.py](evm/xmss.py) (Python reference signer)           |
 | Compare the verifiers      | [tests/verifier](tests/verifier/) (Lean, Python and EVM)       |
+| Run canonical test vectors | [vectors/README.md](vectors/README.md) (Lean-anchored corpus)  |
 
 The Lean specification is authoritative; the Python signer and EVM verifier are
 reference implementations. The standalone Geas verifier ([evm/asm/main.eas](evm/asm/main.eas))
 is assembled with pinned `geas v0.3.3` via [evm/Makefile](evm/Makefile) into [evm/bytecode/](evm/bytecode/),
-with typed Solidity wrappers in [evm/src/](evm/src/) and Foundry tests in [evm/test/](evm/test/).
-[scripts/check.py](scripts/check.py) checks that the bytecode, wrapper, and Lean statement checks stay consistent.
+with typed Solidity wrappers in [evm/src/](evm/src/) and Foundry suites in [evm/test/](evm/test/).
+[scripts/check.py](scripts/check.py) checks that the bytecode, wrapper, vectors, semantic mutation pins, and Lean statement checks stay consistent.
 
 ## Verify
 
 ```sh
-(cd evm && make test)                            # check Geas assembly/bytecode and run Foundry tests
-(cd formal && lake exe cache get && lake build)  # Lean 4 proofs, axioms, and statement checks
-python3 scripts/check.py                         # bytecode, wrapper, and formal/StatementsCheck.lean
+(cd evm && make test)
+(cd formal && lake exe cache get && lake build && lake build verify-vectors)
+formal/.lake/build/bin/verify-vectors vectors/verify/
+python3 scripts/check.py
+python3 scripts/trace_check.py
+python3 evm/scripts/semantic_mutants.py
+python3 scripts/diff_fuzz.py --seed 0x12345678 --count 32
 ```
+
+See [the verifier tests](tests/verifier/) for the generated comparisons.
 
 ## License
 
