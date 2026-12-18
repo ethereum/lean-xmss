@@ -80,7 +80,7 @@ theorem simulate_kh : (fun d ↦ simulateQ overPi (khH d)) = keccak256 :=
 theorem simulate_sh : (fun d k ↦ simulateQ overPi (shH d k)) = shake :=
   funext fun d ↦ funext (simulate_shH d)
 
-theorem simulate_keygen (S : Bytes) (b : ℕ) :
+theorem simulate_keygen (S : Bytes) (b : Fin (H + 1)) :
     simulateQ overPi (keygen khH shH S b) = Spec.keygen S b := by
   rw [keygen_eq, ← simulate_kh, ← simulate_sh]
   exact (simulateMap overPi).keygen khH shH S b

@@ -58,9 +58,10 @@ namespace Calls
 
 /-- Key generation from a 32-byte seed, pruned to the leaf indices below `2^b`: `keygenCalls b`
 calls, a well-formed secret key. -/
-theorem runs_keygen (S : Bytes) (b : ℕ) (hS : S.length = 32) :
+theorem runs_keygen (S : Bytes) (b : Fin (H + 1)) (hS : S.length = 32) :
     Runs (keygen S b) fun out n ↦ out.2.WellFormed ∧ n = keygenCalls b := by
-  unfold keygen
+  obtain ⟨b, -⟩ := b
+  simp only [keygen]
   refine (runs_shake256 _ _).bind fun o n ho ↦ ?_
   have hP : (o.take N).length = N := by rw [List.length_take, ho.1]; rfl
   have hprf : (o.drop N).length = 32 := by rw [List.length_drop, ho.1]; rfl

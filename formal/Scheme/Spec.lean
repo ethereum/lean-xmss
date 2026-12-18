@@ -188,7 +188,8 @@ the public key is `P ‖ root`. The `2^b` one-time keys are hashed into the tree
 and each level `z` from `b` to `H - 1` adds a surrogate at its node `1`. With `b = H` there is no
 surrogate, and every one of the `2^H` one-time keys is hashed. Each seed `S` is used for one key,
 at one `b`: never call `keygen` twice with the same `S`. -/
-def keygen (S : Bytes) (b : ℕ) : Perm (Bytes × SecretKey) := do
+def keygen (S : Bytes) (b : Fin (H + 1)) : Perm (Bytes × SecretKey) := do
+  let b : ℕ := b
   let o ← shake256 (TAG ++ List.replicate 4 0 ++ be 4 0 ++ be 4 (2 ^ b - 1) ++ adrs KEYS ++ S) (N + 32)
   let P := o.take N
   let prf := o.drop N
