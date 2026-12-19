@@ -453,6 +453,7 @@ public import Proof.Transfer.TwoOracles
 public import Proof.Transfer.Users
 public import Proof.Transfer.VerifierMode
 public import Scheme.Keccak
+public import Scheme.Run
 public import Scheme.Shake
 public import Scheme.Spec
 public import Statements.Correctness
