@@ -442,7 +442,7 @@ private theorem keygen_eq_treeFromStarts (b : Fin (H + 1)) (π : Equiv.Perm Kecc
         Spec.runFixed π (wotsPkFromStarts P (starts (prunedIdx b e)) e.val))
     (hsurr : ∀ (z : ℕ) (hz : z < H), b.val ≤ z →
       Spec.runFixed π (Spec.surrogate P S z) = (surr ⟨z, hz⟩).toList) :
-    Spec.runFixed π (Spec.keygen S b.val) =
+    Spec.runFixed π (Spec.keygen S b) =
       let t := Spec.runFixed π (treeFromStarts b P starts surr)
       (P ++ t.1, ⟨S, P, prf, t.1, b.val, t.2⟩) := by
   have hleaves : Spec.runFixed π ((List.range (2 ^ b.val)).mapM fun e ↦ Spec.wotsPk P S e) =
@@ -662,7 +662,7 @@ theorem shakeSource_agree (b : Fin (H + 1)) {n : ℕ} (S : Fin n → Seed)
     simp only [Spec.runFixed_map, hr, hch, extractMid, hbz, ↓reduceDIte]
     rfl
   have hkeygen (u : Fin n) :
-      Spec.runFixed π (Spec.keygen (S u).toList b.val) =
+      Spec.runFixed π (Spec.keygen (S u).toList b) =
       let k := extractMid b (project rateEquiv v)
       let t := Spec.runFixed π (treeFromStarts b (k.1 u).toList (k.2.2.1 u) (k.2.2.2 u))
       ((k.1 u).toList ++ t.1, ⟨(S u).toList, (k.1 u).toList, (k.2.1 u).toList, t.1, b.val, t.2⟩) :=

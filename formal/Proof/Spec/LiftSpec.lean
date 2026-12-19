@@ -62,7 +62,7 @@ theorem fixed_spine (P S : Bytes) : ∀ (z : ℕ) (top : Bytes) (k : ℕ),
   | z, _, k + 1 => .bind (fixed_surrogate h _ _ _) fun _ ↦ .bind (fixed_th h _ _ _) fun _ ↦
       .bind (fixed_spine P S (z + 1) _ k) fun _ ↦ .pure _
 
-theorem fixed_keygen (seed : Bytes) (b : ℕ) : Fixed σ impl (keygen seed b) :=
+theorem fixed_keygen (seed : Bytes) (b : Fin (H + 1)) : Fixed σ impl (keygen seed b) :=
   .bind (fixed_shake256 h _ _) fun _ ↦
     .bind (.mapM fun _ _ ↦ fixed_wotsPk h _ _ _) fun _ ↦ .bind (fixed_merkle h _ _ _ _)
       fun _ ↦ .bind (fixed_spine h _ _ _ _ _) fun _ ↦ .pure _

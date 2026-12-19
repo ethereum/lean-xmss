@@ -190,7 +190,7 @@ theorem spine_eq (P S : Bytes) : ∀ z top k, Spec.spine P S z top k = spine kec
     simp only [spine_eq P S (z + 1)]
     rfl
 
-theorem keygen_eq (S : Bytes) (b : ℕ) : Spec.keygen S b = keygen keccak256 shake S b := by
+theorem keygen_eq (S : Bytes) (b : Fin (H + 1)) : Spec.keygen S b = keygen keccak256 shake S b := by
   unfold Spec.keygen keygen keygenWith
   simp only [merkle_eq, spine_eq]
   rfl

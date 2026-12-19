@@ -111,7 +111,7 @@ theorem run_generate (b : Fin (H + 1)) (P : ℕ) (σ : Equiv.Perm KeccakState) (
         (Model.Quantum.runClassical (width := P) (B := B)
           ((Spec.scheme b).generateKeys s)) =
       SubInstrument.pure (Spec.runFixed σ ((Spec.scheme b).generateKeys s)) :=
-  run_fixed P σ _ (Spec.fixed_keygen (answers_fixedProbImpl σ) s.toList b.val)
+  run_fixed P σ _ (Spec.fixed_keygen (answers_fixedProbImpl σ) s.toList b)
 
 theorem run_sign (b : Fin (H + 1)) (P : ℕ) (σ : Equiv.Perm KeccakState) (sk : SecretKey)
     (e : Fin (2 ^ b.val)) (m : Msg) {B : QReg} :
