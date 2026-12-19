@@ -1,0 +1,13 @@
+[book]
+title = "leanXMSS: the specification in prose"
+description = "A human-readable companion to formal/Scheme/Spec.lean"
+language = "en"
+src = "src"
+
+# Renders $...$ and $$...$$ with KaTeX at build time, so the same sources also render on GitHub.
+# Install: cargo install mdbook-katex (on Windows: --no-default-features --features duktape)
+[preprocessor.katex]
+after = ["links"]
+
+[output.html]
+git-repository-url = "https://github.com/ethereum/lean-xmss"
