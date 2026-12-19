@@ -11,9 +11,9 @@ public import Proof.Quantum.Hybrid.Empty
 
 The QRPM event is a set of states `(D, W, m)` of the hardwired register: the adversary's compressed
 databases `D`, the hardwired (programmed) cells `W` and a classical memory `m`. The graded event
-bounds (`Quantum.Sponge.eventWeight_spongeHardwiredRuntime_le`, Stopped's
-`Costs.eventWeight_runtimeR_le_ledger`, Read's `rpow_inv_two_eventWeight_keepReads_le`) ask of it:
-every slice upward closed, the start outside, a fresh-cell bound of every slice.
+bounds (`Quantum.Sponge.eventWeight_spongeHardwiredRuntime_le`,
+`Quantum.Xmss.Assembly.eventWeight_runtimeR_le`, Read's `rpow_inv_two_eventWeight_keepReads_le`)
+ask of it: every slice upward closed, the start outside, a fresh-cell bound of every slice.
 
 * **Target events** (`HwTargetBad π out tgt N`): at most `N` hardwired cells per function, and the
   union of the hardwired and the database cells (`union W D`) in `TargetBad π out (tgt W m)`, the

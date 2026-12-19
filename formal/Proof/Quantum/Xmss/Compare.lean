@@ -18,7 +18,7 @@ Provides the scheme-independent quantum O2H comparison and permutation-reprogram
    via `Quantum.Xmss.Hybrid.rpow_inv_two_outcomeLawWith_le_graded`.
 2. **Parallel support & histories (`support_rpmPAct`, `Histories`, `compare_histories`)**:
    connects single-query permutation change density `δ` to width-`m` parallel rounds and
-   classical `Spec.Calls.Runs` traces (`trace`, `trace_preserves`, `trace_length_le_of_runs`).
+   classical `Spec.Calls.Runs` traces (`trace`, `trace_preserves`, `trace_length_of_runs`).
 3. **Joint permutation switching (`force`, `avg_force`, `avg_switch`, `reprogram`)**:
    forces a family of prescribed edges `u k v ↦ v` onto a uniform permutation `π` via a
    transposition chain, exposing independent visible projections `project e v` for any

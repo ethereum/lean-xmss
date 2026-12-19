@@ -21,7 +21,7 @@ Completes Run 1 on the detached `GoodP` world by combining:
 3. **Hidden-chain bound (`UnopenedMain`)**: wires `StaticTree.avg_starts_t_le_chain_pub`,
    `MixBridge.evalDistMap_mix1R_eq_avg_consistent`,
    `CompileBridge.evalDistMap_pre_compileMix_logged_readRec_fnMixR`,
-   `Difference.uavg_win_mix1R_le_total`, and `LazyMix.{uavg_mixLaneMass_le, uavg_mixReadMass_le,
+   `Round.uavg_win_mix1R_le_total`, and `LazyMix.{uavg_mixLaneMass_le, uavg_mixReadMass_le,
    uavg_leaf_hit_le}` to prove `unopenedChainHit_bound`.
 -/
 
@@ -2577,7 +2577,7 @@ theorem fixed_W_unopened_bound (b : Fin (H + 1)) {n m q s : ℕ} (a : Adversary 
             have hc : (srcs p).card ≤ 240 :=
               (card_cimage_le _).trans (by rw [Fintype.card_prod, Fintype.card_fin, Fintype.card_fin]; decide)
             exact mul_le_mul_left (by exact_mod_cast hc) _
-  -- Step 11: Combine via `Difference.uavg_win_mix1R_le_total`:
+  -- Step 11: Combine via `Round.uavg_win_mix1R_le_total`:
   refine hlhs_le.trans ?_
   have hdiff := uavg_win_mix1R_le_total .instruments m L_ext Hh Hk Hk' hcov m₀ fullProg
     (fun _ ↦ SubState.basis ()) (fun v p ↦ (p.2.2, v)) (E := E_win) MeasurableSpace.measurableSet_top

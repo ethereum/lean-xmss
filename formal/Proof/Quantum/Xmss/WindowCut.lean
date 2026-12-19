@@ -14,16 +14,17 @@ signing request has:
 
 1. **Source-level memoization & truncation (`memoAbort`, `memoAbort_coupling`)**: on `runtimeOf O`,
    real `ATTEMPTS`-try signing is bounded by `memoAbort x` against `triesBound`-try signing,
-   returning `none` (abort) on `TruncFail` and making at most one signing query per `(u, e, msg)`.
+   returning `none` (abort) on a truncation failure and making at most one signing query per
+   `(u, e, msg)`.
 2. **Exact `fnMixR → mix1R → mixR` bridge (`avg_consistent_fnMixR_eq_mixR_initAt`)**: averaging
    `compileMix` over `t : ConsistentT X Z W_tree` equals running on `mixR` from `initAt W_tree`.
-3. **Exact lazy `R0` equivalence (`avg_R0_evalDistMap_eq_evalRun_uncut`)**: averaging over eager
+3. **Exact lazy `R0` equivalence (`avg_R0_mixR_eq_evalRun_uncut`)**: averaging over eager
    `R0 : Fin n → Idx → Msg → Word` equals on-the-fly lazy sampling `evalRun cfgUncut`.
 4. **Four amortized `Twin` cuts (`window_clean_bound`)**:
-   - **Cut 1 (`ClearWindow`)**: `√((L / 2^160) * (K_tree + 6 * m * q))`
-   - **Cut 2 (`FreshK'`)**: `√(s * L * (18 * T / 2^512))`
-   - **Cut 3 (`FreshH`)**: `√(s * L * (T / 2^512))`
-   - **Cut 4 (`PreSignGood` + `TruncFail → 0`)**:
+   - **Cut 1 (`clearWindowSet`)**: `√((L / 2^160) * (K_tree + 6 * m * q))`
+   - **Cut 2 (`emptyK'Set`)**: `√(s * L * (18 * T / 2^512))`
+   - **Cut 3 (`freshHSet`)**: `√(s * L * (T / 2^512))`
+   - **Cut 4 (`preSignGoodSet`, truncation failure dropped)**:
      `√((K_tree + 6 * m * q) / codeWords + s * L / codeWords + s / 2^160)`
 -/
 

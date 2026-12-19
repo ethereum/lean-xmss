@@ -12,7 +12,7 @@ A classical port with a complete family of Kraus operators `K r` changes the wei
 (below: the projector on the states whose read cell is recorded in the database) and every
 `s > 0`, `F ≤ P' F P' + s⁻¹ P' F P F P' + (1 + s) P` with `P' = 1 - P`
 (`posSemidef_read_certificate`). Hence, with `ε = tr (P' F P' σ)`, `ε' = tr (P' F P F P' σ)` and
-`p = tr (P σ)`, `w' ≤ w + ε + p + 2 √(ε' p)` (`potential_read_le`): the flips from states whose
+`p = tr (P σ)`, `w' ≤ w + ε + p + 2 √(ε' p)` (`ofReal_trace_read_le`): the flips from states whose
 cell is empty cost `ε`, and their interference with the recorded states costs `2 √(ε' p)`.
 
 For the ports of the hardwired runtime this is `potential_hwReadKraus_le` and

@@ -21,9 +21,9 @@ accepting verification makes at least 126 calls of `π`): a run that it wins wit
 in the mode has at most that many of each, so the cut adversary wins it too, in the game without
 counts (`prEvent_forgeryGame_le_plain`). `Spec.scheme b` is `Rpm.xmssScheme` of the pruning `b` in a byte encoding
 (`Spec.encoding`), user by user (`Encoding.prEvent_users_le`), and `n` users of `xmssScheme` are
-`n` users of `schemeWithHash` over `π` (`usersSufCma_xmssScheme`). The game of these makes at most
-`usersCalls` calls of `π` and `π⁻¹` on every path, so the transfer to the random-oracle model loses
-at most `usersCalls² / 2^509` (`forgeryGame_le_rom`).
+`n` users of `schemeWithHash` over `π` (`usersSufCma_xmssScheme_eq`). The game of these makes at
+most `usersCalls` calls of `π` and `π⁻¹` on every path, so the transfer to the random-oracle
+model loses at most `usersCalls² / 2^509` (`forgeryGame_le_rom`).
 -/
 
 open OracleComp OracleSpec ENNReal

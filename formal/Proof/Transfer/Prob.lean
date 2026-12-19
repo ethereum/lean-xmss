@@ -22,7 +22,7 @@ Three generic tools for comparing and bounding runs `(simulateQ impl oa).run s` 
   that give every event the same probability on steps that start and end in good states, and keep
   bad states bad, give every output event probabilities within the probability of a bad final
   state, from VCVio's `prEvent_simulateQ_run_and_not_bad_eq` and `prEvent_simulateQ_run_bad_eq`
-  (`ProgramLogic.Relational.SimulateQ.UntilBad`);
+  (`VCVio.ProgramLogic.Relational.SimulateQ.UntilBad`);
 * **state projection in distribution** (`map_run_simulateQ_evalDistEq_of_inv`): if projecting
   the state of one implementation gives, in distribution and on states satisfying a preserved
   invariant, the steps of another, the whole runs agree in distribution after projection;

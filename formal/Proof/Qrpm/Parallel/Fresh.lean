@@ -30,7 +30,7 @@ grades `≤ N`,
 `√mass_B(V ρ V†) ≤ √mass_B(ρ) + (√(n_h εh) + (π/2)√(m n_k εk) + (π/2)√(m n_k' εk')) √tr ρ`,
 
 and `V` raises the grade by at most `P` on any input (`growsBy_portOp_layerRead`). With `m = 28`
-and `εh + 112 εk + 112 εk' ≤ r` the amplitude is at most `√(P r)` (`groupStep_portOp_layerRead_le`):
+and `εh + 112 εk + 112 εk' ≤ r` the amplitude is at most `√(P r)` (`amplitude_le`):
 Cauchy–Schwarz on the three counts, `π/2 ≤ 2`. No hypothesis on the address tuple: repeated
 addresses, equal numeric keys in different ports, empty groups and `P = 0` are included.
 -/

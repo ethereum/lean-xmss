@@ -23,7 +23,7 @@ The rows of the square-root amplitude ledger are:
 | Run 2 (`¬UnopenedChainHit`) Grover + static | `√433 · x + 2^-58` | `√433 · x + 2^-38` |
 | Run 2 `verSuffix` (`verErr`) | `2^-69` | `2^-69` |
 | Run 2 `WindowCuts` (`clear` + `k'` + `h` + `codeWords`) | `12000 y + 2^-43 + 2^-48` | `12000 y + 2^-21 + 2^-28` |
-| Run 2 `cleanTry` (`s · L` signing tries) | `2^-51` | `2^-30` |
+| Run 2 `cleanTryEps` (`s · L` signing tries) | `2^-51` | `2^-30` |
 
 Combining the two Grover terms under the square root (`√(289 + 433) = √722 ≤ 269/10`, plus `1/10`
 from `Switch` giving `27 x`) yields:

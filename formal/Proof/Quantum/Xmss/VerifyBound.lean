@@ -29,18 +29,20 @@ Supplies the four Run-2 building blocks consumed by `ParallelBound.lean`:
 2. **Port bounds, empty-cell classical reads, and 6-sublayer quantum steps (`PortAndRead`)**:
    - `card_targetBad7_updateH_le_of_tgt` and `portBound_xmssTarget` (lifted through `W_tree` via
      `PortBound.lift`).
-   - `sum_diagMass_readOptInst_{h,k,k'}_empty_le`: exact linear empty-cell `readOptInst` bound
+   - `sum_diagMass_readOptInst_empty_le`: exact linear empty-cell `readOptInst` bound
      on `diagMass (liveEv W S)` (no `NoBot` required).
    - `rpow_diagMass_layerBlock_le`: 6-sublayer quantum `layerBlock` amplitude step via
-     `Fresh.rpow_potential_hwPort_layerRead_le`, `CapacityOpCert.scalarFreshAt_{h,k,k'}Read`,
+     `Qrpm.rpow_potential_hwPort_layerRead_le`, `Qrpm.scalarFreshAt_{h,k,k'}Read`,
      `ShortLocal`, and `ShortOp`.
 
 3. **Deterministic classical verification suffix (`VerSuffix`)**:
    - `verSuffix`: non-programming classical post-processor (`≤ 274` `mixSpongeHash` blocks)
      computing `verPred` (covering `Wins ∧ ¬UnopenedChainHit` under `DistinctChains`).
    - `NoBotState` invariance along `evalRun cfgUncut`.
-   - `verSuffix_wt_le_target`: `hw_sandwich` + `ReadCost.potential_readKeep_le_sqrt` leaf bound.
-   - `evalRun_uncut_verSuffix_le_target`: lifts `verSuffix_wt_le_target` across `evalRun cfgUncut`.
+   - `rpow_wt_verSuffix_le_diagMass`: `hw_sandwich` + `Sponge.potential_readKeep_le_sqrt`
+     leaf bound.
+   - `evalRun_uncut_verSuffix_le_target`: lifts `rpow_wt_verSuffix_le_diagMass` across
+     `evalRun cfgUncut`.
 -/
 
 open IPFunctor Matrix Finset MeasureTheory

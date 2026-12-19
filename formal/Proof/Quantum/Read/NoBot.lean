@@ -20,8 +20,8 @@ public import Proof.Quantum.Sponge.Oracle.Hardwired.Event
   `noBot_run_spongeHardwiredRuntime_extend`): in the basis where every database cell is
   decompressed, every branch of every run of the hardwired runtime from any hardwired start
   `(∅, W₀, m₀)`, and of its extension by ports keeping `NoBot` in that basis (`StepsKeepNoBot`,
-  e.g. classical moves of the hardwired cells and memory, `stepsKeepNoBot_of_clsKraus`), is
-  supported on registers whose databases have no empty cell.
+  e.g. classical moves of the hardwired cells and memory, `stepsKeepNoBot_of_kraus` and
+  `noBot_of_clsKraus`), is supported on registers whose databases have no empty cell.
 -/
 
 open Matrix
