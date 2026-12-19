@@ -1,5 +1,5 @@
 import Tests.Vectors
-import Scheme.Spec
+import Scheme.Run
 
 /-!
 # The scheme on the vectors of `evm/xmss.py`
@@ -24,15 +24,6 @@ calls) takes nearly all of the module's time.
 namespace Tests.Spec
 
 open leanXMSS leanXMSS.Spec leanXMSS.Model OracleComp OracleSpec
-
-/-- The model's oracles answered by Keccak-f[1600] (no coin and no inverse call is made). -/
-def keccakF : QueryImpl RandomPermutationOracles Id
-  | .inl n => (0 : Fin (n + 1))
-  | .inr (.forward x) => Keccak.keccakF1600 x
-  | .inr (.inverse y) => y
-
-/-- A computation of the scheme, run over Keccak-f[1600]. -/
-def run {α : Type} (x : Perm α) : α := Id.run (simulateQ keccakF x)
 
 /-- The seed `S`, from which every secret derives. -/
 def seed : Bytes := (ramp 32).map (· + 0x80)
