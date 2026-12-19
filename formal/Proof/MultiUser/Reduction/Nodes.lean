@@ -68,17 +68,10 @@ def Ix.kind (i : Ix) : Kind :=
 truncated digest `.lo` of every other node. -/
 def Ix.tag (i : Ix) : Tag := if i.isSurrogate then .sec ⟨0, by decide⟩ else .lo
 
-omit [Pruning] in
-theorem Ix.oneLevel_chain (e : LeafIndex) (c : ChainIndex) (s : ChainStep) :
-    (Ix.chain e c s).oneLevel = none := rfl
-
 theorem Ix.isSurrogate_secrets (e : LeafIndex) : (Ix.secrets e).isSurrogate = false := rfl
 
 theorem Ix.isSurrogate_chain (e : LeafIndex) (c : ChainIndex) (s : ChainStep) :
     (Ix.chain e c s).isSurrogate = false := rfl
-
-theorem Ix.tag_chain (e : LeafIndex) (c : ChainIndex) (s : ChainStep) :
-    (Ix.chain e c s).tag = .lo := rfl
 
 theorem Ix.tag_of_not {i : Ix} (h : i.isSurrogate = false) : i.tag = .lo := by
   simp [Ix.tag, h]
@@ -231,11 +224,6 @@ theorem Ix.isSurrogate_of_domain_none {i : Ix} (h : i.domain = none) (hi : ∀ e
     | _ => simp [Ix.address] at h
   · rfl
 
-theorem Ix.domain_chain (e : LeafIndex) (c : ChainIndex) (s : ChainStep) :
-    (Ix.chain e c s).domain = some (.chain e c s) := rfl
-
-theorem Ix.domain_secrets (e : LeafIndex) : (Ix.secrets e).domain = none := rfl
-
 theorem Ix.kind_of_domain {i : Ix} {dom : HashDomain} (h : i.domain = some dom) :
     i.kind = .keccak := by
   have hs := Ix.not_surrogate_of_domain h
@@ -301,11 +289,6 @@ theorem address_of_aim {dom : HashDomain} {i : Ix} {t : Tag} (h : aim dom = some
       refine ⟨?_, rfl⟩
       simp [Ix.address, Nat.sub_add_cancel hc.1]
     · simp at h
-
-theorem domain_of_aim {dom : HashDomain} {i : Ix} {t : Tag} (h : aim dom = some (i, t))
-    (hs : i.isSurrogate = false) : i.domain = some dom ∧ t = .lo := by
-  obtain ⟨ha, ht⟩ := address_of_aim h
-  exact ⟨by rw [Ix.domain_of_not hs, ha], by rw [ht, Ix.tag_of_not hs]⟩
 
 theorem aim_width {dom : HashDomain} {i : Ix} {t : Tag} (h : aim dom = some (i, t)) :
     kindWidth i.kind t = digestBits := by

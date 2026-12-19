@@ -123,11 +123,11 @@ forged user is a loss; a new signature on a previously signed message still coun
 
 ## Not covered
 
-The theorems do not cover: several keys generated from one seed, at one or at different prunings (the application
-must not do this, see *One key per seed*); users with different prunings (a sketch above); keys pruned to a range of leaf indices
-other than `0..2^b - 1`; messages of other than 40 bytes; a signer other than the deterministic
-one of `Scheme/Spec.lean`; a seed that is not uniformly random; Keccak-f[1600] itself (all theorems are in the ideal
-permutation model); the link between this model and an implementation.
+The theorems do not cover: several keys generated from one seed, at one or at different prunings (the application must
+not do this, see *One key per seed*); users with different prunings (a sketch above); keys over a range of leaf
+indices other than `0..2^b - 1`, which are not leanXMSS keys (`Scheme/Spec.lean`); messages of other than 40 bytes; a
+signer other than the deterministic one of `Scheme/Spec.lean`; a seed that is not uniformly random; Keccak-f[1600]
+itself (all theorems are in the ideal permutation model); the link between this model and an implementation.
 
 ### BUFF properties
 

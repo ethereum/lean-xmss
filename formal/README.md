@@ -19,7 +19,8 @@ A key may be pruned to the leaf indices below `2^b`, for `b ≤ 32` (`Spec.schem
 generates the `2^b` one-time keys of those leaf indices and the tree above them, and at each level `z` from `b` up
 replaces the subtree beside them (node `1` of level `z`) by a surrogate, `SHAKE256(P ‖ A(8, 0, z, 1) ‖ S)` read to 20
 bytes. Its derivation of `P` binds its last leaf index `2^b − 1`, and its signer refuses the leaf indices from `2^b` up.
-The verifier is the same for every `b`.
+The verifier is the same for every `b`. No other pruning makes a leanXMSS key: a key over any other range of leaf
+indices, whose signatures the verifier also accepts, serves only to make test vectors.
 
 **One key per seed.** A seed generates one key, at one pruning `b`. The application must never generate a second key
 from a seed it has used, whatever the pruning: in particular it must not use a seed for `b = 20` and later the same

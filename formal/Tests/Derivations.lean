@@ -11,7 +11,7 @@ key's chain starts, a chain step, a leaf, a surrogate of a pruned key, a node, t
 and the message digest, with their inputs. An addressed input is `P ‖ A ‖ payload`, the address `A` FIPS 205's compressed one,
 `layer (1) ‖ tree (8) ‖ type (1) ‖ key pair (4) ‖ word 2 (4) ‖ word 3 (4)`, big-endian, written
 `A(type, key pair, word 2, word 3)`. The expected values are computed outside Lean by
-`evm/xmss.py`, its Keccak-256 pycryptodome's and its SHAKE256 Python's `hashlib`.
+`evm/xmss.py`, which implements Keccak-f[1600] itself.
 -/
 
 namespace Tests.Derivations

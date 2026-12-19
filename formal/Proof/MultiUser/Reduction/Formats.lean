@@ -160,10 +160,6 @@ theorem keysInput_ne_secretsInput [Pruning] (s₁ : MasterSeed) (P : PublicParam
   have htype := congrArg AddressFields.type (addressBytes_inj hf)
   simp [keygenDomainFields, addressFields] at htype
 
-theorem surrogateInput_length (P : PublicParameter) (z : ℕ) (seed : MasterSeed) :
-    (surrogateInput P z seed).length = 74 := by
-  simp [surrogateInput, thInput_length', littleEndianBytes_length]
-
 theorem surrogateInput_inj {P₁ P₂ : PublicParameter} {z₁ z₂ : ℕ} {s₁ s₂ : MasterSeed}
     (hz₁ : z₁ < 2 ^ 32) (hz₂ : z₂ < 2 ^ 32)
     (h : surrogateInput P₁ z₁ s₁ = surrogateInput P₂ z₂ s₂) : P₁ = P₂ ∧ z₁ = z₂ ∧ s₁ = s₂ := by

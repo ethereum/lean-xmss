@@ -19,6 +19,10 @@ derived from the seed. With `b = 32` the key is the whole tree, over `2^32` one-
 signer signs with the key at the leaf index its caller gives, below `2^b`, and the caller must never
 give one leaf index twice. The verifier does not depend on `b`. A seed makes one key: the caller
 must never call `keygen` twice with one seed, not even with two different `b`.
+
+`keygen` is the only key generation. A key over any other set of leaf indices is not a leanXMSS key,
+and no theorem covers it; such keys serve only to make test vectors for `verify`, which accepts
+their signatures.
 -/
 
 open OracleComp OracleSpec
@@ -42,7 +46,7 @@ def W : ℕ := 4
 def T : ℕ := 160
 /-- The height of the tree: `2^H` one-time keys, one per leaf index. -/
 def H : ℕ := 32
-/-- The secret key keeps the levels of the tree from `CACHED` up; the signer rebuilds the levels
+/-- The secret key keeps the levels of the tree from `min CACHED b` up; the signer rebuilds the levels
 below, under the signed leaf. -/
 def CACHED : ℕ := 10
 /-- The bytes of a message. -/
