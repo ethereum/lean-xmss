@@ -89,4 +89,4 @@ The build also runs `Checks/`: `Axioms.lean` (the main theorems use only `propex
 `Quot.sound`), `Statements.lean` (the statements and definitions), and `KnownAnswers.lean` (the decoder and the scheme
 on a vector of `test/LeanXmss.t.sol`, valid and tampered).
 
-The proof pins EthLib at `9a8d48950` and uses the Lean, Mathlib and VCVio versions of `formal/`.
+The proof pins EthLib at `dedfee64d` and uses the Lean, Mathlib and VCVio versions of `formal/`.

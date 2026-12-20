@@ -153,10 +153,10 @@ theorem level (hfork : .shapella ≤ fork) {lv ec nd tw0 : U256} {size gas : Nat
   rcases bit_cases ec with hb | hb
   · rw [ite_eq_left hb]
     refine (levelMid0 hfork hb hsize (by omega)).consequence (fun _ h => h) fun _ h => ?_
-    exact Known.gas_eq (by omega) h
+    exact h
   · rw [ite_eq_right (by rw [hb]; decide)]
     refine (levelMid1 hfork hb hsize (by omega)).consequence (fun _ h => h) fun _ h => ?_
-    exact Known.gas_eq (by omega) h
+    exact h
 
 /-- After a level below the top, the code goes to the next level. -/
 theorem levelNext {lv par nd : U256} {size gas : Nat} {facts : List (Nat × ByteArray)}

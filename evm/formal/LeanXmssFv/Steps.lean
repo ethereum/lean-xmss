@@ -35,71 +35,12 @@ theorem valid_dest {d : Nat} (h : d ∈ Layout.DESTS) :
   rw [CODE, NatCode.isValidJumpDest_ofNat_iff, jumpDests_code]
   exact h
 
-/-! ## Writes that fit in memory -/
+/-! ## Facts of memory -/
 
 variable {fork : Fork} {code : ByteArray} {message : Message fork} {pc : Nat}
   {size : Nat} {facts : List (Nat × ByteArray)} {gas : Nat}
   {state : EthLib.Execution.State.TransactionState}
   {substate : Substate} {returnData : ByteArray}
-
-/-- MSTORE inside memory keeps its size and pays 3. -/
-theorem mstore_known_fit {start value : U256} {rest : List U256} (hlt : pc < code.size)
-    (hbyte : code[pc] = 0x52) (hfit : start.toNat + 32 ≤ size) (hgas : 3 ≤ gas) :
-    Hoare fork (Known code message pc (start :: value :: rest) size facts gas state substate
-        returnData)
-      (Known code message (pc + 1) rest size
-        ((start.toNat, wordBytes value) :: keep start.toNat 32 facts)
-        (gas - 3) state substate returnData) := by
-  have hz : extendMemory size [(start, 32)] = ⟨0, 0⟩ := extendMemory_of_le (by simpa using hfit)
-  have h := mstore_known (fork := fork) (code := code) (message := message) (size := size)
-    (facts := facts) (gas := gas) (state := state) (substate := substate)
-    (returnData := returnData) (start := start) (value := value) (rest := rest) hlt hbyte
-    (by rw [hz]; exact hgas)
-  rw [hz] at h
-  simpa using h
-
-/-- MSTORE8 inside memory keeps its size and pays 3. -/
-theorem mstore8_known_fit {start value : U256} {rest : List U256} (hlt : pc < code.size)
-    (hbyte : code[pc] = 0x53) (hfit : start.toNat + 1 ≤ size) (hgas : 3 ≤ gas) :
-    Hoare fork (Known code message pc (start :: value :: rest) size facts gas state substate
-        returnData)
-      (Known code message (pc + 1) rest size
-        ((start.toNat, ⟨#[UInt8.ofNat value.toNat]⟩) :: keep start.toNat 1 facts)
-        (gas - 3) state substate returnData) := by
-  have hz : extendMemory size [(start, 1)] = ⟨0, 0⟩ := extendMemory_of_le (by simpa using hfit)
-  have h := mstore8_known (fork := fork) (code := code) (message := message) (size := size)
-    (facts := facts) (gas := gas) (state := state) (substate := substate)
-    (returnData := returnData) (start := start) (value := value) (rest := rest) hlt hbyte
-    (by rw [hz]; exact hgas)
-  rw [hz] at h
-  simpa using h
-
-/-- CALLDATACOPY of some bytes inside memory keeps its size, and pays 3 and 3 a word. -/
-theorem calldatacopy_known_fit {start offset length : U256} {rest : List U256}
-    (hlt : pc < code.size) (hbyte : code[pc] = 0x37) (hz : length ≠ 0)
-    (hfit : start.toNat + length.toNat ≤ size)
-    (hgas : 3 + 3 * wordCount length.toNat ≤ gas) :
-    Hoare fork (Known code message pc (start :: offset :: length :: rest) size facts gas state
-        substate returnData)
-      (Known code message (pc + 1) rest size
-        ((start.toNat, ⟨(bufferRead message.calldata offset.toNat length.toNat).toArray⟩) ::
-          keep start.toNat length.toNat facts)
-        (gas - (3 + 3 * wordCount length.toNat)) state substate returnData) := by
-  have h0 : extendMemory size [(start, length)] = ⟨0, 0⟩ := extendMemory_of_le hfit
-  have h := calldatacopy_known (fork := fork) (code := code) (message := message) (size := size)
-    (facts := facts) (gas := gas) (state := state) (substate := substate)
-    (returnData := returnData) (start := start) (offset := offset) (length := length)
-    (rest := rest) hlt hbyte hz (by rw [h0]; simpa using hgas)
-  rw [h0] at h
-  simpa using h
-
-/-- A frame with another number for the gas left is the same frame. -/
-theorem Known.gas_eq {stack : List U256} {g g' : Nat} {evm : Evm fork Nat} (hg : g = g')
-    (h : Known code message pc stack size facts g state substate returnData evm) :
-    Known code message pc stack size facts g' state substate returnData evm :=
-  hg ▸ h
-
-/-! ## Facts of memory -/
 
 /-- The facts apart from a range are what a write to it keeps. -/
 theorem flatMap_outside {F : List (Nat × ByteArray)} {s l : Nat}
@@ -196,17 +137,17 @@ syntax "sp_write" " [" simpLemma,* "]" : tactic
 
 macro_rules
   | `(tactic| sp_write [$cs,*]) => `(tactic| first
-      | (refine' Triple.seq (mstore_known_fit ?lt ?op ?fit ?gas) ?next
+      | (refine' Triple.seq (mstore_known_of_fit ?lt ?op ?fit ?gas) ?next
          case lt => evm_code [$cs,*]
          case op => evm_code [$cs,*]
          case fit => (simp only [BitVec.reduceToNat]; evm_omega)
          case gas => evm_gas)
-      | (refine' Triple.seq (mstore8_known_fit ?lt ?op ?fit ?gas) ?next
+      | (refine' Triple.seq (mstore8_known_of_fit ?lt ?op ?fit ?gas) ?next
          case lt => evm_code [$cs,*]
          case op => evm_code [$cs,*]
          case fit => (simp only [BitVec.reduceToNat]; evm_omega)
          case gas => evm_gas)
-      | (refine' Triple.seq (calldatacopy_known_fit ?lt ?op ?nz ?fit ?gas) ?next
+      | (refine' Triple.seq (calldatacopy_known_of_fit ?lt ?op ?nz ?fit ?gas) ?next
          case lt => evm_code [$cs,*]
          case op => evm_code [$cs,*]
          case nz => evm_decide

@@ -4,7 +4,7 @@ open Lake DSL
 package «leanxmss-evm-formal»
 
 -- The EVM semantics and its program logic.
-require «EthLib» from git "https://github.com/ethereum/EthLib" @ "9a8d48950aed60146249ed2335cb9ad56945dc2d"
+require «EthLib» from git "https://github.com/ethereum/EthLib" @ "dedfee64d5d89f5ce7095739023774c8b8af0e43"
 -- The scheme and its Keccak-256.
 require leanxmss from ".." / ".." / "formal"
 

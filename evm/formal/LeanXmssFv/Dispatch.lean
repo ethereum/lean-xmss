@@ -178,8 +178,7 @@ theorem segChecks (hfork : .shapella ≤ fork) (hgas : CHECKS_GAS ≤ gas) :
   refine Triple.seq (segZero hfork (i := 2) (by decide) (by omega)) ?_
   sp_layout
   iterate 2 sp_stepK
-  refine Triple.of_imp fun _ h => Known.gas_eq ?_ h
-  omega
+  exact Triple.of_imp fun _ h => h
 
 /-! ## The dispatcher -/
 
@@ -251,7 +250,7 @@ theorem dispatch (hfork : .shapella ≤ fork) (hn : message.calldata.size < 2 ^ 
       decide
     simp only [Layout.checkJump, Layout.verify] at hbody ⊢
     sp_stepK
-    exact Spec.seq (Triple.of_imp fun _ hk => Known.gas_eq (by omega) hk) (hbody h.1 h.2)
+    exact Spec.seq (Triple.of_imp fun _ hk => hk) (hbody h.1 h.2)
   · -- A check fails, and the code reverts.
     rw [hnone h]
     have hz : isZero (checksWord message) = 0 := by

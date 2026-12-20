@@ -59,7 +59,7 @@ macro "lane_hash " k:num : tactic => `(tactic| (
 /-- The steps up to the store of the end of the chain. -/
 macro "lane_end" : tactic => `(tactic| (
   iterate 4 sp_stepK
-  exact Triple.of_imp fun _ h => Known.gas_eq (by omega) h))
+  exact Triple.of_imp fun _ h => h))
 
 set_option hygiene false in
 /-- A chain at the digit 0: its three tests fail, then three hashes. -/
@@ -105,7 +105,7 @@ macro "lane_digit3" : tactic => `(tactic| (
   lane_intro
   have : ¬_ := fun h => absurd (t3.mp h) (by decide)
   iterate 13 sp_stepK
-  exact Triple.of_imp fun _ h => Known.gas_eq (by omega) h))
+  exact Triple.of_imp fun _ h => h))
 
 /-- Chain 0 of a pass at the digit 0: three hashes. -/
 theorem laneBody_0_0 : LaneBody 0 0 := by lane_digit0

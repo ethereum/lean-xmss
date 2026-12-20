@@ -79,7 +79,7 @@ info: @LeanXmssFv.meets_answers : ∀ {fork : EthLib.Base.Fork},
     ∀ (bound : ℕ),
       EthLib.Execution.Evm.Logic.Meets
         (EthLib.Execution.Evm.Logic.RunsAs LeanXmssFv.CODE LeanXmssFv.Covers LeanXmssFv.Stops)
-        (EthLib.Execution.Evm.Logic.processRunner fork bound)
+        (EthLib.Execution.Evm.processRunner fork bound)
 -/
 #guard_msgs (whitespace := lax) in
 #check @LeanXmssFv.meets_answers
@@ -97,7 +97,7 @@ info: @LeanXmssFv.meets_answers_meter : ∀ {fork : EthLib.Base.Fork},
     ∀ (bound : ℕ),
       EthLib.Execution.Evm.Logic.Meets
         (EthLib.Execution.Evm.Logic.RunsAsMeter LeanXmssFv.CODE LeanXmssFv.Covers LeanXmssFv.Stops)
-        (EthLib.Execution.Evm.Logic.processRunner fork bound)
+        (EthLib.Execution.Evm.processRunner fork bound)
 -/
 #guard_msgs (whitespace := lax) in
 #check @LeanXmssFv.meets_answers_meter
