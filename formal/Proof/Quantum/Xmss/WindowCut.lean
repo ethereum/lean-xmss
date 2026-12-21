@@ -1079,6 +1079,33 @@ private theorem hwView_self (W : Hw X Z) : hwView W W = W := by
   · cases h : W.2.1 x <;> simp [hwView, h]
   · cases h : W.2.2 x <;> simp [hwView, h]
 
+private theorem readKraus1H_apply_eq_self {X Z M : Type}
+    [Fintype X] [DecidableEq X] [Fintype Z] [DecidableEq Z] [Fintype M] [DecidableEq M]
+    (W : Hw X Z) (z : Z) (upd : M → Option X → M) (r : Option X × M)
+    (o' j' : Unit) (d' d : HwReg X Z M) (hd : d.2.1 = W) :
+    ((1 : Matrix Unit Unit ℂ) ⊗ₖ readKraus1H W z upd r) (o', d') (j', d) =
+      ((1 : Matrix Unit Unit ℂ) ⊗ₖ readKrausH z upd r) (o', d') (j', d) := by
+  simp only [kroneckerMap_apply, readKraus1H, readKrausH, clsKraus_apply]
+  rw [hd, hwView_self]
+
+private theorem readKraus1K_apply_eq_self {X Z M : Type}
+    [Fintype X] [DecidableEq X] [Fintype Z] [DecidableEq Z] [Fintype M] [DecidableEq M]
+    (W : Hw X Z) (x : X) (upd : M → Option Z → M) (r : Option Z × M)
+    (o' j' : Unit) (d' d : HwReg X Z M) (hd : d.2.1 = W) :
+    ((1 : Matrix Unit Unit ℂ) ⊗ₖ readKraus1K W x upd r) (o', d') (j', d) =
+      ((1 : Matrix Unit Unit ℂ) ⊗ₖ readKrausK x upd r) (o', d') (j', d) := by
+  simp only [kroneckerMap_apply, readKraus1K, readKrausK, clsKraus_apply]
+  rw [hd, hwView_self]
+
+private theorem readKraus1K'_apply_eq_self {X Z M : Type}
+    [Fintype X] [DecidableEq X] [Fintype Z] [DecidableEq Z] [Fintype M] [DecidableEq M]
+    (W : Hw X Z) (x : X) (upd : M → Option Z → M) (r : Option Z × M)
+    (o' j' : Unit) (d' d : HwReg X Z M) (hd : d.2.1 = W) :
+    ((1 : Matrix Unit Unit ℂ) ⊗ₖ readKraus1K' W x upd r) (o', d') (j', d) =
+      ((1 : Matrix Unit Unit ℂ) ⊗ₖ readKrausK' x upd r) (o', d') (j', d) := by
+  simp only [kroneckerMap_apply, readKraus1K', readKrausK', clsKraus_apply]
+  rw [hd, hwView_self]
+
 /-- On states whose hardwired label equals `W`, `mix1R W m0` and `mixR m0` have identical Kraus
 operators at every non-programming port, and preserve `hwLab = W`. -/
 theorem mix1R_eq_mixR_of_hwLab {m : ℕ} (W : Hw X Z) :
@@ -1151,37 +1178,16 @@ theorem mix1R_eq_mixR_of_hwLab {m : ℕ} (W : Hw X Z) :
               | k' => exact hwPort_eq_of_read_eq W _ _ (fun d₁ hd₁ ↦ hview .k' d₁ hd₁) hd
             · cases rd with
               | readH z upd =>
-                  change (1 : Matrix Unit Unit ℂ) o' j' *
-                      (if d.2.2 = r.2 ∧ d'.2 = (d.2.1, upd r.2 r.1) then
-                        ((cellRead (hwView d.2.1 W).1 z r.1) ⊗ₖ (1 : Matrix (Database X Z × Database X Z) _ ℂ)) d'.1 d.1
-                      else 0) =
-                    (1 : Matrix Unit Unit ℂ) o' j' *
-                      (if d.2.2 = r.2 ∧ d'.2 = (d.2.1, upd r.2 r.1) then
-                        ((cellRead d.2.1.1 z r.1) ⊗ₖ (1 : Matrix (Database X Z × Database X Z) _ ℂ)) d'.1 d.1
-                      else 0)
-                  rw [hd, hwView_self]
+                  simp only [mixKraus1, mixKraus2, sumKraus, kraus1, kraus2, hwReadKraus1, hwReadKraus]
+                  exact readKraus1H_apply_eq_self W z upd r o' j' d' d hd
               | readK x upd =>
-                  change (1 : Matrix Unit Unit ℂ) o' j' *
-                      (if d.2.2 = r.2 ∧ d'.2 = (d.2.1, upd r.2 r.1) then
-                        ((1 : Matrix (Database Z X) _ ℂ) ⊗ₖ ((cellRead (hwView d.2.1 W).2.1 x r.1) ⊗ₖ (1 : Matrix (Database X Z) _ ℂ))) d'.1 d.1
-                      else 0) =
-                    (1 : Matrix Unit Unit ℂ) o' j' *
-                      (if d.2.2 = r.2 ∧ d'.2 = (d.2.1, upd r.2 r.1) then
-                        ((1 : Matrix (Database Z X) _ ℂ) ⊗ₖ ((cellRead d.2.1.2.1 x r.1) ⊗ₖ (1 : Matrix (Database X Z) _ ℂ))) d'.1 d.1
-                      else 0)
-                  rw [hd, hwView_self]
+                  simp only [mixKraus1, mixKraus2, sumKraus, kraus1, kraus2, hwReadKraus1, hwReadKraus]
+                  exact readKraus1K_apply_eq_self W x upd r o' j' d' d hd
               | readK' x upd =>
-                  change (1 : Matrix Unit Unit ℂ) o' j' *
-                      (if d.2.2 = r.2 ∧ d'.2 = (d.2.1, upd r.2 r.1) then
-                        ((1 : Matrix (Database Z X) _ ℂ) ⊗ₖ ((1 : Matrix (Database X Z) _ ℂ) ⊗ₖ (cellRead (hwView d.2.1 W).2.2 x r.1))) d'.1 d.1
-                      else 0) =
-                    (1 : Matrix Unit Unit ℂ) o' j' *
-                      (if d.2.2 = r.2 ∧ d'.2 = (d.2.1, upd r.2 r.1) then
-                        ((1 : Matrix (Database Z X) _ ℂ) ⊗ₖ ((1 : Matrix (Database X Z) _ ℂ) ⊗ₖ (cellRead d.2.1.2.2 x r.1))) d'.1 d.1
-                      else 0)
-                  rw [hd, hwView_self]
+                  simp only [mixKraus1, mixKraus2, sumKraus, kraus1, kraus2, hwReadKraus1, hwReadKraus]
+                  exact readKraus1K'_apply_eq_self W x upd r o' j' d' d hd
             · exact hi.elim
-            · rfl
+            · simp only [mixKraus1, mixKraus2, sumKraus]
             · exact hwPort_eq_of_read_eq W _ _ (fun d₁ hd₁ ↦ by
                 funext f j; exact congrFun (hview (c j) d₁ hd₁) (f j)) hd
           have hkeeps : ∀ (o' : (mixSpec X Z Unit Unit m).Out i) (d' : HwReg X Z M0)
