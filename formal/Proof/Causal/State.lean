@@ -454,7 +454,6 @@ theorem keygenViews_signWithEncoding_eq_globalReveal
     (right : KeygenViewWithBase)
     (hrel : ProgrammedGlobalChainKeygenStableRelation left right)
     (hleftSupport : left ∈ support trajectoryProgrammedGlobalChainKeygen)
-    (_hrightSupport : right.1 ∈ support trajectoryProgrammedGlobalChainKeygen)
     (leftCache rightCache : QueryCache HashSpec)
     (hleftLe : left.cache ≤ leftCache)
     (hrightLe : right.1.cache ≤ rightCache)

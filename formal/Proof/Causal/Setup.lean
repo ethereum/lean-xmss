@@ -1157,7 +1157,7 @@ theorem relTriple_programmed_globalFilteredCausalSigningAttempt
       refine ⟨⟨?_, hcachesFinal, hfilteredFinal,
         hstate.2.2.1.trans hencoded.left_le, ?_, ?_⟩, ?_⟩
       · have hbase := keygenViews_signWithEncoding_eq_globalReveal
-          left right.1 hrel.1.toStable hleftSupport hrightSupport left.cache
+          left right.1 hrel.1.toStable hleftSupport left.cache
             right.1.1.cache le_rfl le_rfl request leftRandomness encoding
               encodedState
         exact congrArg some (hleftStable.trans hbase)

@@ -34,8 +34,7 @@ def finHeadTailEquiv (α : Type) (count : Nat) :
     cases index using Fin.cases <;> simp
 
 theorem evalDist_independent_uniform_pair
-    {α β : Type} [Fintype α] [Fintype β]
-    [SampleableType α] [SampleableType β] :
+    {α β : Type} [SampleableType α] [SampleableType β] :
     (do
       let left ← $ᵗ α
       let right ← $ᵗ β
