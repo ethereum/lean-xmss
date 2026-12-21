@@ -35,8 +35,9 @@ variable {N : ℕ}
 /-! ## Multi-user ROM forgery bound -/
 
 /-- Multi-user ROM forgery bound for `N` users and `qH` total hash calls (adversary + verifier): a
-hash call claims or aims at digests (`2 / 2^160`, and `2 / 2^320` for each pair of users with one
-public parameter) or claims one of the `N` seeds or randomizer secrets (`N / 2^256`), not both. -/
+hash call claims or aims at digests (`2 / 2^160`) or claims one of the `N` seeds or randomizer
+secrets (`N / 2^256`), not both, and adds `2 / 2^320` for each pair of users with one public
+parameter. -/
 noncomputable def forgeryBound (N qH : ℕ) : ℝ≥0∞ :=
   ((N * (N - 1) / 2 : ℕ) : ℝ≥0∞) * (1 / 2 ^ 256 + (1 + (322 * 2 ^ 32 : ℕ)) / 2 ^ 320) +
     (max (2 / 2 ^ 160) ((N : ℝ≥0∞) / 2 ^ 256) + 2 * ((N * (N - 1) / 2 : ℕ) : ℝ≥0∞) / 2 ^ 320) * qH
