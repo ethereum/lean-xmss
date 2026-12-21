@@ -16,8 +16,8 @@ certificate only reads that port's fresh fraction, so it holds with the port's o
 
 * `posSemidef_spongeCompressed_certificate_port`, `posSemidef_spongeHardwired_certificate_port`:
   the commutator Gram bound `[Q, U] P` with rate `6 ε_i` on the grades `≤ n`;
-* `scalarFreshAt_port`: the graded scalar good-to-bad estimate `ScalarFreshAt` consumed by the
-  mixed layer, for the port `(spongeHardwired X Z W m).U i`, any read with that port;
+* `scalarFreshAt_of_certificate`: the graded scalar good-to-bad estimate `ScalarFreshAt` consumed
+  by the mixed layer, for any read, from a commutator certificate of its port;
 * `scalarFreshAt_hRead`, `scalarFreshAt_kRead`, `scalarFreshAt_k'Read`: its three instances;
 * `growsBy_hRead`, `growsBy_kRead`, `growsBy_k'Read`: every port raises the live grade by at most
   one.

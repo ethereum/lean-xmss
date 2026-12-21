@@ -11,9 +11,10 @@ public import Proof.Quantum.Read.Sqrt
 # Verification suffix (`verSuffix`) and lifting across `evalRun cfgUncut`
 
 Implements the classical read-only post-verification suffix `verSuffix` on `mixR`, proves its
-deterministic soundness against `Classify.classify_detached_win`, and bounds its `true`-branch
+deterministic soundness against `classify_detached_win`, and bounds its `true`-branch
 probability by `diagMass (liveEv W_tree (TargetBad7 ...))` plus negligible verification read
-error using `NoBot`, `Recorded.readsRecorded`, and `Sqrt.rpow_inv_two_tsum_potential_run_le_sqrtCalls`.
+error using `NoBot`, `Sponge.readsRecorded`, and
+`Sponge.rpow_inv_two_tsum_potential_run_le_sqrtCalls`.
 -/
 
 open IPFunctor Matrix MeasureTheory

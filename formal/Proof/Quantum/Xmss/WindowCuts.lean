@@ -30,7 +30,7 @@ Completes the signing-window reduction from `evalRun cfgUncut` to `evalRun cfgCl
      projects onto `preSignGoodSet` on fresh slots, and drops the `rem = 0` tail with geometric-series
      credit `(countK (unsignedUE sm) W_tree.2.1 * wt + countPot (unsignedUE sm) + (6 m q + s L) * wt) / codeWords + s * qFail^L * wt`.
 5. **Run-2 master bridge (`WindowCleanMaster`)**:
-   `evalRun_clean_memoAbort_none_eq_zero`, `evalRun_uncut_to_clean_bound`, and
+   `evalRun_clean_memoAbort_congr_some`, `evalRun_uncut_to_clean_bound`, and
    `window_clean_bound` (combining `memoAbort_coupling`, `evalDistMap_pre_compileMix_post_fnMixR`,
    `avg_consistent_fnMixR_eq_mixR_initAt`, `avg_R0_mixR_eq_evalRun_uncut`, and Cuts 1–4 at
    `L = Spec.Gen.triesBound`, `A_cap = ATTEMPTS`).

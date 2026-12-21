@@ -23,9 +23,9 @@ This module supplies the Run-2 primitives for `ParallelBound.lean`:
    `W_tree := treeHw π P starts t` fails `Good7 π W_tree.toDbs`.
 2. **Polymorphic Loewner counting potential (`countDiag`, `countPot`)**: for any selector
    `sel : X → Prop`, the diagonal observable counting occupied `D.k` keys in `sel` grows by at
-   most `1` per `k` port (`countPot_hwPort_k_le`), by `0` on `h` and `k'` ports, hence by at most
-   `m` on any `m`-lane mixed sublayer (`countPot_hwPort_layerRead_le`), and splits additively
-   when retiring a subset (`countPot_split`).
+   most `1` per `k` port (`trace_countDiag_conj_kRead_le`), by `0` on `h` and `k'` ports, hence by
+   at most `m` on any `m`-lane mixed sublayer (`countPot_hwPort_layerRead_le`), and splits
+   additively when retiring a subset (`countPot_disjoint_union`).
 3. **Uniform on-the-fly drawing, lazy `R0` sampling, and `ATTEMPTS → triesBound` truncation**:
    exact equivalence between pre-sampled uniform `R0` and on-the-fly `uniformDraw U Word` with
    memoization, plus exact coupling from `ATTEMPTS = 2^32` to `triesBound = 9_354_979` outside

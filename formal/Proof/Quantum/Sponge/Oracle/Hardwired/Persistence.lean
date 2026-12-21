@@ -25,7 +25,8 @@ keeps weight zero until a program at `c`.
 * **Recorded weight against decompressed weight** (`re_trace_cellInd_le`, `re_trace_recH_le`,
   `re_trace_recK_le`, `re_trace_recK'_le`). Let `G` be the compressed projector "cell `c` is
   recorded with a value `y` with `g (some y)`" and `Q = C G C` the decompressed one. On an
-  operator with no decompressed `⊥` at `c` (`CellNoBot`-type support, from `noBot_runtimeR`):
+  operator with no decompressed `⊥` at `c` (`CellNoBot`-type support, from
+  `forallQueries_noBot_spongeHardwiredRuntime_extend`):
   `tr(G σ) ≤ (√tr(Q σ) + √(κ tr σ))²` with `κ = cellFrac g = #{y | g (some y)} / |Y|`.
   With `Π` the projector on the recorded values of the cell and `U` the projector on their
   uniform superposition, `Π C G C Π = (Π - U) G (Π - U)` (`cellSomeProj_mul_cellCompress_mul`)
@@ -1053,8 +1054,9 @@ theorem conj_lensK' (x : X) (B : Matrix (Option Z) (Option Z) ℂ) :
     compressAll_mul_liftCell_mul]
 
 /-- **Recorded weight at cell `z` of `h` (Consequence 2, one operator).** For an operator `σ` on
-`n × HwReg X Z M` whose decompressed form has no `⊥` at `z` (from `noBot_runtimeR`), the weight
-of "cell `z` of `h` is recorded with a content in `g`" is at most
+`n × HwReg X Z M` whose decompressed form has no `⊥` at `z` (from
+`forallQueries_noBot_spongeHardwiredRuntime_extend`), the weight of "cell `z` of `h` is recorded
+with a content in `g`" is at most
 `(√(decompressed weight) + √(κ tr σ))²`, `κ = cellFrac g`. -/
 theorem re_trace_recH_le (z : Z) (g : Option X → Prop) [DecidablePred g] (hg : ¬ g none)
     {σ : Matrix (n × HwReg X Z M) (n × HwReg X Z M) ℂ} (hσ : σ.PosSemidef)
@@ -1152,9 +1154,9 @@ variable {X Z : Type} [Fintype X] [DecidableEq X] [Fintype Z] [DecidableEq Z] [A
 runtime extended by ports commuting with the projector (record ports), from an operator on which
 the decompressed event "cell `z` of `h` holds a content in `g`" has weight zero (after a read of
 `z` outside `g`: `conj_queryStep_read_eq_zero`), along a run with no program at `z` and no
-decompressed `⊥` at `z` at the calls (`noBot_runtimeR`), every call is presented an operator
-whose recorded weight "cell `z` is recorded with a content in `g`" is at most `cellFrac g` times
-its trace. -/
+decompressed `⊥` at `z` at the calls (`forallQueries_noBot_spongeHardwiredRuntime_extend`), every
+call is presented an operator whose recorded weight "cell `z` is recorded with a content in `g`" is
+at most `cellFrac g` times its trace. -/
 theorem forallQueries_recH_le {t : QuantumOracleSpec.{0, 0}} (W₀ : Hw X Z) (m₀ : M)
     (step : ∀ j : t.Port, SubInstrument (t.In j × (spongeHardwiredRuntime X Z W₀ m₀).D)
       (t.Out j × (spongeHardwiredRuntime X Z W₀ m₀).D) (t.Result j))

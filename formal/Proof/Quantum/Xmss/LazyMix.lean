@@ -20,8 +20,8 @@ that elaboration never inspects concrete Keccak types:
    (`phase1 ;; mixRec T₀ ;; mixProgList (entries v) ;; pure (ans v)`) preserves `Lazy` and
    `ViewByOn` on all non-program ports whenever `entries v` and `ans v` depend on `v` only on `T₀`.
 2. **Averaged lane and read mass bounds** (`uavg_mixLaneMass_le`, `uavg_mixReadMass_le`): applies
-   `Hybrid.Graded.sum_queryWeight_view_le_on` per lane `j : Fin m` and on read ports, discharging
-   the `μ` and `ν` hypotheses of `Difference.uavg_win_mix1R_le_total`.
+   `Hybrid.sum_queryWeight_view_le_on` per lane `j : Fin m` and on read ports, discharging
+   the `μ` and `ν` hypotheses of `Round.uavg_win_mix1R_le_total`.
 3. **Leaf guessing bound** (`uavg_leaf_hit_le`): on any `Lazy` leaf family, guessing an unrecorded
    coordinate of `v` succeeds with averaged probability at most `δ`.
 -/
@@ -319,7 +319,7 @@ private theorem suppAt_callInput_mixR (m₀ : Finset S × M') {A I E : QReg}
   simp only [SubInstrument.relabel_branch_apply, submatrix_apply] at hab
   exact hσ _ _ hab
 
-/-! ## `Lazy` and `ViewByOn` on `mixR` for `const`, `bind`, `progOnly`, and `compileMixAux` -/
+/-! ## `Lazy` and `ViewByOn` on `mixR` for `const`, `bind`, program prefixes, and `compileMixAux` -/
 
 /-- A `v`-independent program whose ports satisfy `ReadUpdMono` preserves `Lazy` on every leaf and
 matches `ViewBy` on every call `j`. -/
@@ -578,7 +578,7 @@ theorem lazy_and_viewOn_bind (m₀ : Finset S × M') {Y Z' : QReg → Type} {A :
             rw [hqw v, hqw v']
             exact tsum_congr fun r ↦ (hih r).2 j T v v' hagree C hC hP
 
-/-- **Bind composition for a `v`-dependent `progOnly` prefix**. -/
+/-- **Bind composition for a `v`-dependent prefix of program calls only**. -/
 theorem lazy_and_viewOn_bind_progOnly (m₀ : Finset S × M') (T₀ : Finset S) {Y Z' : QReg → Type}
     {A : QReg} (x : ((s : S) → D s) → QuantumComp LocalSig.instruments (mixSpec X Z S M' m) Y A)
     (hx_agree : ∀ v v', Agree T₀ v v' → x v = x v')
