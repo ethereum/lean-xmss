@@ -105,7 +105,7 @@ theorem simulate_fixed_sh (σ : Equiv.Perm KeccakState) :
       fun d k ↦ (pureMap ProbComp).app (shakeOf σ d k) :=
   funext fun d ↦ funext (simulate_shake σ d)
 
-theorem simulate_fixed_keygen (σ : Equiv.Perm KeccakState) (seed : Bytes) (b : ℕ) :
+theorem simulate_fixed_keygen (σ : Equiv.Perm KeccakState) (seed : Bytes) (b : Fin (H + 1)) :
     simulateQ (permutationImpl σ) (Spec.keygen seed b) =
       pure (keygen (keccakOf σ) (shakeOf σ) seed b).run := by
   rw [keygen_eq]

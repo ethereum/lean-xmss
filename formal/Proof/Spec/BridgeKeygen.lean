@@ -161,7 +161,7 @@ theorem levelsOf_getD (P : PublicParameter) (s : MasterSeed) {z j : ℕ} (hz : z
 /-- **Key generation**: under a fixed permutation the spec's keys of a seed, pruned to the leaf
 indices below `2^b`, are the encodings of the proofs' keys of the decoded seed. -/
 theorem runFixed_keygen (seed : Vector UInt8 32) :
-    runFixed σ (keygen seed.toList keptHeight) =
+    runFixed σ (keygen seed.toList ⟨keptHeight, Nat.lt_succ_of_le keptHeight_le⟩) =
       (encPublicKey (keygenFromSeed (m := Id) (idπ σ) (decSeed seed)).1,
         encSecretKey σ (keygenFromSeed (m := Id) (idπ σ) (decSeed seed)).2) := by
   set o := runFixed σ (shake256 (keysInput (decSeed seed)) XofRead.keys.bytes) with ho

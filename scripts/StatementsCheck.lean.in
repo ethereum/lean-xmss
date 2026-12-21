@@ -101,7 +101,7 @@ info: def leanXMSS.Spec.scheme : (b : Fin (leanXMSS.Spec.H + 1)) →
   leanXMSS.Model.SignatureScheme (Vector UInt8 32) leanXMSS.Spec.Bytes leanXMSS.Spec.SecretKey (Fin (2 ^ ↑b))
     (Vector UInt8 leanXMSS.Spec.MSG_LEN) leanXMSS.Spec.Bytes :=
 fun b =>
-  { sampleSeed := $ᵗ Vector UInt8 32, generateKeys := fun seed => leanXMSS.Spec.keygen seed.toList ↑b,
+  { sampleSeed := $ᵗ Vector UInt8 32, generateKeys := fun seed => leanXMSS.Spec.keygen seed.toList b,
     sign := fun secretKey e message => leanXMSS.Spec.sign secretKey (↑e) message.toList,
     verify := fun publicKey message signature => leanXMSS.Spec.verify publicKey message.toList signature }
 -/
@@ -125,8 +125,10 @@ padding to `N` bytes, the first and last leaf index), the `2^b` one-time keys an
 
 /--
 info: def leanXMSS.Spec.keygen : leanXMSS.Spec.Bytes →
-  ℕ → leanXMSS.Spec.Perm (leanXMSS.Spec.Bytes × leanXMSS.Spec.SecretKey) :=
-fun S b => do
+  Fin (leanXMSS.Spec.H + 1) → leanXMSS.Spec.Perm (leanXMSS.Spec.Bytes × leanXMSS.Spec.SecretKey) :=
+fun S b =>
+  have b := ↑b;
+  do
   let o ←
     leanXMSS.Spec.shake256
         (leanXMSS.Spec.TAG ++ List.replicate 4 0 ++ leanXMSS.Spec.be 4 0 ++ leanXMSS.Spec.be 4 (2 ^ b - 1) ++
