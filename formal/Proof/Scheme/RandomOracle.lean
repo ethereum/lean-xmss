@@ -1,6 +1,6 @@
 module
 
-public import Proof.Classification.Merkle
+public import Proof.Scheme.Model
 
 section
 
@@ -188,6 +188,21 @@ theorem card_matchingOutputs (target : Digest) :
   rw [show matchingOutputs target = Finset.univ.filter (truncateHash · = target) from rfl]
   rw [← Fintype.card_subtype]
   exact (Fintype.card_congr (digestFiberEquiv target)).symm.trans (by simp)
+
+/-- A uniform oracle output has any fixed 160-bit truncation with probability exactly `2^-160`. -/
+theorem uniform_truncate_probability (target : Digest) :
+    Pr{let output ← $ᵗ HashOutput}[truncateHash output = target] =
+      ((2 ^ digestBits : Nat) : ℝ≥0∞)⁻¹ := by
+  rw [SampleableType.prEvent_uniformSample]
+  change ((matchingOutputs target).card : ℝ≥0∞) /
+      (Fintype.card HashOutput : ℝ≥0∞) = _
+  rw [card_matchingOutputs, card_hashOutput, hashOutputBits_eq, Nat.pow_add,
+    Nat.cast_mul, div_eq_mul_inv]
+  have hzero : ((2 ^ residualBits : Nat) : ℝ≥0∞) ≠ 0 :=
+    Nat.cast_ne_zero.mpr (pow_ne_zero _ two_ne_zero)
+  have htop : ((2 ^ residualBits : Nat) : ℝ≥0∞) ≠ ∞ := ENNReal.natCast_ne_top _
+  rw [ENNReal.mul_inv (Or.inl hzero) (Or.inl htop), ← mul_assoc,
+    ENNReal.mul_inv_cancel hzero htop, one_mul]
 
 end leanXMSS.Security.Rom
 end
