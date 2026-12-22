@@ -66,7 +66,7 @@ theorem queryCostAtMost_mOfFn {ι : Type} {spec : OracleSpec.{0, 0} ι} {α : Ty
     exact ((h 0).bind fun _ ↦ (queryCostAtMost_mOfFn w K n _ fun j ↦ h j.succ).bind fun _ ↦
       isWeightBound_pure _ _ 0).mono (by rw [Nat.succ_mul]; omega)
 
-/-! ## Cutting an adversary to two budgets (`direct` and `sign`) -/
+/-! ## Cutting an adversary to two budgets (`direct` and `signingRequests`) -/
 
 section TruncateTwo
 
@@ -202,28 +202,28 @@ section CountedRunTwo
 variable (σ : Equiv.Perm KeccakState)
   (scheme : SignatureScheme Seed PK SK Index M Sig)
 
-theorem counts_direct_sign (C : QueryCounts) (c : ℕ) :
-    (C + QueryCounts.single .direct c) .sign = C .sign := by
+theorem counts_direct_signingRequests (C : QueryCounts) (c : ℕ) :
+    (C + QueryCounts.single .direct c) .signingRequests = C .signingRequests := by
   simp [QueryCounts.single]
 
-theorem counts_sign_sign (C : QueryCounts) (n : ℕ) :
-    (C + QueryCounts.single .sign 1 + QueryCounts.single .signer n) .sign = C .sign + 1 := by
+theorem counts_sign_signingRequests (C : QueryCounts) (n : ℕ) :
+    (C + QueryCounts.single .signingRequests 1 + QueryCounts.single .signer n) .signingRequests = C .signingRequests + 1 := by
   simp [QueryCounts.single]
 
-theorem counts_end_sign (C : QueryCounts) (a t b : ℕ) :
-    (C + QueryCounts.single .keygen a + QueryCounts.single .signTarget t +
-      QueryCounts.single .verifier b) .sign = C .sign := by
+theorem counts_end_signingRequests (C : QueryCounts) (a t b : ℕ) :
+    (C + QueryCounts.single .keygen a + QueryCounts.single .targetSigningRequests t +
+      QueryCounts.single .verifier b) .signingRequests = C .signingRequests := by
   simp [QueryCounts.single]
 
 theorem prEvent_usersRun_eq_zero {n : ℕ} (secretKeys : Fin n → SK) {α γ : Type} (q₁ q₂ : ℕ)
     (F : α × (QueryLog (SigningOracle n Index M Sig) × QueryCounts) →
       OracleComp RandomPermutationOracles γ)
     (P : γ → Prop)
-    (hF : ∀ x L (C : QueryCounts), ¬(C .direct ≤ q₁ ∧ C .sign ≤ q₂) →
+    (hF : ∀ x L (C : QueryCounts), ¬(C .direct ≤ q₁ ∧ C .signingRequests ≤ q₂) →
       Pr{let y ← simulateQ (permutationImpl σ) (F (x, (L, C)))}[P y] = 0)
     (oa : OracleComp (RandomPermutationOracles + SigningOracle n Index M Sig) α)
     (L : QueryLog (SigningOracle n Index M Sig)) (C : QueryCounts)
-    (hC : ¬(C .direct ≤ q₁ ∧ C .sign ≤ q₂)) :
+    (hC : ¬(C .direct ≤ q₁ ∧ C .signingRequests ≤ q₂)) :
     Pr{let y ← simulateQ (permutationImpl σ)
         ((simulateQ (countedOracles scheme secretKeys) oa).run (L, C) >>= F)}[P y] = 0 := by
   induction oa using OracleComp.inductionOn generalizing L C with
@@ -235,12 +235,12 @@ theorem prEvent_usersRun_eq_zero {n : ℕ} (secretKeys : Fin n → SK) {α γ : 
     · rw [usersRun_query_bind_inl, bind_assoc, simulateQ_bind]
       refine le_antisymm (prEvent_bind_le_of_forall_le_of_support _ _ _ fun a _ ↦
         (ih a _ _ ?_).le) bot_le
-      rw [counts_direct_direct, counts_direct_sign]
+      rw [counts_direct_direct, counts_direct_signingRequests]
       omega
     · rw [usersRun_query_bind_inr, bind_assoc, simulateQ_bind]
       refine le_antisymm (prEvent_bind_le_of_forall_le_of_support _ _ _ fun a _ ↦
         (ih a.1 _ _ ?_).le) bot_le
-      rw [counts_sign_direct, counts_sign_sign]
+      rw [counts_sign_direct, counts_sign_signingRequests]
       omega
 
 theorem prEvent_usersRun_le_truncateTwo {n : ℕ} (secretKeys : Fin n → SK) {α γ β : Type}
@@ -250,9 +250,9 @@ theorem prEvent_usersRun_le_truncateTwo {n : ℕ} (secretKeys : Fin n → SK) {�
     (G : α × QueryLog (SigningOracle n Index M Sig) →
       OracleComp RandomPermutationOracles β)
     (P : γ → Prop) (Q : β → Prop)
-    (hF : ∀ x L (C : QueryCounts), ¬(C .direct ≤ q₁ ∧ C .sign ≤ q₂) →
+    (hF : ∀ x L (C : QueryCounts), ¬(C .direct ≤ q₁ ∧ C .signingRequests ≤ q₂) →
       Pr{let y ← simulateQ (permutationImpl σ) (F (x, (L, C)))}[P y] = 0)
-    (hFG : ∀ x L (C : QueryCounts), C .direct ≤ q₁ → C .sign ≤ q₂ →
+    (hFG : ∀ x L (C : QueryCounts), C .direct ≤ q₁ → C .signingRequests ≤ q₂ →
       Pr{let y ← simulateQ (permutationImpl σ) (F (x, (L, C)))}[P y] ≤
         Pr{let y ← simulateQ (permutationImpl σ) (G (x, L))}[Q y])
     (oa : OracleComp (RandomPermutationOracles + SigningOracle n Index M Sig) α)
@@ -261,17 +261,17 @@ theorem prEvent_usersRun_le_truncateTwo {n : ℕ} (secretKeys : Fin n → SK) {�
         ((simulateQ (countedOracles scheme secretKeys) oa).run (L, C) >>= F)}[P y] ≤
       Pr{let y ← simulateQ (permutationImpl σ)
           (phase (fun req : Fin n × Index × M ↦ scheme.sign (secretKeys req.1) req.2.1 req.2.2)
-            (truncateTwo oa (q₁ - C .direct) (q₂ - C .sign)) >>= fun z ↦ G (z.1, L ++ z.2))}[Q y] := by
+            (truncateTwo oa (q₁ - C .direct) (q₂ - C .signingRequests)) >>= fun z ↦ G (z.1, L ++ z.2))}[Q y] := by
   induction oa using OracleComp.inductionOn generalizing L C with
   | pure a =>
-    by_cases hC : C .direct ≤ q₁ ∧ C .sign ≤ q₂
+    by_cases hC : C .direct ≤ q₁ ∧ C .signingRequests ≤ q₂
     · simp only [simulateQ_pure, StateT.run_pure, pure_bind, truncateTwo_pure, phase_pure,
         List.append_nil]
       exact hFG a L C hC.1 hC.2
     · rw [prEvent_usersRun_eq_zero σ scheme secretKeys q₁ q₂ F P hF _ L C hC]
       exact bot_le
   | query_bind t k ih =>
-    by_cases hC : C .direct ≤ q₁ ∧ C .sign ≤ q₂
+    by_cases hC : C .direct ≤ q₁ ∧ C .signingRequests ≤ q₂
     swap
     · rw [prEvent_usersRun_eq_zero σ scheme secretKeys q₁ q₂ F P hF _ L C hC]
       exact bot_le
@@ -284,30 +284,30 @@ theorem prEvent_usersRun_le_truncateTwo {n : ℕ} (secretKeys : Fin n → SK) {�
               q₁ - C .direct ∧
             SufCma.signingRequestCost
               (Sum.inl t : (RandomPermutationOracles + SigningOracle n Index M Sig).Domain) ≤
-              q₂ - C .sign := ⟨hc, Nat.zero_le _⟩
+              q₂ - C .signingRequests := ⟨hc, Nat.zero_le _⟩
         rw [usersRun_query_bind_inl, bind_assoc, simulateQ_bind, truncateTwo_query_bind,
           ite_eq_left hcond, phase_query_bind_inl, bind_assoc, simulateQ_bind]
         refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun a ↦ ?_
         have := ih a L (C + QueryCounts.single .direct (permutationCallCost t))
-        rw [counts_direct_direct, counts_direct_sign] at this
+        rw [counts_direct_direct, counts_direct_signingRequests] at this
         have h1 : q₁ - C .direct - SufCma.adversaryPermutationCost
             (Sum.inl t : (RandomPermutationOracles + SigningOracle n Index M Sig).Domain) =
             q₁ - (C .direct + permutationCallCost t) := (Nat.sub_add_eq _ _ _).symm
-        have h2 : q₂ - C .sign - SufCma.signingRequestCost
+        have h2 : q₂ - C .signingRequests - SufCma.signingRequestCost
             (Sum.inl t : (RandomPermutationOracles + SigningOracle n Index M Sig).Domain) =
-            q₂ - C .sign := Nat.sub_zero _
+            q₂ - C .signingRequests := Nat.sub_zero _
         rw [h1, h2]
         exact this
       · rw [usersRun_query_bind_inl, bind_assoc, simulateQ_bind]
         refine le_trans (prEvent_bind_le_of_forall_le_of_support _ _ _ fun a _ ↦
           (prEvent_usersRun_eq_zero σ scheme secretKeys q₁ q₂ F P hF _ _ _ ?_).le) bot_le
-        rw [counts_direct_direct, counts_direct_sign]
+        rw [counts_direct_direct, counts_direct_signingRequests]
         simp only [SufCma.adversaryPermutationCost] at hc
         omega
     · by_cases hs : SufCma.signingRequestCost
           (Sum.inr (u, idx, m) :
             (RandomPermutationOracles + SigningOracle n Index M Sig).Domain) ≤
-            q₂ - C .sign
+            q₂ - C .signingRequests
       · have hcond : SufCma.adversaryPermutationCost
             (Sum.inr (u, idx, m) :
               (RandomPermutationOracles + SigningOracle n Index M Sig).Domain) ≤
@@ -315,29 +315,29 @@ theorem prEvent_usersRun_le_truncateTwo {n : ℕ} (secretKeys : Fin n → SK) {�
             SufCma.signingRequestCost
               (Sum.inr (u, idx, m) :
                 (RandomPermutationOracles + SigningOracle n Index M Sig).Domain) ≤
-              q₂ - C .sign := ⟨Nat.zero_le _, hs⟩
+              q₂ - C .signingRequests := ⟨Nat.zero_le _, hs⟩
         rw [usersRun_query_bind_inr, bind_assoc, truncateTwo_query_bind, ite_eq_left hcond,
           phase_query_bind_inr, bind_assoc]
         refine prEvent_withQueryCost_bind_le σ _ _ _ _ _ fun a c ↦ ?_
         have := ih a (L ++ [⟨(u, idx, m), a⟩])
-          (C + QueryCounts.single .sign 1 + QueryCounts.single .signer c)
-        rw [counts_sign_direct, counts_sign_sign] at this
+          (C + QueryCounts.single .signingRequests 1 + QueryCounts.single .signer c)
+        rw [counts_sign_direct, counts_sign_signingRequests] at this
         rw [bind_map_left]
         simp only [List.append_assoc, List.cons_append, List.nil_append] at this
         have h1 : q₁ - C .direct - SufCma.adversaryPermutationCost
             (Sum.inr (u, idx, m) :
               (RandomPermutationOracles + SigningOracle n Index M Sig).Domain) =
             q₁ - C .direct := Nat.sub_zero _
-        have h2 : q₂ - C .sign - SufCma.signingRequestCost
+        have h2 : q₂ - C .signingRequests - SufCma.signingRequestCost
             (Sum.inr (u, idx, m) :
               (RandomPermutationOracles + SigningOracle n Index M Sig).Domain) =
-            q₂ - (C .sign + 1) := (Nat.sub_add_eq _ _ _).symm
+            q₂ - (C .signingRequests + 1) := (Nat.sub_add_eq _ _ _).symm
         rw [h1, h2]
         exact this
       · rw [usersRun_query_bind_inr, bind_assoc, simulateQ_bind]
         refine le_trans (prEvent_bind_le_of_forall_le_of_support _ _ _ fun a _ ↦
           (prEvent_usersRun_eq_zero σ scheme secretKeys q₁ q₂ F P hF _ _ _ ?_).le) bot_le
-        rw [counts_sign_direct, counts_sign_sign]
+        rw [counts_sign_direct, counts_sign_signingRequests]
         simp only [SufCma.signingRequestCost] at hs
         omega
 
@@ -415,7 +415,7 @@ adversary cut to `q₁` calls and `q₂` requests. -/
 theorem prEvent_forgeryGame_le_plain (scheme : SignatureScheme Seed PK SK Index M Sig) {n : ℕ}
     (adversary : Adversary n PK Index M Sig) (q₁ q₂ : ℕ) (σ : Equiv.Perm KeccakState) :
     Pr{let r ← simulateQ (permutationImpl σ) (forgeryGame scheme adversary)}[
-        r.won = true ∧ r.counts .direct ≤ q₁ ∧ r.counts .sign ≤ q₂] ≤
+        r.won = true ∧ r.counts .direct ≤ q₁ ∧ r.counts .signingRequests ≤ q₂] ≤
       Pr{let b ← simulateQ (permutationImpl σ)
           (plainUsersGame scheme n fun pks ↦ truncateTwo (adversary pks) q₁ q₂)}[b = true] := by
   rw [forgeryGame_eq_users, simulateQ_map, prEvent_map, usersGame, plainUsersGame_eq, simulateQ_bind,
@@ -423,7 +423,7 @@ theorem prEvent_forgeryGame_le_plain (scheme : SignatureScheme Seed PK SK Index 
   refine prEvent_bind_mono_of_forall_le _ _ _ _ _ fun keys ↦ ?_
   have key := prEvent_usersRun_le_truncateTwo σ scheme (fun u ↦ (keys u).1.2) q₁ q₂
     (usersTail scheme keys) (plainUsersTail scheme fun u ↦ (keys u).1)
-    (fun r ↦ r.1.won = true ∧ r.1.counts .direct ≤ q₁ ∧ r.1.counts .sign ≤ q₂) (fun b ↦ b = true)
+    (fun r ↦ r.1.won = true ∧ r.1.counts .direct ≤ q₁ ∧ r.1.counts .signingRequests ≤ q₂) (fun b ↦ b = true)
     ?_ ?_ (adversary fun u ↦ (keys u).1.1) [] 0
   · simp only [Pi.zero_apply, Nat.sub_zero, List.nil_append] at key
     exact key
@@ -433,7 +433,7 @@ theorem prEvent_forgeryGame_le_plain (scheme : SignatureScheme Seed PK SK Index 
       Set.mem_iUnion, Set.mem_singleton_iff] at hr
     obtain ⟨v, -, rfl⟩ := hr
     intro h
-    exact hC (by simpa only [counts_end_direct, counts_end_sign] using ⟨h.2.1, h.2.2⟩)
+    exact hC (by simpa only [counts_end_direct, counts_end_signingRequests] using ⟨h.2.1, h.2.2⟩)
   · intro x L C _ _
     refine prEvent_withQueryCost_bind_le σ _ _ _ _ _ fun v k ↦ ?_
     simp only [simulateQ_pure]

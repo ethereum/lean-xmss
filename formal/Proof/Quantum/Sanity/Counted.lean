@@ -6,9 +6,9 @@ public import Proof.Transfer.Users
 
 Three facts about `countedOracles` (`Model/SufCma.lean`): a run from a transcript `L` and counts `C`
 is the run from the empty transcript and zero counts, with `L` prepended and `C` added
-(`run_countedOracles_shift`); every signing request is counted as `sign`
-(`sign_eq_length_of_mem_support`); and the run never counts `signTarget`
-(`signTarget_eq_zero_of_mem_support`). -/
+(`run_countedOracles_shift`); every signing request is counted as `signingRequests`
+(`signingRequests_eq_length_of_mem_support`); and the run never counts `targetSigningRequests`
+(`targetSigningRequests_eq_zero_of_mem_support`). -/
 
 @[expose] public section
 
@@ -49,13 +49,13 @@ theorem run_countedOracles_shift {numUsers : ℕ} {α : Type} (secretKeys : Fin 
       funext z
       simp [add_assoc]
 
-/-- The adversary's phase counts every signing request as `sign`. -/
-theorem sign_eq_length_of_mem_support {numUsers : ℕ} {α : Type}
+/-- The adversary's phase counts every signing request as `signingRequests`. -/
+theorem signingRequests_eq_length_of_mem_support {numUsers : ℕ} {α : Type}
     (secretKeys : Fin numUsers → SK)
     (oa : OracleComp (RandomPermutationOracles + SigningOracle numUsers Index M Sig) α) :
-    ∀ (L : QueryLog (SigningOracle numUsers Index M Sig)) (C : QueryCounts), C .sign = L.length →
+    ∀ (L : QueryLog (SigningOracle numUsers Index M Sig)) (C : QueryCounts), C .signingRequests = L.length →
       ∀ z ∈ support ((simulateQ (countedOracles scheme secretKeys) oa).run (L, C)),
-        z.2.2 .sign = z.2.1.length := by
+        z.2.2 .signingRequests = z.2.1.length := by
   induction oa using OracleComp.inductionOn with
   | pure a =>
     intro L C hC z hz
@@ -72,13 +72,13 @@ theorem sign_eq_length_of_mem_support {numUsers : ℕ} {α : Type}
       obtain ⟨r, -, hz⟩ := hz
       exact ih r.1 _ _ (by simp [QueryCounts.single, hC]) z hz
 
-/-- The adversary's phase never counts `signTarget`. -/
-theorem signTarget_eq_zero_of_mem_support {numUsers : ℕ} {α : Type}
+/-- The adversary's phase never counts `targetSigningRequests`. -/
+theorem targetSigningRequests_eq_zero_of_mem_support {numUsers : ℕ} {α : Type}
     (secretKeys : Fin numUsers → SK)
     (oa : OracleComp (RandomPermutationOracles + SigningOracle numUsers Index M Sig) α) :
-    ∀ (L : QueryLog (SigningOracle numUsers Index M Sig)) (C : QueryCounts), C .signTarget = 0 →
+    ∀ (L : QueryLog (SigningOracle numUsers Index M Sig)) (C : QueryCounts), C .targetSigningRequests = 0 →
       ∀ z ∈ support ((simulateQ (countedOracles scheme secretKeys) oa).run (L, C)),
-        z.2.2 .signTarget = 0 := by
+        z.2.2 .targetSigningRequests = 0 := by
   induction oa using OracleComp.inductionOn with
   | pure a =>
     intro L C hC z hz

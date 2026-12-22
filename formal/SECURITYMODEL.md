@@ -15,10 +15,10 @@ a signing oracle that takes a user, a leaf index and a message and answers with 
 leaf index under that user's secret key, or with nothing if the signer gives up. At the end it outputs a user, a
 message and a signature. It wins if the signature verifies under that user's public key, the adversary never
 requested one leaf index twice for that user, and the signing oracle never returned this signature for this user and
-message (at any leaf index). The game counts the work of a run by kind (`QueryKind`): the signing requests (`sign`),
-the signing requests for the user of the forgery (`signTarget`, written `q_Target`), the adversary's own calls of `π`
+message (at any leaf index). The game counts the work of a run by kind (`QueryKind`): the signing requests (`signingRequests`),
+the signing requests for the user of the forgery (`targetSigningRequests`, written `q_Target`), the adversary's own calls of `π`
 and `π⁻¹` (`direct`), the calls of `π` of key generation (`keygen`), of the signer (`signer`) and of the verification
-of the forgery (`verifier`); `sign`, `keygen` and `signer` are summed over all users.
+of the forgery (`verifier`); `signingRequests`, `keygen` and `signer` are summed over all users.
 
 ### Leaf indices
 
@@ -31,7 +31,7 @@ A key pruned to the leaf indices below `2^b` (`Spec.scheme b`, `b ≤ 32`; `b = 
 leaf indices, so a winning run makes at most `2^b ≤ 2^32` signing requests for the user of the forgery. The theorems
 set the cap `maxSignings` on these requests to `2^32`, which restricts nothing further.
 
-`signTarget` counts every signing request for the user of the forgery, including requests that return no
+`targetSigningRequests` counts every signing request for the user of the forgery, including requests that return no
 signature. It does not count distinct messages or returned signatures. The reference signer and verifier do not
 enforce the signing limits or the obligation on leaf indices. The classical theorems in `Statements/Security.lean` are
 for a classical adversary in the random permutation model (they give no bound for Keccak-f[1600] itself); quantum
@@ -65,7 +65,7 @@ forgery (see `QueryKind`). In their most conservative mode, `{q_H}`, our bound b
 users. It takes into account how security degrades when the attacker has the option of attacking a big set of users
 (instead of just targeting a single one).
 
-Its counting mode also counts signing requests, for all users (mode: `{direct, sign, verifier}`), for the same reason
+Its counting mode also counts signing requests, for all users (mode: `{direct, signingRequests, verifier}`), for the same reason
 as in leanSPHINCS. With one user, a winning run makes at most one signing request per leaf index, so the
 signatures, and with them the signer's calls of `π`, are bounded too. In the multi-user setting, however, the adversary can cause Alice to sign as many times as it wants, even if
 Alice is not the target that gets attacked, and it may even repeat her leaf indices. This unlimited signing is an
@@ -88,9 +88,9 @@ signing requests with the shared permutation. When the adversary forges for a us
 these reductions.
 
 This holds only if the mixed game charges the adversary for that simulation, i.e. if its counting mode also counts
-the calls of `π` of key generation and of the signer (`{direct, sign, keygen, signer, verifier}`). Then each
+the calls of `π` of key generation and of the signer (`{direct, signingRequests, keygen, signer, verifier}`). Then each
 reduction does at most the adversary's work, and users of `m` prunings, up to `2^40` users of each, get
-`158 − ⌈log₂ m⌉` bits. In the mode of the multi-user theorem, `{direct, sign, verifier}`, the reductions do more
+`158 − ⌈log₂ m⌉` bits. In the mode of the multi-user theorem, `{direct, signingRequests, verifier}`, the reductions do more
 work than the adversary (a key pruned at `b` takes up to `266 · 2^b + 2 · (32 − b)` calls of `π` to generate, a
 signature up to 9,627,535 except with negligible probability), and the bound loses accordingly. This is a sketch:
 the composition lemma is not formalized.
@@ -113,7 +113,7 @@ forged user is a loss; a new signature on a previously signed message still coun
 * **Single-user (`qrpmUnforgeability`)**: `maxUsers = 1`, counting mode `{.direct}` counts only quantum rounds.
   Because any winning run uses each of the `2^b` leaf indices at most once, signing requests are capped automatically
   at `2^b ≤ 2^32` without being charged to `q`.
-* **Multi-user (`multiUserQrpmUnforgeability`)**: `maxUsers = 2^40`, counting mode `{.direct, .sign}` counts each
+* **Multi-user (`multiUserQrpmUnforgeability`)**: `maxUsers = 2^40`, counting mode `{.direct, .signingRequests}` counts each
   quantum round and each signing request to **any** user as one unit of `q`. Counting signing requests across all users
   prevents an adversary from bloating capacity collisions via unlimited signing queries to unattacked users. For
   `P ≥ 1`, `P · q` therefore bounds the total number of parallel permutation slots queried, not the number of quantum

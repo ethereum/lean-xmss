@@ -64,7 +64,7 @@ Multi-user security (`Statements/Security.lean`, `unforgeabilityMultiUser`):
 10. Is the multi-user game an adequate model of a deployment in which many keys share the same
     Keccak-f[1600]?
 11. Do the Lean statements prove 158 bits of security for every pruning `b <= 32` for up to 2^40
-    users? Is the counting mode `{direct, sign, verifier}`, which charges each signing request to
+    users? Is the counting mode `{direct, signingRequests, verifier}`, which charges each signing request to
     any user as one unit, an appropriate measure of the adversary's work, and how does this level
     compare with the single-user theorem, which is stated in another counting mode?
 12. Is the argument of `SECURITYMODEL.md` that security for users with different prunings `b`

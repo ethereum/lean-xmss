@@ -61,7 +61,7 @@ theorem usersRun_query_bind_inr {numUsers : ℕ} {α : Type} (secretKeys : Fin n
       withQueryCost permutationCallCost (scheme.sign (secretKeys user) index message) >>= fun r ↦
         (simulateQ (countedOracles scheme secretKeys) (k r.1)).run
           (L ++ [⟨(user, index, message), r.1⟩],
-            C + QueryCounts.single .sign 1 + QueryCounts.single .signer r.2) := by
+            C + QueryCounts.single .signingRequests 1 + QueryCounts.single .signer r.2) := by
   simp [countedOracles]
 
 /-! ## The game, unfolded -/
@@ -82,7 +82,7 @@ noncomputable def usersTail [DecidableEq Index] [DecidableEq M] [DecidableEq Sig
               decide (¬∃ entry ∈ z.2.1, entry.1.1 = z.1.1 ∧ entry.1.2.2 = z.1.2.1 ∧
                 entry.2 = some z.1.2.2)
             counts := z.2.2 + QueryCounts.single .keygen (∑ user, (keys user).2) +
-              QueryCounts.single .signTarget (z.2.1.countP fun entry ↦ entry.1.1 = z.1.1) +
+              QueryCounts.single .targetSigningRequests (z.2.1.countP fun entry ↦ entry.1.1 = z.1.1) +
               QueryCounts.single .verifier v.2 }, z.1.1)
 
 /-- The game of the statement, unfolded, with the user of the forgery next to the result. -/

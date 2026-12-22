@@ -18,7 +18,7 @@ The first theorem is for one user, in the mode `{direct, verifier}`: the adversa
 and `π⁻¹` and the calls of `π` of the final verification are charged; key generation and the signer
 are not.
 
-The second is for up to `2^40` users, in the mode `{direct, sign, verifier}`, which charges the
+The second is for up to `2^40` users, in the mode `{direct, signingRequests, verifier}`, which charges the
 adversary's own calls, its signing requests (one unit each) and the final verification.
 
 Both hold for every pruning `b`.
@@ -47,7 +47,7 @@ theorem unforgeability (b : Fin 33) :
   MultiUser.stronglyUnforgeable_one159 b
 
 /-- In the random permutation model, leanXMSS with keys pruned to the leaf indices below `2^b` has
-158 bits of security for up to `2^40` users in the counting mode `{direct, sign, verifier}`: for
+158 bits of security for up to `2^40` users in the counting mode `{direct, signingRequests, verifier}`: for
 every number of users up to the bound, every adversary and every `q ≥ 1`, the probability that the
 adversary forges for a user to which it made signing requests never two at one leaf index (so at
 most `2^b` of them: the cap `maxSignings := 2^32` restricts nothing further), with its own calls of
@@ -58,7 +58,7 @@ theorem unforgeabilityMultiUser (b : Fin 33) :
     StronglyUnforgeable (Spec.scheme b)
       (maxUsers := 2 ^ 40)
       (maxSignings := 2 ^ 32)
-      (countingMode := {.direct, .sign, .verifier})
+      (countingMode := {.direct, .signingRequests, .verifier})
       (securityBits := 158) :=
   MultiUser.stronglyUnforgeable_users40 b _
 

@@ -55,11 +55,11 @@ theorem runWithRandomPermutation_eq_of_agrees
 /-- The quantum kinds of work as the classical kinds of the same names. -/
 def classicalKind : QueryKind ↪ Model.QueryKind where
   toFun
-    | .sign => .sign
+    | .signingRequests => .signingRequests
     | .direct => .direct
   inj' a b h := by cases a <;> cases b <;> first | rfl | cases h
 
-@[simp] theorem classicalKind_sign : classicalKind .sign = .sign := rfl
+@[simp] theorem classicalKind_signingRequests : classicalKind .signingRequests = .signingRequests := rfl
 @[simp] theorem classicalKind_direct : classicalKind .direct = .direct := rfl
 
 section game
@@ -68,14 +68,14 @@ variable {numUsers : ℕ} {Seed PublicKey SecretKey Index Message Signature : Ty
   [DecidableEq Index] [DecidableEq Message] [DecidableEq Signature]
   (scheme : Model.SignatureScheme Seed PublicKey SecretKey Index Message Signature)
 
-/-- On a run whose adversary's phase counted every signing request as `sign`, the quantum and
+/-- On a run whose adversary's phase counted every signing request as `signingRequests`, the quantum and
 classical readings agree on the win and on each quantum kind. -/
 theorem quantumResult_eq_classicalResult
     (run : (Fin numUsers → (PublicKey × SecretKey) × ℕ) ×
       ((Fin numUsers × Message × Signature) ×
         QueryLog (Model.SigningOracle numUsers Index Message Signature) × Model.QueryCounts) ×
       (Bool × ℕ))
-    (hsign : run.2.1.2.2 .sign = run.2.1.2.1.length) :
+    (hsign : run.2.1.2.2 .signingRequests = run.2.1.2.1.length) :
     (quantumResult (adversaryView run.2.1) run.2.2.1).won = (classicalResult run).won ∧
       ∀ kind, (quantumResult (adversaryView run.2.1) run.2.2.1).counts kind =
         (classicalResult run).counts (classicalKind kind) := by
@@ -97,15 +97,15 @@ theorem quantumResult_eq_classicalResult
       simp_all [quantumResult, classicalResult, adversaryView, toSigningLog,
         Model.QueryCounts.single]
 
-/-- On a winning run whose adversary's phase never counted `signTarget`, `NoIndexReused` caps
-`signTarget` at the cardinality of `Index`. -/
-theorem signTarget_le_card_of_won [Fintype Index]
+/-- On a winning run whose adversary's phase never counted `targetSigningRequests`, `NoIndexReused` caps
+`targetSigningRequests` at the cardinality of `Index`. -/
+theorem targetSigningRequests_le_card_of_won [Fintype Index]
     (run : (Fin numUsers → (PublicKey × SecretKey) × ℕ) ×
       ((Fin numUsers × Message × Signature) ×
         QueryLog (Model.SigningOracle numUsers Index Message Signature) × Model.QueryCounts) ×
       (Bool × ℕ))
-    (htarget : run.2.1.2.2 .signTarget = 0) (hwon : (classicalResult run).won = true) :
-    (classicalResult run).counts .signTarget ≤ Fintype.card Index := by
+    (htarget : run.2.1.2.2 .targetSigningRequests = 0) (hwon : (classicalResult run).won = true) :
+    (classicalResult run).counts .targetSigningRequests ≤ Fintype.card Index := by
   obtain ⟨keys, ⟨⟨user, msg, sig⟩, log, counts⟩, verified, calls⟩ := run
   simp only [classicalResult, Bool.and_eq_true, decide_eq_true_eq] at hwon
   have hnodup : Model.NoIndexReused user log := hwon.1.2
@@ -118,16 +118,16 @@ theorem signTarget_le_card_of_won [Fintype Index]
   simpa [classicalResult, Model.QueryCounts.single, htarget] using hlen
 
 omit [DecidableEq Index] [DecidableEq Message] [DecidableEq Signature] in
-/-- Every run of the classical game counts every signing request as `sign` and none as
-`signTarget` in the adversary's phase. -/
+/-- Every run of the classical game counts every signing request as `signingRequests` and none as
+`targetSigningRequests` in the adversary's phase. -/
 theorem counts_of_mem_support_classicalRun
     (adversary : Model.Adversary numUsers PublicKey Index Message Signature)
     {run} (hrun : run ∈ support (classicalRun scheme adversary)) :
-    run.2.1.2.2 .sign = run.2.1.2.1.length ∧ run.2.1.2.2 .signTarget = 0 := by
+    run.2.1.2.2 .signingRequests = run.2.1.2.1.length ∧ run.2.1.2.2 .targetSigningRequests = 0 := by
   simp only [classicalRun, mem_support_bind_iff, support_pure, Set.mem_singleton_iff] at hrun
   obtain ⟨keys, -, z, hz, v, -, rfl⟩ := hrun
-  exact ⟨sign_eq_length_of_mem_support scheme _ _ [] 0 rfl z hz,
-    signTarget_eq_zero_of_mem_support scheme _ _ [] 0 rfl z hz⟩
+  exact ⟨signingRequests_eq_length_of_mem_support scheme _ _ [] 0 rfl z hz,
+    targetSigningRequests_eq_zero_of_mem_support scheme _ _ [] 0 rfl z hz⟩
 
 /-- **The classical advantage is at most the quantum advantage of the embedded adversary**, for
 every `maxSignings` (without assuming `Index` is finite). -/
@@ -175,7 +175,7 @@ theorem advantage_ofClassical [Fintype Index] {width : ℕ} (hw : 0 < width) {ma
   obtain ⟨hwon, hcounts⟩ := quantumResult_eq_classicalResult run hsign
   simp only [Set.mem_ofPred_eq, hwon, QueryCounts.work, Model.QueryCounts.work,
     Finset.sum_map, hcounts]
-  exact ⟨fun ⟨hw', hwk⟩ ↦ ⟨hw', hwk, (signTarget_le_card_of_won run htarget hw').trans hmax⟩,
+  exact ⟨fun ⟨hw', hwk⟩ ↦ ⟨hw', hwk, (targetSigningRequests_le_card_of_won run htarget hw').trans hmax⟩,
     fun ⟨hw', hwk, _⟩ ↦ ⟨hw', hwk⟩⟩
 
 /-- **Quantum strong unforgeability bounds every classical adversary.** For `width ≥ 1`, if the

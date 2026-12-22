@@ -31,7 +31,7 @@ abbrev NoIndexReused [DecidableEq Index] (log : QueryLog (SigningOracle Index Me
 
 /-- The adversary's oracles in the game, with the transcript of the signing oracle and the counts as
 state. A coin or a call of `π` or `π⁻¹` is passed on, a call counted as `direct`. A signing request
-is counted as `sign` and answered by the signer at the requested index, whose calls of `π` are
+is counted as `signingRequests` and answered by the signer at the requested index, whose calls of `π` are
 counted as `signer`; the request and the answer are added to the transcript. -/
 noncomputable def countedOracles
     (scheme : SignatureScheme Seed PublicKey SecretKey Index Message Signature)
@@ -50,16 +50,16 @@ noncomputable def countedOracles
       -- sign the message at the index, counting the signer's calls of `π`
       let (answer, calls) ←
         liftM (withQueryCost permutationCallCost (scheme.sign secretKey request.1 request.2))
-      -- add the request and the answer to the transcript; count one `sign` and the signer's calls
+      -- add the request and the answer to the transcript; count one `signingRequests` and the signer's calls
       modify fun state ↦ (state.1 ++ [⟨request, answer⟩],
-        state.2 + QueryCounts.single .sign 1 + QueryCounts.single .signer calls)
+        state.2 + QueryCounts.single .signingRequests 1 + QueryCounts.single .signer calls)
       -- answer the adversary
       return answer
 
 /-- The game: key generation, then the adversary with `countedOracles`, which returns a message and
 a signature, then their verification. It returns whether the adversary wins (the verifier accepts,
 no index was requested twice, and the signing oracle never answered that message with that
-signature) and the counts of the run; the one key is the key of the forgery, so `signTarget` counts
+signature) and the counts of the run; the one key is the key of the forgery, so `targetSigningRequests` counts
 all signing requests. -/
 noncomputable def forgeryGame [DecidableEq Index] [DecidableEq Message] [DecidableEq Signature]
     (scheme : SignatureScheme Seed PublicKey SecretKey Index Message Signature)
@@ -74,7 +74,7 @@ noncomputable def forgeryGame [DecidableEq Index] [DecidableEq Message] [Decidab
     withQueryCost permutationCallCost (scheme.generateKeys seed)
   -- run the adversary on the public key, with access to coins, `π`, `π⁻¹` and the signing oracle,
   -- starting from an empty transcript and zero counts; it returns its forgery, and the oracles
-  -- leave the signing transcript and the counts `sign`, `direct` and `signer`
+  -- leave the signing transcript and the counts `signingRequests`, `direct` and `signer`
   let ((message, signature), log, counts) ←
     (simulateQ (countedOracles scheme secretKey) (adversary publicKey)).run ([], 0)
   -- verify the forgery, counting the verifier's calls of `π`
@@ -86,7 +86,7 @@ noncomputable def forgeryGame [DecidableEq Index] [DecidableEq Message] [Decidab
   -- and of the verification
   return (verified && decide (NoIndexReused log) &&
       decide (¬∃ entry ∈ log, entry.1.2 = message ∧ entry.2 = some signature),
-    counts + QueryCounts.single .keygen keygenCalls + QueryCounts.single .signTarget log.length +
+    counts + QueryCounts.single .keygen keygenCalls + QueryCounts.single .targetSigningRequests log.length +
       QueryCounts.single .verifier verifierCalls)
 
 /-- The probability that the adversary wins the game with work at most `q` in the counting mode

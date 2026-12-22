@@ -13,7 +13,7 @@ public import Proof.Rpm.Headline
 
 A random-oracle bound for `n` users of the two-hash scheme `schemeWithHash` (`MuRomBound`, in the
 adversary's own hash calls) gives multi-user strong unforgeability of the scheme of
-`Scheme/Spec.lean` in the counting mode `{direct, sign, verifier}`
+`Scheme/Spec.lean` in the counting mode `{direct, signingRequests, verifier}`
 (`stronglyUnforgeable_signMode_of_muRom_accept`).
 
 The adversary is cut to `q - 126` own calls of `π` and `π⁻¹` and `q - 126` signing requests (an
@@ -207,14 +207,14 @@ theorem plainUsersGame_spec_le (n c r : ℕ) (ε : ℕ → ℝ≥0∞)
   exact (prEvent_runWithRandomPermutation_le _ _ _ _ fun σ ↦
     (Spec.encoding b).prEvent_users_le σ B).trans hrpm
 
-/-- The work in the mode `{direct, sign, verifier}`. -/
+/-- The work in the mode `{direct, signingRequests, verifier}`. -/
 theorem sum_signMode (c : QueryCounts) :
-    ∑ kind ∈ ({.direct, .sign, .verifier} : Finset QueryKind), c kind =
-      c .direct + (c .sign + c .verifier) := by
+    ∑ kind ∈ ({.direct, .signingRequests, .verifier} : Finset QueryKind), c kind =
+      c .direct + (c .signingRequests + c .verifier) := by
   rw [Finset.sum_insert (by decide), Finset.sum_pair (by decide)]
 
 /-- Multi-user strong unforgeability of `Spec.scheme b` in the counting mode
-`{direct, sign, verifier}`, from a random-oracle bound for `n` users of `schemeWithHash` of the
+`{direct, signingRequests, verifier}`, from a random-oracle bound for `n` users of `schemeWithHash` of the
 pruning `b`, with the
 126 calls of an accepting verification taken off the budget, for every bound `maxSignings` on the
 signing requests for the user of the forgery. -/
@@ -225,7 +225,7 @@ theorem stronglyUnforgeable_signMode_of_muRom_accept {maxUsers maxSignings bits 
     (harith : ∀ n, 1 ≤ n → n ≤ maxUsers → ∀ q, 126 ≤ q →
       min 1 (ε n (q - 126) + ((usersCalls n (q - 126) : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509) ≤
         (q : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ bits) :
-    Model.StronglyUnforgeable (Spec.scheme b) maxUsers maxSignings {.direct, .sign, .verifier} bits := by
+    Model.StronglyUnforgeable (Spec.scheme b) maxUsers maxSignings {.direct, .signingRequests, .verifier} bits := by
   intro n hn1 hn2 q _ adversary
   unfold advantage
   by_cases hq : 126 ≤ q
@@ -259,15 +259,15 @@ section OneUser
 
 variable {Seed PK SK Index M Sig : Type} [DecidableEq Index] [DecidableEq M] [DecidableEq Sig]
 
-/-- The counted run adds one `sign` for each entry it adds to the transcript, and no
-`signTarget`. -/
+/-- The counted run adds one `signingRequests` for each entry it adds to the transcript, and no
+`targetSigningRequests`. -/
 theorem usersRun_sign_add_length (scheme : SignatureScheme Seed PK SK Index M Sig) {n : ℕ}
     (secretKeys : Fin n → SK) {α : Type}
     (oa : OracleComp (RandomPermutationOracles + SigningOracle n Index M Sig) α)
     (L : QueryLog (SigningOracle n Index M Sig)) (C : QueryCounts)
     (z : α × (QueryLog (SigningOracle n Index M Sig) × QueryCounts))
     (hz : z ∈ support ((simulateQ (countedOracles scheme secretKeys) oa).run (L, C))) :
-    z.2.2 .sign + L.length = C .sign + z.2.1.length ∧ z.2.2 .signTarget = C .signTarget := by
+    z.2.2 .signingRequests + L.length = C .signingRequests + z.2.1.length ∧ z.2.2 .targetSigningRequests = C .targetSigningRequests := by
   induction oa using OracleComp.inductionOn generalizing L C with
   | pure a =>
     simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
@@ -278,22 +278,22 @@ theorem usersRun_sign_add_length (scheme : SignatureScheme Seed PK SK Index M Si
     · rw [usersRun_query_bind_inl, mem_support_bind_iff] at hz
       obtain ⟨a, -, hz⟩ := hz
       obtain ⟨h1, h2⟩ := ih a _ _ hz
-      rw [counts_direct_sign] at h1
+      rw [counts_direct_signingRequests] at h1
       refine ⟨h1, h2.trans ?_⟩
       simp [QueryCounts.single]
     · rw [usersRun_query_bind_inr, mem_support_bind_iff] at hz
       obtain ⟨a, -, hz⟩ := hz
       obtain ⟨h1, h2⟩ := ih a.1 _ _ hz
-      rw [counts_sign_sign, List.length_append, List.length_singleton] at h1
+      rw [counts_sign_signingRequests, List.length_append, List.length_singleton] at h1
       refine ⟨by omega, h2.trans ?_⟩
       simp [QueryCounts.single]
 
 /-- With one user, every signing request is for the user of the forgery: a run of the statement's
 game counts as many of each. -/
-theorem sign_eq_signTarget_one (scheme : SignatureScheme Seed PK SK Index M Sig)
+theorem signingRequests_eq_targetSigningRequests_one (scheme : SignatureScheme Seed PK SK Index M Sig)
     (σ : Equiv.Perm KeccakState) (adversary : Adversary 1 PK Index M Sig) (r : GameResult)
     (hr : r ∈ support (simulateQ (permutationImpl σ) (forgeryGame scheme adversary))) :
-    r.counts .sign = r.counts .signTarget := by
+    r.counts .signingRequests = r.counts .targetSigningRequests := by
   have hr' := support_simulateQ_subset _ _ hr
   rw [forgeryGame_eq_users, support_map] at hr'
   obtain ⟨r, hr', rfl⟩ := hr'
@@ -330,7 +330,7 @@ theorem stronglyUnforgeable_one_of_muRom_accept {maxSignings bits : ℕ} (ε : �
         (prEvent_forgeryGame_le_plain (Spec.scheme b) adversary (q - 126) maxSignings σ))
       (plainUsersGame_spec_le b 1 (q - 126) maxSignings ε hrom adversary)
     have := le_verifier_of_users_win (spec_acceptCost b) σ adversary r hr hw.1
-    have hst := sign_eq_signTarget_one (Spec.scheme b) σ adversary r hr
+    have hst := signingRequests_eq_targetSigningRequests_one (Spec.scheme b) σ adversary r hr
     obtain ⟨hwon, hs, ht⟩ := hw
     simp only [QueryCounts.work] at hs
     rw [sum_directVerifier] at hs

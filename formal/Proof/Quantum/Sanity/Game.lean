@@ -52,7 +52,7 @@ def classicalResult
       decide (¬∃ entry ∈ run.2.1.2.1, entry.1.1 = run.2.1.1.1 ∧ entry.1.2.2 = run.2.1.1.2.1 ∧
         entry.2 = some run.2.1.1.2.2)
     counts := run.2.1.2.2 + Model.QueryCounts.single .keygen (∑ user, (run.1 user).2) +
-      Model.QueryCounts.single .signTarget
+      Model.QueryCounts.single .targetSigningRequests
         (run.2.1.2.1.countP fun entry ↦ entry.1.1 = run.2.1.1.1) +
       Model.QueryCounts.single .verifier run.2.2.2 }
 
@@ -81,7 +81,7 @@ def quantumResult
         entry.2 = some w.1.2.2)
     counts := fun kind ↦ match kind with
       | .direct => w.2.2
-      | .sign => w.2.1.length }
+      | .signingRequests => w.2.1.length }
 
 variable {σ : Equiv.Perm Model.KeccakState}
 

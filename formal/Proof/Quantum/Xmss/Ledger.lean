@@ -64,7 +64,7 @@ def workAmp (P q : ℕ) : ℝ≥0∞ :=
 def singleClosedBound (P q : ℕ) : ℝ≥0∞ :=
   ((2187 * P * q ^ 2 + 432_000_000 * P * q : ℕ) : ℝ≥0∞) / 2 ^ 160 + 3 / 2 ^ 84
 
-/-- Closed-form polynomial upper bound for multi-user QRPM (`n = 2^40`, `countingMode = {.direct, .sign}`). -/
+/-- Closed-form polynomial upper bound for multi-user QRPM (`n = 2^40`, `countingMode = {.direct, .signingRequests}`). -/
 def multiClosedBound (P q : ℕ) : ℝ≥0∞ :=
   ((2187 * P * q ^ 2 + 432_000_000 * P * q : ℕ) : ℝ≥0∞) / 2 ^ 160 + 3 / 2 ^ 40
 

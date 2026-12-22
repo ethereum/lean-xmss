@@ -47,13 +47,13 @@ guarantee at `q ≤ 2^40`, `P * q ≤ 2^109`. -/
 theorem multiUserQrpmUnforgeability (b : Fin 33) (P q : ℕ) (hP : 1 ≤ P) :
     -- General bound for positive widths and all combined budgets
     Model.Quantum.StronglyUnforgeable (Spec.scheme b)
-      (maxUsers := 2 ^ 40) (width := P) (countingMode := {.direct, .sign}) (q := q)
+      (maxUsers := 2 ^ 40) (width := P) (countingMode := {.direct, .signingRequests}) (q := q)
       (((2187 * P * q ^ 2 + 432_000_000 * P * q : ℕ) : ℝ≥0∞) / 2 ^ 160 + 3 / 2 ^ 40)
     ∧
     -- Concrete 1/2 guarantee for combined budgets up to `2^40`
     (q ≤ 2 ^ 40 → P * q ≤ 2 ^ 109 →
       Model.Quantum.StronglyUnforgeable (Spec.scheme b)
-        (maxUsers := 2 ^ 40) (width := P) (countingMode := {.direct, .sign}) (q := q) (1 / 2)) :=
+        (maxUsers := 2 ^ 40) (width := P) (countingMode := {.direct, .signingRequests}) (q := q) (1 / 2)) :=
   Proof.Quantum.multiUserQrpmUnforgeability_proof b P q hP
 
 end leanXMSS

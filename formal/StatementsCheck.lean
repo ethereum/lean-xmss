@@ -19,7 +19,7 @@ info: leanXMSS.unforgeability : ∀ (b : Fin 33),
 /--
 info: leanXMSS.unforgeabilityMultiUser : ∀ (b : Fin 33),
   leanXMSS.Model.StronglyUnforgeable (leanXMSS.Spec.scheme b) (2 ^ 40) (2 ^ 32)
-    {leanXMSS.Model.QueryKind.direct, leanXMSS.Model.QueryKind.sign, leanXMSS.Model.QueryKind.verifier} 158
+    {leanXMSS.Model.QueryKind.direct, leanXMSS.Model.QueryKind.signingRequests, leanXMSS.Model.QueryKind.verifier} 158
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXMSS.unforgeabilityMultiUser
@@ -41,12 +41,12 @@ info: leanXMSS.qrpmUnforgeability : ∀ (b : Fin 33) (P q : ℕ),
 info: leanXMSS.multiUserQrpmUnforgeability : ∀ (b : Fin 33) (P q : ℕ),
   1 ≤ P →
     leanXMSS.Model.Quantum.StronglyUnforgeable (leanXMSS.Spec.scheme b) (2 ^ 40) P
-        {leanXMSS.Model.Quantum.QueryKind.direct, leanXMSS.Model.Quantum.QueryKind.sign} q
+        {leanXMSS.Model.Quantum.QueryKind.direct, leanXMSS.Model.Quantum.QueryKind.signingRequests} q
         (↑(2187 * P * q ^ 2 + 432000000 * P * q) / 2 ^ 160 + 3 / 2 ^ 40) ∧
       (q ≤ 2 ^ 40 →
         P * q ≤ 2 ^ 109 →
           leanXMSS.Model.Quantum.StronglyUnforgeable (leanXMSS.Spec.scheme b) (2 ^ 40) P
-            {leanXMSS.Model.Quantum.QueryKind.direct, leanXMSS.Model.Quantum.QueryKind.sign} q (1 / 2))
+            {leanXMSS.Model.Quantum.QueryKind.direct, leanXMSS.Model.Quantum.QueryKind.signingRequests} q (1 / 2))
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXMSS.multiUserQrpmUnforgeability
@@ -404,8 +404,8 @@ fun {Seed PublicKey SecretKey Index Message Signature} scheme failure =>
 info: inductive leanXMSS.Model.QueryKind : Type
 number of parameters: 0
 constructors:
-leanXMSS.Model.QueryKind.sign : leanXMSS.Model.QueryKind
-leanXMSS.Model.QueryKind.signTarget : leanXMSS.Model.QueryKind
+leanXMSS.Model.QueryKind.signingRequests : leanXMSS.Model.QueryKind
+leanXMSS.Model.QueryKind.targetSigningRequests : leanXMSS.Model.QueryKind
 leanXMSS.Model.QueryKind.direct : leanXMSS.Model.QueryKind
 leanXMSS.Model.QueryKind.keygen : leanXMSS.Model.QueryKind
 leanXMSS.Model.QueryKind.signer : leanXMSS.Model.QueryKind
@@ -502,7 +502,7 @@ fun {Seed PublicKey SecretKey Index Message Signature} {numUsers} scheme secretK
       | (answer, calls) => do
         modify fun state =>
             (state.1 ++ [⟨(user, index, message), answer⟩],
-              state.2 + leanXMSS.Model.QueryCounts.single leanXMSS.Model.QueryKind.sign 1 +
+              state.2 + leanXMSS.Model.QueryCounts.single leanXMSS.Model.QueryKind.signingRequests 1 +
                 leanXMSS.Model.QueryCounts.single leanXMSS.Model.QueryKind.signer calls)
         pure answer
 -/
@@ -542,7 +542,7 @@ fun {Seed PublicKey SecretKey Index Message Signature} [DecidableEq Index] [Deci
                   decide ¬∃ entry ∈ log, entry.fst.1 = user ∧ entry.fst.2.2 = message ∧ entry.snd = some signature,
               counts :=
                 counts + leanXMSS.Model.QueryCounts.single leanXMSS.Model.QueryKind.keygen (∑ user, (keys user).2) +
-                    leanXMSS.Model.QueryCounts.single leanXMSS.Model.QueryKind.signTarget
+                    leanXMSS.Model.QueryCounts.single leanXMSS.Model.QueryKind.targetSigningRequests
                       (List.countP (fun entry => decide (entry.fst.1 = user)) log) +
                   leanXMSS.Model.QueryCounts.single leanXMSS.Model.QueryKind.verifier verifierCalls }
 -/
@@ -565,7 +565,7 @@ fun {Seed PublicKey SecretKey Index Message Signature} [DecidableEq Index] [Deci
         leanXMSS.Model.runWithRandomPermutation
             (leanXMSS.Model.forgeryGame scheme
               adversary)}[result.won = true ∧
-      result.counts.work countingMode ≤ q ∧ result.counts leanXMSS.Model.QueryKind.signTarget ≤ maxSignings]
+      result.counts.work countingMode ≤ q ∧ result.counts leanXMSS.Model.QueryKind.targetSigningRequests ≤ maxSignings]
 -/
 #guard_msgs (whitespace := lax) in
 #print leanXMSS.Model.advantage
@@ -759,7 +759,7 @@ fun {Seed PublicKey SecretKey Index Message Signature} [DecidableEq Index] [Deci
             counts := fun kind =>
               match kind with
               | leanXMSS.Model.Quantum.QueryKind.direct => rounds
-              | leanXMSS.Model.Quantum.QueryKind.sign => List.length log }
+              | leanXMSS.Model.Quantum.QueryKind.signingRequests => List.length log }
 -/
 #guard_msgs (whitespace := lax) in
 #print leanXMSS.Model.Quantum.forgeryGame

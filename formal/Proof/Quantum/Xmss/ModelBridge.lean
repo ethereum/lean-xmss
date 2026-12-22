@@ -17,7 +17,7 @@ on each slot, proves that classical scheme calls (`generateKeys`, `sign`, `verif
 
 * `advantage_one_eq_rpmWin`: exact equality between single-user `{.direct}` advantage and
   `Parallel.rpmWin 1 (2 * P) (Parallel.widen (stopNoReuse q (translate a)))`.
-* `advantage_multi_le_rpmWin`: upper bound from `n`-user (`n ≤ N`) `{.direct, .sign}` advantage
+* `advantage_multi_le_rpmWin`: upper bound from `n`-user (`n ≤ N`) `{.direct, .signingRequests}` advantage
   to `Parallel.rpmWin N (2 * P) (Parallel.pad (Fin.castLEEmb hn) (Parallel.widen (stop q q (translate a))))`.
 -/
 
@@ -321,7 +321,7 @@ def judge (b : Fin (H + 1)) (h : Honest n) (r : Run b n) : Model.Quantum.GameRes
       entry.1.1 = r.1.1 ∧ entry.1.2.2 = r.1.2.1 ∧ entry.2 = some r.1.2.2)
   counts := fun kind ↦ match kind with
     | .direct => r.2.2
-    | .sign => r.2.1.length
+    | .signingRequests => r.2.1.length
 
 private theorem noTargetIndexReused_liftLog (b : Fin (H + 1)) (u : Fin n)
     (log : Model.Quantum.SigningLog n (Fin (2 ^ b.val)) Msg Bytes) :
@@ -525,7 +525,7 @@ private theorem event_eq (b : Fin (H + 1)) {n P : ℕ}
                     entry.1.1 = r.1.1 ∧ entry.1.2.2 = r.1.2.1 ∧ entry.2 = some r.1.2.2)
                 counts := fun kind ↦ match kind with
                   | .direct => r.2.2
-                  | .sign => r.2.1.length })
+                  | .signingRequests => r.2.1.length })
       (SubState.basis ()) E =
       (Model.Quantum.permutationRuntime P σ).evalDist₂ .instruments
         ((Model.Quantum.runAdversary (Spec.scheme b) sk (a h.pk)).map (judge b h))
@@ -561,14 +561,14 @@ theorem advantage_one_eq_rpmWin (b : Fin (H + 1)) (P q : ℕ)
       rpmWin b 1 (2 * P) (widen (stopNoReuse q (translate b a))) := by
   rw [advantage_one, rpmChoiceWinOne_eq_rpmWin]
 
-/-- Multi-user `{.direct, .sign}` advantage is bounded by `rpmChoiceWinWithin b n P q q`. -/
+/-- Multi-user `{.direct, .signingRequests}` advantage is bounded by `rpmChoiceWinWithin b n P q q`. -/
 theorem advantage_multi_le (b : Fin (H + 1)) (n P q : ℕ)
     (a : Model.Quantum.Adversary n P PK (Fin (2 ^ b.val)) Msg Bytes) :
-    Model.Quantum.advantage (Spec.scheme b) P {.direct, .sign} q a ≤
+    Model.Quantum.advantage (Spec.scheme b) P {.direct, .signingRequests} q a ≤
       rpmChoiceWinWithin b n P q q (translate b a) := by
   have heq : Model.Quantum.runWithRandomPermutation P
         (Model.Quantum.forgeryGame (Spec.scheme b) P a)
-      {r | r.won = true ∧ r.counts .direct ≤ q ∧ r.counts .sign ≤ q} =
+      {r | r.won = true ∧ r.counts .direct ≤ q ∧ r.counts .signingRequests ≤ q} =
       rpmChoiceWinWithin b n P q q (translate b a) := by
     unfold rpmChoiceWinWithin winWithin
     refine event_eq b a _ (fun h ↦ {y | Wins h y.1 ∧ y.2.1 ≤ q ∧ y.2.2 ≤ q}) fun h r ↦ ?_
@@ -578,16 +578,16 @@ theorem advantage_multi_le (b : Fin (H + 1)) (n P q : ℕ)
   unfold Model.Quantum.runWithRandomPermutation
   refine mul_le_mul' le_rfl (Finset.sum_le_sum fun _ _ ↦ measure_mono ?_)
   rintro r ⟨hw, hq⟩
-  have hwork : r.counts.work {.direct, .sign} = r.counts .direct + r.counts .sign := by
+  have hwork : r.counts.work {.direct, .signingRequests} = r.counts .direct + r.counts .signingRequests := by
     rw [Model.Quantum.QueryCounts.work, Finset.sum_pair (by decide)]
   rw [hwork] at hq
   exact ⟨hw, (Nat.le_add_right _ _).trans hq, (Nat.le_add_left _ _).trans hq⟩
 
-/-- Multi-user `{.direct, .sign}` advantage for `n ≤ N` users reduces to a `Bounded _ q q`
+/-- Multi-user `{.direct, .signingRequests}` advantage for `n ≤ N` users reduces to a `Bounded _ q q`
 adversary against `N` users at width `2 * P` with classical direction ports. -/
 theorem advantage_multi_le_rpmWin (b : Fin (H + 1)) {n N : ℕ} (hn : n ≤ N) (P q : ℕ)
     (a : Model.Quantum.Adversary n P PK (Fin (2 ^ b.val)) Msg Bytes) :
-    Model.Quantum.advantage (Spec.scheme b) P {.direct, .sign} q a ≤
+    Model.Quantum.advantage (Spec.scheme b) P {.direct, .signingRequests} q a ≤
       rpmWin b N (2 * P) (pad (Fin.castLEEmb hn) (widen (stop q q (translate b a)))) := by
   refine (advantage_multi_le b n P q a).trans ?_
   rw [rpmChoiceWinWithin_eq_rpmWin, rpmWin_pad b hn]

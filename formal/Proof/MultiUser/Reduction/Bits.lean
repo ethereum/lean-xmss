@@ -8,7 +8,7 @@ public import Proof.MultiUser.Transfer
 /-!
 # Arithmetic from the multi-user bound to 158 security bits
 
-For up to `2^40` users and `q ≥ 126` total work in `{direct, sign, verifier}`, combines
+For up to `2^40` users and `q ≥ 126` total work in `{direct, signingRequests, verifier}`, combines
 `forgeryBound n (q - 126 + 114)` and the RPM-to-ROM sponge transfer loss
 `usersCalls n (q - 126)² / 2^509` into `min 1 (...) ≤ q · 2⁻¹⁵⁸` (`harith_users40`); for one user
 with at most `2^32` signing requests and `q ≥ 126` total work in `{direct, verifier}`,

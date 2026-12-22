@@ -38,7 +38,7 @@ namespace leanXMSS.Model.Quantum
 /-- The kinds of work that the quantum game counts. -/
 inductive QueryKind where
   /-- All classical signing requests across all users, including repeats and failures. -/
-  | sign
+  | signingRequests
   /-- The adversary's quantum permutation rounds (each round evaluates `width` slots in parallel). -/
   | direct
 deriving DecidableEq
@@ -72,7 +72,7 @@ structure GameResult where
   /-- Whether the forgery verifies under the chosen user's public key, no index was requested twice
   for that user, and the signature is fresh. -/
   won : Bool
-  /-- The work of the run, for each kind; `sign` is summed over all users. -/
+  /-- The work of the run, for each kind; `signingRequests` is summed over all users. -/
   counts : QueryCounts
 
 /-- Every signing request and its answer, in order, including repeats and failed requests. -/
@@ -144,7 +144,7 @@ noncomputable def forgeryGame [DecidableEq Index] [DecidableEq Message] [Decidab
       decide (¬∃ entry ∈ log, entry.1.1 = user ∧ entry.1.2.2 = message ∧ entry.2 = some signature)
     counts := fun kind ↦ match kind with
       | .direct => rounds
-      | .sign => log.length }
+      | .signingRequests => log.length }
 
 /-- The probability that the adversary wins the game with work at most `q` in the counting mode
 `countingMode`, over a uniform random permutation and independent user seeds. -/

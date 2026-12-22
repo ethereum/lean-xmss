@@ -35,7 +35,7 @@ private theorem single (b : Fin (Spec.H + 1)) (P q : ℕ) {bound : ℝ≥0∞}
 private theorem many (b : Fin (Spec.H + 1)) (P q : ℕ) {bound : ℝ≥0∞}
     (h : ∀ a : Adversary (Rpm (2 * P)) (2 ^ 40), Bounded a q q → rpmWin b (2 ^ 40) (2 * P) a ≤ bound) :
     Model.Quantum.StronglyUnforgeable (Spec.scheme b)
-      (maxUsers := 2 ^ 40) (width := P) (countingMode := {.direct, .sign}) (q := q) bound := by
+      (maxUsers := 2 ^ 40) (width := P) (countingMode := {.direct, .signingRequests}) (q := q) bound := by
   intro n _ hu a
   refine (advantage_multi_le_rpmWin b hu P q a).trans ?_
   exact h _ (bounded_pad (Fin.castLEEmb hu) (bounded_widen (bounded_stop q q (translate b a))))
@@ -54,11 +54,11 @@ theorem qrpmUnforgeability_proof (b : Fin 33) (P q : ℕ) :
 
 theorem multiUserQrpmUnforgeability_proof (b : Fin 33) (P q : ℕ) (hP : 1 ≤ P) :
     Model.Quantum.StronglyUnforgeable (Spec.scheme b)
-      (maxUsers := 2 ^ 40) (width := P) (countingMode := {.direct, .sign}) (q := q)
+      (maxUsers := 2 ^ 40) (width := P) (countingMode := {.direct, .signingRequests}) (q := q)
       (((2187 * P * q ^ 2 + 432_000_000 * P * q : ℕ) : ℝ≥0∞) / 2 ^ 160 + 3 / 2 ^ 40) ∧
     (q ≤ 2 ^ 40 → P * q ≤ 2 ^ 109 →
       Model.Quantum.StronglyUnforgeable (Spec.scheme b)
-        (maxUsers := 2 ^ 40) (width := P) (countingMode := {.direct, .sign}) (q := q) (1 / 2)) := by
+        (maxUsers := 2 ^ 40) (width := P) (countingMode := {.direct, .signingRequests}) (q := q) (1 / 2)) := by
   constructor
   · exact many b P q (rpmWin_multi_closed b hP)
   · intro hq hw

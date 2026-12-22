@@ -37,7 +37,7 @@ theorem unforgeabilityMultiUser (b : Fin 33) :
     StronglyUnforgeable (Spec.scheme b)
       (maxUsers := 2 ^ 40)
       (maxSignings := 2 ^ 32)
-      (countingMode := {.direct, .sign, .verifier})
+      (countingMode := {.direct, .signingRequests, .verifier})
       (securityBits := 158) :=
   sorry
 
@@ -53,12 +53,12 @@ theorem qrpmUnforgeability (b : Fin 33) (P q : ℕ) :
 
 theorem multiUserQrpmUnforgeability (b : Fin 33) (P q : ℕ) (hP : 1 ≤ P) :
     Model.Quantum.StronglyUnforgeable (Spec.scheme b)
-      (maxUsers := 2 ^ 40) (width := P) (countingMode := {.direct, .sign}) (q := q)
+      (maxUsers := 2 ^ 40) (width := P) (countingMode := {.direct, .signingRequests}) (q := q)
       (((2187 * P * q ^ 2 + 432_000_000 * P * q : ℕ) : ℝ≥0∞) / 2 ^ 160 + 3 / 2 ^ 40)
     ∧
     (q ≤ 2 ^ 40 → P * q ≤ 2 ^ 109 →
       Model.Quantum.StronglyUnforgeable (Spec.scheme b)
-        (maxUsers := 2 ^ 40) (width := P) (countingMode := {.direct, .sign}) (q := q) (1 / 2)) :=
+        (maxUsers := 2 ^ 40) (width := P) (countingMode := {.direct, .signingRequests}) (q := q) (1 / 2)) :=
   sorry
 
 /-! ## Correctness -/

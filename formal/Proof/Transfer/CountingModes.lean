@@ -61,7 +61,7 @@ theorem countedRun_query_bind_inr {α : Type} (r : Index × M)
         (L, C) =
       withQueryCost permutationCallCost (scheme.sign sk r.1 r.2) >>= fun a ↦
         (simulateQ (SingleUser.countedOracles scheme sk) (k a.1)).run
-          (L ++ [⟨r, a.1⟩], C + QueryCounts.single .sign 1 + QueryCounts.single .signer a.2) := by
+          (L ++ [⟨r, a.1⟩], C + QueryCounts.single .signingRequests 1 + QueryCounts.single .signer a.2) := by
   simp [SingleUser.countedOracles]
 
 end CountedRun
@@ -73,11 +73,11 @@ theorem counts_direct_direct (C : QueryCounts) (c : ℕ) :
   simp [QueryCounts.single]
 
 theorem counts_sign_direct (C : QueryCounts) (n : ℕ) :
-    (C + QueryCounts.single .sign 1 + QueryCounts.single .signer n) .direct = C .direct := by
+    (C + QueryCounts.single .signingRequests 1 + QueryCounts.single .signer n) .direct = C .direct := by
   simp [QueryCounts.single]
 
 theorem counts_end_direct (C : QueryCounts) (a t b : ℕ) :
-    (C + QueryCounts.single .keygen a + QueryCounts.single .signTarget t +
+    (C + QueryCounts.single .keygen a + QueryCounts.single .targetSigningRequests t +
       QueryCounts.single .verifier b) .direct = C .direct := by
   simp [QueryCounts.single]
 
@@ -188,7 +188,7 @@ theorem prEvent_countedRun_le_truncate [DecidableEq Index] [DecidableEq M] [Deci
         phase_query_bind_inr, bind_assoc]
       refine prEvent_withQueryCost_bind_le σ _ _ _ _ _ fun u n ↦ ?_
       have := ih u (L ++ [⟨r, u⟩])
-        (C + QueryCounts.single .sign 1 + QueryCounts.single .signer n)
+        (C + QueryCounts.single .signingRequests 1 + QueryCounts.single .signer n)
       rw [counts_sign_direct] at this
       rw [bind_map_left]
       simp only [List.append_assoc, List.cons_append, List.nil_append] at this
@@ -211,7 +211,7 @@ noncomputable def countedTail (pk : PK) (keygenCalls : ℕ)
   withQueryCost permutationCallCost (scheme.verify pk z.1.1 z.1.2) >>= fun v ↦
     pure (v.1 && decide (SingleUser.NoIndexReused z.2.1) &&
         decide (¬∃ entry ∈ z.2.1, entry.1.2 = z.1.1 ∧ entry.2 = some z.1.2),
-      z.2.2 + QueryCounts.single .keygen keygenCalls + QueryCounts.single .signTarget z.2.1.length +
+      z.2.2 + QueryCounts.single .keygen keygenCalls + QueryCounts.single .targetSigningRequests z.2.1.length +
         QueryCounts.single .verifier v.2)
 
 /-- The proofs' game after the adversary's phase. -/
