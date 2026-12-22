@@ -1,6 +1,6 @@
 module
 
-public import Proof.Base.CacheSupport
+public import Proof.Scheme.Model
 
 section
 

@@ -1,6 +1,7 @@
 module
 
-public import Proof.ScanSigner.Ghost
+public import Proof.ScanSigner.Card
+public import Proof.Scheme.RandomOracle
 
 section
 
@@ -33,7 +34,7 @@ abbrev Position := Message × Randomness
 variable (cache : QueryCache HashSpec) (parameter : PublicParameter) (root : Digest) (leafIndex : LeafIndex)
 
 def input (y : Position) : HashInput :=
-  Concrete.CacheView.encodingInput parameter root leafIndex y
+  Concrete.encodingHashInput parameter root leafIndex y.1 y.2
 
 noncomputable def status (y : Position) : St :=
   match cache (input parameter root leafIndex y) with
@@ -72,6 +73,54 @@ open Classical in
 /-- The cached hits of the leaf index. -/
 noncomputable def V : Nat :=
   (Finset.univ.filter fun y : Position => IsHit cache parameter root leafIndex y).card
+
+private theorem bytesLE_injective (byteCount : Nat) : Function.Injective (bytesLE byteCount) := by
+  intro left right heq
+  have hbytes :
+      (fun index : Fin byteCount => UInt8.ofBitVec (left.extractLsb' (8 * index.val) 8)) =
+        (fun index : Fin byteCount => UInt8.ofBitVec (right.extractLsb' (8 * index.val) 8)) :=
+    List.ofFn_injective heq
+  apply BitVec.eq_of_getLsbD_eq
+  intro bit hbit
+  let byte : Fin byteCount := ⟨bit / 8, by omega⟩
+  have hbyte := congrFun hbytes byte
+  have hbyteBits := congrArg UInt8.toBitVec hbyte
+  have hlocal := congrArg (fun value => value.getLsbD (bit % 8)) hbyteBits
+  have hmod : bit % 8 < 8 := Nat.mod_lt bit (by omega)
+  have hposition : 8 * (bit / 8) + bit % 8 = bit := by omega
+  simpa [byte, BitVec.getLsbD_extractLsb', hmod, hposition] using hlocal
+
+private theorem bytesBE_eq_reverse (byteCount : Nat) (value : BitVec (8 * byteCount)) :
+    bytesBE byteCount value = (bytesLE byteCount value).reverse := by
+  refine List.ext_getElem (by simp [bytesBE, bytesLE]) fun i h1 h2 ↦ ?_
+  simp only [bytesBE, bytesLE, List.getElem_ofFn, List.getElem_reverse, List.length_ofFn]
+
+private theorem bytesBE_injective (byteCount : Nat) : Function.Injective (bytesBE byteCount) := by
+  intro left right heq
+  rw [bytesBE_eq_reverse, bytesBE_eq_reverse] at heq
+  exact bytesLE_injective byteCount (List.reverse_injective heq)
+
+theorem encodingHashInput_injective (parameter : PublicParameter) (root : Digest)
+    {leftLeafIndex rightLeafIndex : LeafIndex} {leftMessage rightMessage : Message}
+    {leftRandomness rightRandomness : Randomness}
+    (heq : Concrete.encodingHashInput parameter root leftLeafIndex leftMessage leftRandomness =
+      Concrete.encodingHashInput parameter root rightLeafIndex rightMessage rightRandomness) :
+    leftLeafIndex = rightLeafIndex ∧ leftMessage = rightMessage ∧
+      leftRandomness = rightRandomness := by
+  simp only [Concrete.encodingHashInput, List.append_assoc] at heq
+  obtain ⟨-, heq⟩ := List.append_inj heq rfl
+  obtain ⟨hR, heq⟩ := List.append_inj heq (by simp [bytesBE])
+  obtain ⟨-, heq⟩ := List.append_inj heq rfl
+  obtain ⟨-, heq⟩ := List.append_inj heq (by simp [bytesLE])
+  obtain ⟨-, heq⟩ := List.append_inj heq rfl
+  obtain ⟨hM, he⟩ := List.append_inj heq (by simp [bytesLE])
+  refine ⟨Fin.ext ?_, bytesLE_injective 40 hM, bytesBE_injective 20 hR⟩
+  have h := congrArg BitVec.toNat (bytesBE_injective 4 he)
+  have hl := leftLeafIndex.isLt
+  have hr := rightLeafIndex.isLt
+  simp only [lifetime, treeHeight] at hl hr
+  rw [BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hl, Nat.mod_eq_of_lt hr] at h
+  exact h
 
 end leanXMSS.Security.Partner
 end

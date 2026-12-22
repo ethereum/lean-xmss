@@ -3,7 +3,6 @@ module
 public import Proof.Transfer.OnPaths
 public import Proof.Transfer.TwoHashes
 public import Proof.Transfer.PiOnly
-public import Proof.Transfer.Linear
 
 section
 

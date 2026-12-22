@@ -1,6 +1,6 @@
 module
 
-public import Proof.ScanSigner.Selection
+public import Proof.ScanSigner.Potential
 
 section
 
@@ -140,8 +140,10 @@ noncomputable def line (m : Message) (ρ : Randomness) : St := status cache para
 /-- The digest cached at a position, `0` if none. -/
 def dig (y : Position) : Digest := ((cache (input parameter root leafIndex y)).map truncateHash).getD 0
 
-theorem input_injective : Function.Injective (input parameter root leafIndex) :=
-  Concrete.CacheView.encodingInput_injective parameter root leafIndex
+theorem input_injective : Function.Injective (input parameter root leafIndex) := by
+  rintro ⟨lm, lr⟩ ⟨rm, rr⟩ heq
+  obtain ⟨-, hm, hr⟩ := encodingHashInput_injective parameter root heq
+  exact Prod.ext hm hr
 
 variable {cache parameter root leafIndex}
 
@@ -524,6 +526,155 @@ theorem ex_Φ_le :
 end Query
 
 end leanXMSS.Security.Partner
+
+namespace leanXMSS.Security.Scan
+
+/-- The scan's successor `ρ ↦ ρ + 1`. -/
+def nextRand : Equiv.Perm Randomness := Equiv.addRight 1
+
+theorem nextRand_trial (base : Randomness) (trial : ℕ) :
+    nextRand (base + BitVec.ofNat randomnessBits trial) =
+      base + BitVec.ofNat randomnessBits (trial + 1) := by
+  simp [nextRand, BitVec.ofNat_add, add_assoc]
+
+theorem trial_ne (base : Randomness) (trial k : ℕ) (hk : 0 < k) (hk' : k < 2 ^ randomnessBits) :
+    base + BitVec.ofNat randomnessBits (trial + k) ≠ base + BitVec.ofNat randomnessBits trial := by
+  intro h
+  rw [BitVec.ofNat_add, ← add_assoc, add_eq_left] at h
+  have := congrArg BitVec.toNat h
+  simp [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hk'] at this
+  omega
+
+theorem signingAttemptLimit_le : signingAttemptLimit ≤ 2 ^ randomnessBits := by
+  unfold signingAttemptLimit randomnessBits
+  exact Nat.pow_le_pow_right (by norm_num) (by norm_num)
+
+end leanXMSS.Security.Scan
+
+namespace leanXMSS.Security.Ghost
+
+open Partner
+
+local notation "N" => ((2 ^ digestBits : ℕ) : ℝ≥0∞)
+
+theorem N_ne_zero : N ≠ 0 := by simp
+
+theorem N_ne_top : N ≠ ⊤ := ENNReal.natCast_ne_top _
+
+theorem N_mul_inv : N * N⁻¹ = 1 := ENNReal.mul_inv_cancel N_ne_zero N_ne_top
+
+theorem N_mul_N_mul_inv (a : ℝ≥0∞) : N * N * (a * N⁻¹) = N * a := by
+  rw [mul_comm a, mul_assoc, ← mul_assoc N N⁻¹ a, N_mul_inv, one_mul]
+
+theorem C_cacheQuery {parameter : PublicParameter} {root : Digest}
+    {cache : QueryCache HashSpec} {leafIndex : LeafIndex} {y : Position}
+    (hx : cache (input parameter root leafIndex y) = none) (u : HashOutput) :
+    C (cache.cacheQuery (input parameter root leafIndex y) u) parameter root leafIndex =
+      C cache parameter root leafIndex + 1 := by
+  unfold C
+  have hy : y ∉ Finset.univ.filter fun z : Position => (cache (input parameter root leafIndex z)).isSome := by
+    rw [Finset.mem_filter, hx]; simp
+  rw [← Finset.card_insert_of_notMem hy]
+  refine congrArg Finset.card (Finset.ext fun z => ?_)
+  rw [Finset.mem_insert, Finset.mem_filter, Finset.mem_filter]
+  by_cases hz : z = y
+  · subst hz
+    simp only [QueryCache.cacheQuery_self, Option.isSome_some, and_true, true_or, iff_true]
+    exact @Finset.mem_univ Position _ z
+  · rw [cacheQuery_input_of_ne y z u hz]
+    simp only [hz, false_or]
+
+theorem V_cacheQuery_nat {parameter : PublicParameter} {root : Digest}
+    {cache : QueryCache HashSpec} {leafIndex : LeafIndex} {y : Position}
+    (hx : cache (input parameter root leafIndex y) = none) (u : HashOutput) :
+    V (cache.cacheQuery (input parameter root leafIndex y) u) parameter root leafIndex =
+      V cache parameter root leafIndex + if outcome u = .hit then 1 else 0 := by
+  have h := V_cacheQuery hx u
+  split_ifs at h ⊢ <;> exact_mod_cast h
+
+/-- `landing` as a real number. -/
+noncomputable def pReal : ℝ := landing.toReal
+
+theorem landing_eq_ofReal : landing = ENNReal.ofReal pReal := (ENNReal.ofReal_toReal landing_ne_top).symm
+
+theorem pReal_eq : pReal = (TargetSum.validDigests.card : ℝ) / 2 ^ 160 := by
+  rw [pReal, landing, ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_natCast, ENNReal.toReal_natCast,
+    div_eq_mul_inv, Nat.cast_pow, Nat.cast_ofNat]
+  rfl
+
+theorem pReal_ge : 1 / 2 ^ 17 ≤ pReal := by
+  rw [pReal_eq, le_div_iff₀ (by positivity)]
+  have : (2 : ℝ) ^ 143 ≤ TargetSum.validDigests.card := by exact_mod_cast TargetSum.two_pow_143_le_validDigests_card
+  linarith
+
+theorem pReal_le : pReal ≤ 1 / 2 ^ 16 := by
+  rw [pReal_eq, div_le_iff₀ (by positivity)]
+  have : (TargetSum.validDigests.card : ℝ) ≤ 2 ^ 144 := by exact_mod_cast TargetSum.validDigests_card_le_two_pow_144
+  linarith
+
+theorem pReal_pos : 0 < pReal := lt_of_lt_of_le (by positivity) pReal_ge
+
+theorem pReal_le_one : pReal ≤ 1 := pReal_le.trans (by norm_num)
+
+theorem one_sub_landing : 1 - landing = ENNReal.ofReal (1 - pReal) := by
+  rw [landing_eq_ofReal, ENNReal.ofReal_sub _ pReal_pos.le, ENNReal.ofReal_one]
+
+theorem landing_ne_zero : landing ≠ 0 := by
+  rw [landing_eq_ofReal]; exact (ENNReal.ofReal_pos.mpr pReal_pos).ne'
+
+theorem tsum_le_add_mul_probEvent {β : Type} (mx : ProbComp β) (g : β → ℝ≥0∞) (a b : ℝ≥0∞)
+    (E : β → Prop) [DecidablePred E] (h : ∀ r ∈ support mx, g r ≤ a + b * if E r then 1 else 0) :
+    ∑' r, Pr{let x ← mx}[x = r] * g r ≤ a + b * Pr{let x ← mx}[E x] := by
+  calc ∑' r, Pr{let x ← mx}[x = r] * g r ≤ ∑' r, Pr{let x ← mx}[x = r] * (a + b * if E r then 1 else 0) := by
+        refine tsum_le_tsum fun r => ?_
+        by_cases hr : r ∈ support mx
+        · exact mul_le_mul_right (h r hr) _
+        · simp [(prEvent_eq_zero_of_not_mem_support _) hr]
+    _ = (∑' r, Pr{let x ← mx}[x = r]) * a + b * Pr{let x ← mx}[E x] := by
+        simp_rw [mul_add]
+        rw [tsum_add, ENNReal.tsum_mul_right, OracleComp.prEvent_eq_tsum_ite, ← ENNReal.tsum_mul_left]
+        congr 1
+        refine tsum_congr fun r => ?_
+        split_ifs <;> ring
+    _ ≤ a + b * Pr{let x ← mx}[E x] := by
+        gcongr
+        calc (∑' r, Pr{let x ← mx}[x = r]) * a ≤ 1 * a := by gcongr; exact (OracleComp.tsum_prEvent_le_one _)
+          _ = a := one_mul a
+
+theorem tsum_le_of_support {β : Type} (mx : ProbComp β) (g : β → ℝ≥0∞) (a : ℝ≥0∞)
+    (h : ∀ r ∈ support mx, g r ≤ a) : ∑' r, Pr{let x ← mx}[x = r] * g r ≤ a := by
+  classical
+  simpa using tsum_le_add_mul_probEvent mx g a 0 (fun _ => False) (fun r hr => by simpa using h r hr)
+
+theorem tsum_eq_of_support {β : Type} (mx : ProbComp β) (g : β → ℝ≥0∞) (a : ℝ≥0∞)
+    (h : ∀ r ∈ support mx, g r = a) : ∑' r, Pr{let x ← mx}[x = r] * g r = a :=
+  OracleComp.tsum_prEvent_mul_of_const_on_support mx h
+
+theorem W_ne_top (cache : QueryCache HashSpec) (parameter : PublicParameter) (root : Digest) (leafIndex : LeafIndex)
+    (y : Position) : W cache parameter root leafIndex y ≠ ⊤ :=
+  ENNReal.sum_ne_top.2 fun _ _ => leanXMSS.Transfer.LoopWalk.reach_ne_top _ _ _ _
+
+theorem Φ_ne_top (cache : QueryCache HashSpec) (parameter : PublicParameter) (root : Digest) (leafIndex : LeafIndex) :
+    Φ cache parameter root leafIndex ≠ ⊤ :=
+  ENNReal.sum_ne_top.2 fun y _ => by split_ifs; exacts [W_ne_top _ _ _ _ y, ENNReal.zero_ne_top]
+
+theorem momentA_le_N {Q : ℕ} (hQ : Q < 2 ^ 159) : ENNReal.ofReal (momentA pReal Q) ≤ N := by
+  have hd : digestBits = 160 := rfl
+  have hN : N = ENNReal.ofReal ((2 : ℝ) ^ digestBits) := by
+    rw [ENNReal.ofReal_pow (by norm_num), ENNReal.ofReal_ofNat, Nat.cast_pow, Nat.cast_ofNat]
+  rw [hN]
+  refine ENNReal.ofReal_le_ofReal ?_
+  rw [hd]
+  have hQ' : (Q : ℝ) ≤ 2 ^ 159 := by exact_mod_cast hQ.le
+  have hp := pReal_ge
+  have hp1 := pReal_le_one
+  have hQ0 : (0 : ℝ) ≤ Q := Nat.cast_nonneg Q
+  unfold momentA momentK
+  by_cases hsmall : (Q : ℝ) ≤ 2 ^ 159 - 2 ^ 99
+  · nlinarith
+  · nlinarith
+
+end leanXMSS.Security.Ghost
 end
 
 end

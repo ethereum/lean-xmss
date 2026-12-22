@@ -1,7 +1,7 @@
 module
 
 public import Proof.MultiUser.Reduction.LazyBound
-public import Proof.ScanSigner.PerKey
+public import Proof.ScanSigner.Step
 
 @[expose] public section
 
@@ -116,8 +116,7 @@ theorem partnerInput_eq (P : PublicParameter) (root : Digest) (e : LeafIndex)
     Security.Partner.input (toSecParam P) (toSecDigest root) (toSecLeaf e)
         (toSecMsg m, toSecRand r) =
       keccakTag ++ digestInput r P root m e := by
-  unfold Security.Partner.input Security.Concrete.CacheView.encodingInput
-    Security.Concrete.encodingHashInput digestInput
+  unfold Security.Partner.input Security.Concrete.encodingHashInput digestInput
   have h1 : bytesBE 20 (toSecRand r) = bigEndianBytes 20 r := rfl
   have h2 : bytesLE 20 (toSecParam P) = littleEndianBytes 20 P := rfl
   have h3 : bytesLE 20 (toSecDigest root) = littleEndianBytes 20 root := rfl
