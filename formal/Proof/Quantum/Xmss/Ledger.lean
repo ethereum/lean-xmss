@@ -9,14 +9,15 @@ public import Proof.Quantum.Xmss.Switch
 # The complete square-root ledger for QRPM `leanXMSS`
 
 Scalar arithmetic only. For width `P` (so `m = 2 P` classical-direction ports), depth `q`,
-user count `n ∈ {1, 2^40}`, and signing budget `s` (`2^32` single-user, `q` multi-user),
+user count `n ∈ {1, 2^40}`, and signing budget `s` (`2^32` single-user, `s ≤ 2^75` multi-user),
 write `u = 2^-160`, `x = q √P / 2^80` (`depthAmp P q`), and `y = √(P q) / 2^80` (`workAmp P q`).
 
-Whenever the closed-form bound is `< 1`, we have `P q ≤ 2^132` and (in multi-user with `1 ≤ P`)
-`q ≤ 2^75`, so the total database grade satisfies `T_ver ≤ 2^136` and `crossBound T_ver · 2^-512 ≤ 2^-220`.
+Whenever the closed-form bound is `< 1`, we have `P q ≤ 2^132` and the total database grade
+satisfies `T_ver ≤ 2^136` and `crossBound T_ver · 2^-512 ≤ 2^-220`. The multi-user signing
+budget of `2^40 * 2^32` fits the separate limit `s ≤ 2^75` at every width and depth.
 The rows of the square-root amplitude ledger are:
 
-| source | single-user (`n = 1, s = 2^32`) | multi-user (`n = 2^40, s = q ≤ 2^75`) |
+| source | single-user (`n = 1, s = 2^32`) | multi-user (`n = 2^40, s ≤ 2^75`) |
 |---|---|---|
 | `Switch` (`SHAKE256` + `PRF` + `GoodP`) | `(1/10) x + 2^-63` | `(1/10) x + 2^-40` |
 | Run 1 (`UnopenedChainHit`) Grover + static | `√289 · x + 2^-61` | `√289 · x + 2^-41` |
@@ -31,7 +32,7 @@ from `Switch` giving `27 x`) yields:
 * **Single-user**: `rpmWin^(1/2) ≤ 27 x + 12000 y + 2^-42`, hence
   `rpmWin ≤ (2187 P q^2 + 432_000_000 P q) / 2^160 + 3 / 2^84`,
   and `rpmWin ≤ 1/2` whenever `q ≤ 2^40` and `P * q ≤ 2^109`.
-* **Multi-user (`n = 2^40`, `1 ≤ P`)**: `rpmWin^(1/2) ≤ 27 x + 12000 y + 2^-20`, hence
+* **Multi-user (`n = 2^40`, `s ≤ 2^75`)**: `rpmWin^(1/2) ≤ 27 x + 12000 y + 2^-20`, hence
   `rpmWin ≤ (2187 P q^2 + 432_000_000 P q) / 2^160 + 3 / 2^40`,
   and `rpmWin ≤ 1/2` whenever `q ≤ 2^40` and `P * q ≤ 2^109`.
 -/
@@ -60,11 +61,11 @@ def depthAmp (P q : ℕ) : ℝ≥0∞ :=
 def workAmp (P q : ℕ) : ℝ≥0∞ :=
   ((P * q : ℕ) : ℝ≥0∞) ^ (2⁻¹ : ℝ) * ((2 : ℝ≥0∞) ^ 80)⁻¹
 
-/-- Closed-form polynomial upper bound for single-user QRPM (`n = 1`, `countingMode = {.direct}`). -/
+/-- Closed-form polynomial upper bound for single-user QRPM (`n = 1`, `s = 2^32`). -/
 def singleClosedBound (P q : ℕ) : ℝ≥0∞ :=
   ((2187 * P * q ^ 2 + 432_000_000 * P * q : ℕ) : ℝ≥0∞) / 2 ^ 160 + 3 / 2 ^ 84
 
-/-- Closed-form polynomial upper bound for multi-user QRPM (`n = 2^40`, `countingMode = {.direct, .signingRequests}`). -/
+/-- Closed-form polynomial upper bound for multi-user QRPM (`n = 2^40`, `s ≤ 2^75`). -/
 def multiClosedBound (P q : ℕ) : ℝ≥0∞ :=
   ((2187 * P * q ^ 2 + 432_000_000 * P * q : ℕ) : ℝ≥0∞) / 2 ^ 160 + 3 / 2 ^ 40
 
@@ -1091,7 +1092,9 @@ theorem rpmWin_multi_amp_le (b : Fin (H + 1)) {P q s : ℕ} (hPq : P * q ≤ 2 ^
             _ = (2 : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 21)⁻¹ := by ring
             _ ≤ ((2 : ℝ≥0∞) ^ 20)⁻¹ := by exact_mod_cast nat_mul_inv_two_pow_le (by norm_num) (by norm_num : 2 ≤ 2 ^ (21 - 20))
 
-/-- Squaring `27 * depthAmp + 12000 * workAmp + 2^-f` gives the closed-form polynomial bound. -/
+/-- The amplitude estimate already accounts for all signing requests up to its signing limit.
+Bounding the square of a sum by three times the sum of squares gives `3 * 27^2 = 2187`,
+`3 * 12000^2 = 432_000_000` and the additive term `3 / 2^(2*f)`. -/
 private theorem amp_sq_le_closed (P q f : ℕ) :
     (27 * depthAmp P q + 12000 * workAmp P q + ((2 : ℝ≥0∞) ^ f)⁻¹) ^ 2 ≤
       ((2187 * P * q ^ 2 + 432_000_000 * P * q : ℕ) : ℝ≥0∞) / 2 ^ 160 + 3 / 2 ^ (2 * f) := by
@@ -1151,24 +1154,26 @@ private theorem rpmWin_le_one (b : Fin (H + 1)) {n m : ℕ} (a : Adversary (Rpm 
   unfold rpmWin
   exact (avg_mono fun w ↦ winOf_le_one _ _ a).trans_eq (avg_const 1)
 
+/-- Above the work threshold, the linear term alone bounds every probability. -/
+private theorem one_le_polynomial {P q : ℕ} (h : ¬ P * q ≤ 2 ^ 132) :
+    1 ≤ ((2187 * P * q ^ 2 + 432_000_000 * P * q : ℕ) : ℝ≥0∞) / 2 ^ 160 := by
+  rw [ENNReal.le_div_iff_mul_le (Or.inl (by positivity)) (Or.inl (by finiteness)), one_mul]
+  have hge : 2 ^ 160 ≤ 2187 * P * q ^ 2 + 432_000_000 * P * q := by
+    have h1 : 2 ^ 132 ≤ P * q := by omega
+    calc 2 ^ 160 = 2 ^ 28 * 2 ^ 132 := by norm_num
+      _ ≤ 432_000_000 * (P * q) := by gcongr; norm_num
+      _ ≤ 2187 * P * q ^ 2 + 432_000_000 * P * q := by
+            rw [← Nat.mul_assoc]
+            exact Nat.le_add_left _ _
+  exact_mod_cast hge
+
 /-- **Single-user closed-form QRPM bound** for all prunings `b`, widths `P`, and depths `q`. -/
 theorem rpmWin_single_closed (b : Fin (H + 1)) (P q : ℕ) (a : Adversary (Rpm (2 * P)) 1)
     (ha : Bounded a q (2 ^ 32)) :
     rpmWin b 1 (2 * P) a ≤ singleClosedBound P q := by
   by_cases hPq : P * q ≤ 2 ^ 132
   · exact (sq_le_of_root_le (rpmWin_single_amp_le b hPq a ha)).trans (amp_sq_le_closed P q 42)
-  · refine (rpmWin_le_one b a).trans ?_
-    have hge : 2 ^ 160 ≤ 2187 * P * q ^ 2 + 432_000_000 * P * q := by
-      have h1 : 2 ^ 132 ≤ P * q := by omega
-      calc 2 ^ 160 = 2 ^ 28 * 2 ^ 132 := by norm_num
-        _ ≤ 432_000_000 * (P * q) := by gcongr; norm_num
-        _ ≤ 2187 * P * q ^ 2 + 432_000_000 * P * q := by
-              rw [show 432_000_000 * (P * q) = 432_000_000 * P * q by ring]
-              exact Nat.le_add_left _ _
-    unfold singleClosedBound
-    refine le_trans ?_ le_self_add
-    rw [ENNReal.le_div_iff_mul_le (Or.inl (by positivity)) (Or.inl (by finiteness)), one_mul]
-    exact_mod_cast hge
+  · exact (rpmWin_le_one b a).trans ((one_le_polynomial hPq).trans le_self_add)
 
 /-- **Single-user concrete `1/2` QRPM bound** at `q ≤ 2^40`, `P * q ≤ 2^109`. -/
 theorem rpmWin_single_half (b : Fin (H + 1)) {P q : ℕ} (hq : q ≤ 2 ^ 40) (hw : P * q ≤ 2 ^ 109)
@@ -1179,40 +1184,20 @@ theorem rpmWin_single_half (b : Fin (H + 1)) {P q : ℕ} (hq : q ≤ 2 ^ 40) (hw
     (add_le_add le_rfl (inv_two_pow_le (by norm_num : 20 ≤ 42)))
   exact (sq_le_of_root_le hamp).trans (amp_sq_le_half hq hw)
 
-/-- **Multi-user closed-form QRPM bound** for all prunings `b`, `n = 2^40`, `1 ≤ P`, and all budgets `q`. -/
-theorem rpmWin_multi_closed (b : Fin (H + 1)) {P q : ℕ} (hP : 1 ≤ P) (a : Adversary (Rpm (2 * P)) (2 ^ 40))
-    (ha : Bounded a q q) :
+/-- **Multi-user closed-form QRPM bound** for every width and depth with `s ≤ 2^75` signings. -/
+theorem rpmWin_multi_closed (b : Fin (H + 1)) {P q s : ℕ} (hs : s ≤ 2 ^ 75)
+    (a : Adversary (Rpm (2 * P)) (2 ^ 40)) (ha : Bounded a q s) :
     rpmWin b (2 ^ 40) (2 * P) a ≤ multiClosedBound P q := by
-  by_cases hcond : P * q ≤ 2 ^ 132 ∧ q ≤ 2 ^ 75
-  · exact (sq_le_of_root_le (rpmWin_multi_amp_le b hcond.1 hcond.2 a ha)).trans (amp_sq_le_closed P q 20)
-  · refine (rpmWin_le_one b a).trans ?_
-    have hge : 2 ^ 160 ≤ 2187 * P * q ^ 2 + 432_000_000 * P * q := by
-      by_cases hPq : P * q ≤ 2 ^ 132
-      · have hq : 2 ^ 75 < q := by omega
-        calc 2 ^ 160 ≤ 2187 * (2 ^ 75) ^ 2 := by norm_num
-          _ ≤ 2187 * (P * q ^ 2) := by
-                have h1 : (2 ^ 75) ^ 2 ≤ q ^ 2 := by gcongr
-                have h2 : q ^ 2 ≤ P * q ^ 2 := Nat.le_mul_of_pos_left _ hP
-                exact Nat.mul_le_mul_left _ (h1.trans h2)
-          _ = 2187 * P * q ^ 2 := by ring
-          _ ≤ 2187 * P * q ^ 2 + 432_000_000 * P * q := Nat.le_add_right _ _
-      · have h1 : 2 ^ 132 ≤ P * q := by omega
-        calc 2 ^ 160 = 2 ^ 28 * 2 ^ 132 := by norm_num
-          _ ≤ 432_000_000 * (P * q) := by gcongr; norm_num
-          _ ≤ 2187 * P * q ^ 2 + 432_000_000 * P * q := by
-                rw [show 432_000_000 * (P * q) = 432_000_000 * P * q by ring]
-                exact Nat.le_add_left _ _
-    unfold multiClosedBound
-    refine le_trans ?_ le_self_add
-    rw [ENNReal.le_div_iff_mul_le (Or.inl (by positivity)) (Or.inl (by finiteness)), one_mul]
-    exact_mod_cast hge
+  by_cases hPq : P * q ≤ 2 ^ 132
+  · exact (sq_le_of_root_le (rpmWin_multi_amp_le b hPq hs a ha)).trans (amp_sq_le_closed P q 20)
+  · exact (rpmWin_le_one b a).trans ((one_le_polynomial hPq).trans le_self_add)
 
-/-- **Multi-user concrete `1/2` QRPM bound** for `n = 2^40` at `q ≤ 2^40`, `P * q ≤ 2^109`. -/
-theorem rpmWin_multi_half (b : Fin (H + 1)) {P q : ℕ} (hq : q ≤ 2 ^ 40) (hw : P * q ≤ 2 ^ 109)
-    (a : Adversary (Rpm (2 * P)) (2 ^ 40)) (ha : Bounded a q q) :
+/-- **Multi-user concrete `1/2` QRPM bound** at `q ≤ 2^40`, `P * q ≤ 2^109` and `s ≤ 2^75`. -/
+theorem rpmWin_multi_half (b : Fin (H + 1)) {P q s : ℕ} (hs : s ≤ 2 ^ 75)
+    (hq : q ≤ 2 ^ 40) (hw : P * q ≤ 2 ^ 109)
+    (a : Adversary (Rpm (2 * P)) (2 ^ 40)) (ha : Bounded a q s) :
     rpmWin b (2 ^ 40) (2 * P) a ≤ 1 / 2 := by
   have hPq : P * q ≤ 2 ^ 132 := hw.trans (by norm_num)
-  have hs : q ≤ 2 ^ 75 := hq.trans (by norm_num)
   exact (sq_le_of_root_le (rpmWin_multi_amp_le b hPq hs a ha)).trans (amp_sq_le_half hq hw)
 
 end

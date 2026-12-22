@@ -22,46 +22,49 @@ open leanXMSS.QuantumGame leanXMSS.QuantumGame.Parallel
 open leanXMSS.QuantumGame.ModelBridge leanXMSS.QuantumGame.Xmss.Ledger
 open scoped ENNReal
 
-private theorem single (b : Fin (Spec.H + 1)) (P q : ℕ) {bound : ℝ≥0∞}
-    (h : ∀ a : Adversary (Rpm (2 * P)) 1, Bounded a q (2 ^ 32) → rpmWin b 1 (2 * P) a ≤ bound) :
-    Model.Quantum.StronglyUnforgeable (Spec.scheme b)
-      (maxUsers := 1) (width := P) (countingMode := {.direct}) (q := q) bound := by
-  intro n hn hu
-  obtain rfl := Nat.le_antisymm hu hn
-  intro a
-  rw [advantage_one_eq_rpmWin]
-  exact h _ (bounded_widen (bounded_stopNoReuse q (translate b a)))
-
-private theorem many (b : Fin (Spec.H + 1)) (P q : ℕ) {bound : ℝ≥0∞}
-    (h : ∀ a : Adversary (Rpm (2 * P)) (2 ^ 40), Bounded a q q → rpmWin b (2 ^ 40) (2 * P) a ≤ bound) :
-    Model.Quantum.StronglyUnforgeable (Spec.scheme b)
-      (maxUsers := 2 ^ 40) (width := P) (countingMode := {.direct, .signingRequests}) (q := q) bound := by
+/-- Stop at depth `d` and `s` signing requests, widen the direction ports and pad to `N` users.
+The same reduction applies to the single-user and multi-user estimates. -/
+private theorem of_rpmWin (b : Fin (Spec.H + 1)) (N P d s : ℕ) {bound : ℝ≥0∞}
+    (h : ∀ a : Adversary (Rpm (2 * P)) N, Bounded a d s → rpmWin b N (2 * P) a ≤ bound) :
+    Model.Quantum.StronglyUnforgeable (Spec.scheme b) N P d {.signingRequests} s bound := by
   intro n _ hu a
-  refine (advantage_multi_le_rpmWin b hu P q a).trans ?_
-  exact h _ (bounded_pad (Fin.castLEEmb hu) (bounded_widen (bounded_stop q q (translate b a))))
+  rw [advantage_eq, rpmChoiceWinWithin_eq_rpmWin, rpmWin_pad b hu]
+  exact h _ (bounded_pad (Fin.castLEEmb hu) (bounded_widen (bounded_stop d s (translate b a))))
 
-theorem qrpmUnforgeability_proof (b : Fin 33) (P q : ℕ) :
+theorem qrpmUnforgeability_proof (b : Fin 33) (P d : ℕ) :
+    let maxSignings := 2 ^ 32
     Model.Quantum.StronglyUnforgeable (Spec.scheme b)
-      (maxUsers := 1) (width := P) (countingMode := {.direct}) (q := q)
-      (((2187 * P * q ^ 2 + 432_000_000 * P * q : ℕ) : ℝ≥0∞) / 2 ^ 160 + 3 / 2 ^ 84) ∧
-    (q ≤ 2 ^ 40 → P * q ≤ 2 ^ 109 →
+      (maxUsers := 1) (width := P) (depth := d)
+      (countingMode := {.signingRequests}) (q := maxSignings)
+      (((2187 * P * d ^ 2 + 432_000_000 * P * d : ℕ) : ℝ≥0∞) / 2 ^ 160 + 3 / 2 ^ 84)
+    ∧
+    (d ≤ 2 ^ 40 → P * d ≤ 2 ^ 109 →
       Model.Quantum.StronglyUnforgeable (Spec.scheme b)
-        (maxUsers := 1) (width := P) (countingMode := {.direct}) (q := q) (1 / 2)) := by
+        (maxUsers := 1) (width := P) (depth := d)
+        (countingMode := {.signingRequests}) (q := maxSignings) (1 / 2)) := by
+  intro maxSignings
   constructor
-  · exact single b P q (rpmWin_single_closed b P q)
-  · intro hq hw
-    exact single b P q (rpmWin_single_half b hq hw)
+  · exact of_rpmWin b 1 P d maxSignings (rpmWin_single_closed b P d)
+  · intro hd hw
+    exact of_rpmWin b 1 P d maxSignings (rpmWin_single_half b hd hw)
 
-theorem multiUserQrpmUnforgeability_proof (b : Fin 33) (P q : ℕ) (hP : 1 ≤ P) :
+theorem multiUserQrpmUnforgeability_proof (b : Fin 33) (P d : ℕ) :
+    let maxUsers := 2 ^ 40
+    let maxSignings := 2 ^ 32
     Model.Quantum.StronglyUnforgeable (Spec.scheme b)
-      (maxUsers := 2 ^ 40) (width := P) (countingMode := {.direct, .signingRequests}) (q := q)
-      (((2187 * P * q ^ 2 + 432_000_000 * P * q : ℕ) : ℝ≥0∞) / 2 ^ 160 + 3 / 2 ^ 40) ∧
-    (q ≤ 2 ^ 40 → P * q ≤ 2 ^ 109 →
+      (maxUsers := maxUsers) (width := P) (depth := d)
+      (countingMode := {.signingRequests}) (q := maxUsers * maxSignings)
+      (((2187 * P * d ^ 2 + 432_000_000 * P * d : ℕ) : ℝ≥0∞) / 2 ^ 160 + 3 / 2 ^ 40)
+    ∧
+    (d ≤ 2 ^ 40 → P * d ≤ 2 ^ 109 →
       Model.Quantum.StronglyUnforgeable (Spec.scheme b)
-        (maxUsers := 2 ^ 40) (width := P) (countingMode := {.direct, .signingRequests}) (q := q) (1 / 2)) := by
+        (maxUsers := maxUsers) (width := P) (depth := d)
+        (countingMode := {.signingRequests}) (q := maxUsers * maxSignings) (1 / 2)) := by
+  intro maxUsers maxSignings
+  have hs : maxUsers * maxSignings ≤ 2 ^ 75 := by norm_num [maxUsers, maxSignings]
   constructor
-  · exact many b P q (rpmWin_multi_closed b hP)
-  · intro hq hw
-    exact many b P q (rpmWin_multi_half b hq hw)
+  · exact of_rpmWin b maxUsers P d (maxUsers * maxSignings) (rpmWin_multi_closed b hs)
+  · intro hd hw
+    exact of_rpmWin b maxUsers P d (maxUsers * maxSignings) (rpmWin_multi_half b hs hd hw)
 
 end leanXMSS.Proof.Quantum

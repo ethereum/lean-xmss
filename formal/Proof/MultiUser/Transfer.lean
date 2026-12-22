@@ -225,7 +225,8 @@ theorem stronglyUnforgeable_signMode_of_muRom_accept {maxUsers maxSignings bits 
     (harith : ∀ n, 1 ≤ n → n ≤ maxUsers → ∀ q, 126 ≤ q →
       min 1 (ε n (q - 126) + ((usersCalls n (q - 126) : ℕ) : ℝ≥0∞) ^ 2 / 2 ^ 509) ≤
         (q : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ ^ bits) :
-    Model.StronglyUnforgeable (Spec.scheme b) maxUsers maxSignings {.direct, .signingRequests, .verifier} bits := by
+    Model.StronglyUnforgeable (Spec.scheme b) maxUsers maxSignings
+      {.direct, .signingRequests, .verifier} bits := by
   intro n hn1 hn2 q _ adversary
   unfold advantage
   by_cases hq : 126 ≤ q
@@ -259,35 +260,6 @@ section OneUser
 
 variable {Seed PK SK Index M Sig : Type} [DecidableEq Index] [DecidableEq M] [DecidableEq Sig]
 
-/-- The counted run adds one `signingRequests` for each entry it adds to the transcript, and no
-`targetSigningRequests`. -/
-theorem usersRun_sign_add_length (scheme : SignatureScheme Seed PK SK Index M Sig) {n : ℕ}
-    (secretKeys : Fin n → SK) {α : Type}
-    (oa : OracleComp (RandomPermutationOracles + SigningOracle n Index M Sig) α)
-    (L : QueryLog (SigningOracle n Index M Sig)) (C : QueryCounts)
-    (z : α × (QueryLog (SigningOracle n Index M Sig) × QueryCounts))
-    (hz : z ∈ support ((simulateQ (countedOracles scheme secretKeys) oa).run (L, C))) :
-    z.2.2 .signingRequests + L.length = C .signingRequests + z.2.1.length ∧ z.2.2 .targetSigningRequests = C .targetSigningRequests := by
-  induction oa using OracleComp.inductionOn generalizing L C with
-  | pure a =>
-    simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-    subst hz
-    exact ⟨rfl, rfl⟩
-  | query_bind t k ih =>
-    rcases t with t | ⟨u, idx, m⟩
-    · rw [usersRun_query_bind_inl, mem_support_bind_iff] at hz
-      obtain ⟨a, -, hz⟩ := hz
-      obtain ⟨h1, h2⟩ := ih a _ _ hz
-      rw [counts_direct_signingRequests] at h1
-      refine ⟨h1, h2.trans ?_⟩
-      simp [QueryCounts.single]
-    · rw [usersRun_query_bind_inr, mem_support_bind_iff] at hz
-      obtain ⟨a, -, hz⟩ := hz
-      obtain ⟨h1, h2⟩ := ih a.1 _ _ hz
-      rw [counts_sign_signingRequests, List.length_append, List.length_singleton] at h1
-      refine ⟨by omega, h2.trans ?_⟩
-      simp [QueryCounts.single]
-
 /-- With one user, every signing request is for the user of the forgery: a run of the statement's
 game counts as many of each. -/
 theorem signingRequests_eq_targetSigningRequests_one (scheme : SignatureScheme Seed PK SK Index M Sig)
@@ -300,7 +272,7 @@ theorem signingRequests_eq_targetSigningRequests_one (scheme : SignatureScheme S
   simp only [usersGame, usersTail, support_bind, support_pure, Set.mem_iUnion,
     Set.mem_singleton_iff] at hr'
   obtain ⟨keys, -, z, hz, v, -, rfl⟩ := hr'
-  obtain ⟨h, h'⟩ := usersRun_sign_add_length scheme _ _ [] 0 z hz
+  obtain ⟨h, h', _⟩ := usersRun_counts scheme _ _ [] 0 z hz
   have hall : z.2.1.countP (fun entry ↦ entry.1.1 = z.1.1) = z.2.1.length :=
     List.countP_eq_length.mpr fun entry _ ↦ by simp [Fin.fin_one_eq_zero entry.1.1,
       Fin.fin_one_eq_zero z.1.1]

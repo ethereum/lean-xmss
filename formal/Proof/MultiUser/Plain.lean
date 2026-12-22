@@ -207,7 +207,8 @@ theorem counts_direct_signingRequests (C : QueryCounts) (c : ℕ) :
   simp [QueryCounts.single]
 
 theorem counts_sign_signingRequests (C : QueryCounts) (n : ℕ) :
-    (C + QueryCounts.single .signingRequests 1 + QueryCounts.single .signer n) .signingRequests = C .signingRequests + 1 := by
+    (C + QueryCounts.single .signingRequests 1 + QueryCounts.single .signer n) .signingRequests =
+      C .signingRequests + 1 := by
   simp [QueryCounts.single]
 
 theorem counts_end_signingRequests (C : QueryCounts) (a t b : ℕ) :
@@ -261,7 +262,8 @@ theorem prEvent_usersRun_le_truncateTwo {n : ℕ} (secretKeys : Fin n → SK) {�
         ((simulateQ (countedOracles scheme secretKeys) oa).run (L, C) >>= F)}[P y] ≤
       Pr{let y ← simulateQ (permutationImpl σ)
           (phase (fun req : Fin n × Index × M ↦ scheme.sign (secretKeys req.1) req.2.1 req.2.2)
-            (truncateTwo oa (q₁ - C .direct) (q₂ - C .signingRequests)) >>= fun z ↦ G (z.1, L ++ z.2))}[Q y] := by
+            (truncateTwo oa (q₁ - C .direct) (q₂ - C .signingRequests)) >>=
+            fun z ↦ G (z.1, L ++ z.2))}[Q y] := by
   induction oa using OracleComp.inductionOn generalizing L C with
   | pure a =>
     by_cases hC : C .direct ≤ q₁ ∧ C .signingRequests ≤ q₂

@@ -34,15 +34,15 @@ namespace leanXMSS.Model
 
 /-- The kinds of work that the game counts. -/
 inductive QueryKind where
-  /-- `q_S`: the adversary's signing requests, for all users. -/
+  /-- `q_S`: signing requests across all users. -/
   | signingRequests
-  /-- `q_Target`: the adversary's signing requests for the user of its forgery. -/
+  /-- `q_Target`: signing requests for the user of the forgery. -/
   | targetSigningRequests
   /-- `q_H`: the adversary's own calls of `π` and `π⁻¹`. -/
   | direct
   /-- `q_Gen`: the calls of `π` of key generation, for all users. -/
   | keygen
-  /-- `q_Sign`: the calls of `π` of the signer, over all signing requests. -/
+  /-- `q_Sign`: the calls to `π` made by all signers across all signing requests. -/
   | signer
   /-- `q_Verify`: the calls of `π` of the verification of the adversary's output. -/
   | verifier
@@ -82,15 +82,16 @@ abbrev NoIndexReused [DecidableEq Index] {numUsers : ℕ} (user : Fin numUsers)
 structure GameResult where
   /-- Whether the adversary wins. -/
   won : Bool
-  /-- The work of the run, for each kind; `signingRequests`, `keygen` and `signer` are summed over the users,
-  and `targetSigningRequests` counts the signing requests for the user of the forgery only. -/
+  /-- The work of the run by kind. `signingRequests`, `keygen` and `signer` sum over all users.
+  `targetSigningRequests` counts only requests for the user of the forgery. -/
   counts : QueryCounts
 
-/-- The adversary's oracles in the game, with the transcript of the signing oracle and the counts as
-state. A coin or a call of `π` or `π⁻¹` is passed on, a call counted as `direct`. A signing request
-for a user is counted as `signingRequests` and answered by the signer with that user's secret key at the
-requested index, whose calls of `π` are counted as `signer`; the user, the index, the message and
-the answer are added to the transcript. -/
+/-- The adversary's oracles, with the signing transcript and counts as state.
+
+- Pass on coin queries and calls to `π` or `π⁻¹`, counting the latter as `direct`.
+- Count each signing request once in `signingRequests`. Run the signer at the requested index
+  under the requested user's key and count its calls to `π` in `signer`.
+- Record the user, index, message and answer, including a failed signing attempt. -/
 noncomputable def countedOracles {numUsers : ℕ}
     (scheme : SignatureScheme Seed PublicKey SecretKey Index Message Signature)
     (secretKeys : Fin numUsers → SecretKey) :
@@ -108,8 +109,7 @@ noncomputable def countedOracles {numUsers : ℕ}
       -- sign the message at the index with the user's secret key, counting the signer's calls of `π`
       let (answer, calls) ←
         liftM (withQueryCost permutationCallCost (scheme.sign (secretKeys user) index message))
-      -- add the user, the index, the message and the answer to the transcript; count one `signingRequests` and
-      -- the signer's calls
+      -- Log the answer and count the request separately from the signer's calls.
       modify fun state ↦ (state.1 ++ [⟨(user, index, message), answer⟩],
         state.2 + QueryCounts.single .signingRequests 1 + QueryCounts.single .signer calls)
       -- answer the adversary
@@ -153,9 +153,15 @@ noncomputable def forgeryGame [DecidableEq Index] [DecidableEq Message] [Decidab
       QueryCounts.single .targetSigningRequests (log.countP fun entry ↦ entry.1.1 = user) +
       QueryCounts.single .verifier verifierCalls }
 
-/-- The probability that the adversary wins the game with work at most `q` in the counting mode
-`countingMode` and with at most `maxSignings` signing requests for the user of the forgery, over the
-seeds, the adversary's coins and the random permutation. -/
+/-- The advantage in the random permutation model (RPM).
+
+The adversary must win within both limits.
+- Work in `countingMode` is at most `q`. Only the kinds in `countingMode` contribute to this sum.
+- The user of the forgery receives at most `maxSignings` signing requests. This limit applies
+  only to that user.
+
+The probability is over the independent seeds, the adversary's coins and a uniformly random
+permutation `π` unknown to the adversary in advance. -/
 noncomputable def advantage [DecidableEq Index] [DecidableEq Message] [DecidableEq Signature]
     {numUsers : ℕ}
     (scheme : SignatureScheme Seed PublicKey SecretKey Index Message Signature)
@@ -165,13 +171,13 @@ noncomputable def advantage [DecidableEq Index] [DecidableEq Message] [Decidable
     result.won = true ∧ result.counts.work countingMode ≤ q ∧
       result.counts .targetSigningRequests ≤ maxSignings]
 
-/-- `securityBits` bits of SUF-CMA security for up to `maxUsers` users, up to `maxSignings`
-signatures of the user of the forgery, in the counting mode `countingMode`: for every number of
-users from 1 to `maxUsers`, every adversary and every `q ≥ 1`, the probability that the adversary
-wins with work at most `q` in `countingMode` and with at most `maxSignings` signing requests for the
-user of the forgery is at most `q · 2^-securityBits`. `maxSignings` does not limit the signing
-requests for the other users. Work of a kind outside `countingMode` is not charged to `q`. With
-`maxUsers = 0` there is no number of users to bound, and every scheme satisfies the definition. -/
+/-- `securityBits` bits of SUF-CMA security in the random permutation model (RPM).
+
+For every number of users from 1 to `maxUsers`, every adversary and every `q ≥ 1`, the adversary's
+`advantage` with limits `q` (in `countingMode`) and `maxSignings` is at most `q · 2^-securityBits`.
+
+- With `maxUsers = 0` the definition holds vacuously.
+- The probability averages over the choice of `π`. The adversary's local computation is unrestricted. -/
 def StronglyUnforgeable [DecidableEq Index] [DecidableEq Message] [DecidableEq Signature]
     (scheme : SignatureScheme Seed PublicKey SecretKey Index Message Signature)
     (maxUsers : ℕ) (maxSignings : ℕ) (countingMode : Finset QueryKind)
