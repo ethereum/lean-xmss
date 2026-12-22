@@ -32,7 +32,7 @@ info: leanXMSS.qrpmUnforgeability : ∀ (b : Fin @H1@) (P d : ℕ),
   have maxSignings := 2 ^ 32;
   leanXMSS.Model.Quantum.StronglyUnforgeable (leanXMSS.Spec.scheme b) 1 P d
       {leanXMSS.Model.Quantum.QueryKind.signingRequests} maxSignings
-      (↑(2187 * P * d ^ 2 + 432000000 * P * d) / 2 ^ 160 + 3 / 2 ^ 84) ∧
+      (↑(1560 * P * d ^ 2 + 288000000 * P * d) / 2 ^ 160 + 1 / 2 ^ 84) ∧
     (d ≤ 2 ^ 40 →
       P * d ≤ 2 ^ 109 →
         leanXMSS.Model.Quantum.StronglyUnforgeable (leanXMSS.Spec.scheme b) 1 P d
@@ -47,7 +47,7 @@ info: leanXMSS.multiUserQrpmUnforgeability : ∀ (b : Fin @H1@) (P d : ℕ),
   have maxSignings := 2 ^ 32;
   leanXMSS.Model.Quantum.StronglyUnforgeable (leanXMSS.Spec.scheme b) maxUsers P d
       {leanXMSS.Model.Quantum.QueryKind.signingRequests} (maxUsers * maxSignings)
-      (↑(2187 * P * d ^ 2 + 432000000 * P * d) / 2 ^ 160 + 3 / 2 ^ 40) ∧
+      (↑(1560 * P * d ^ 2 + 288000000 * P * d) / 2 ^ 160 + 1 / 2 ^ 44) ∧
     (d ≤ 2 ^ 40 →
       P * d ≤ 2 ^ 109 →
         leanXMSS.Model.Quantum.StronglyUnforgeable (leanXMSS.Spec.scheme b) maxUsers P d

@@ -9,32 +9,33 @@ public import Proof.Quantum.Xmss.Switch
 # The complete square-root ledger for QRPM `leanXMSS`
 
 Scalar arithmetic only. For width `P` (so `m = 2 P` classical-direction ports), depth `q`,
-user count `n ∈ {1, 2^40}`, and signing budget `s` (`2^32` single-user, `s ≤ 2^75` multi-user),
+user count `n ∈ {1, 2^40}`, and signing budget `s` (`2^32` single-user, `s ≤ 2^72` multi-user),
 write `u = 2^-160`, `x = q √P / 2^80` (`depthAmp P q`), and `y = √(P q) / 2^80` (`workAmp P q`).
 
 Whenever the closed-form bound is `< 1`, we have `P q ≤ 2^132` and the total database grade
 satisfies `T_ver ≤ 2^136` and `crossBound T_ver · 2^-512 ≤ 2^-220`. The multi-user signing
-budget of `2^40 * 2^32` fits the separate limit `s ≤ 2^75` at every width and depth.
-The rows of the square-root amplitude ledger are:
+budget is `2^40 * 2^32`. The switch and database estimates allow up to `2^75` requests.
+The codeword and signing-try terms use the actual budget.
 
-| source | single-user (`n = 1, s = 2^32`) | multi-user (`n = 2^40, s ≤ 2^75`) |
+| Source | Single-user (`n = 1, s = 2^32`) | Multi-user (`n = 2^40, s ≤ 2^72`) |
 |---|---|---|
-| `Switch` (`SHAKE256` + `PRF` + `GoodP`) | `(1/10) x + 2^-63` | `(1/10) x + 2^-40` |
-| Run 1 (`UnopenedChainHit`) Grover + static | `√289 · x + 2^-61` | `√289 · x + 2^-41` |
+| `Switch` (`SHAKE256` + `PRF` + `GoodP`) | `2^-10 x + 2^-60` | `2^-10 x + 2^-38` |
+| Run 1 (`UnopenedChainHit`) Grover + static | `√289 · x + 2^-60` | `√289 · x + 2^-40` |
 | Run 2 (`¬UnopenedChainHit`) Grover + static | `√433 · x + 2^-58` | `√433 · x + 2^-38` |
-| Run 2 `verSuffix` (`verErr`) | `2^-69` | `2^-69` |
-| Run 2 `WindowCuts` (`clear` + `k'` + `h` + `codeWords`) | `12000 y + 2^-43 + 2^-48` | `12000 y + 2^-21 + 2^-28` |
-| Run 2 `cleanTry` (`s · L` signing tries) | `2^-51` | `2^-30` |
+| Run 1 leaf and signing terms | `2^-75 + 2^-150` | `2^-75 + 2^-150` |
+| Run 2 verification and collision terms | `2^-68 + 2 · 2^-130` | `2^-68 + 2 · 2^-130` |
+| Run 2 `WindowCuts` | `11610 y + 7 · 2^-47 + 2^-48` | `11610 y + 7 · 2^-27 + 2^-28` |
+| Run 2 `cleanTry` | `2^-51` | `2^-31` |
 
-Combining the two Grover terms under the square root (`√(289 + 433) = √722 ≤ 269/10`, plus `1/10`
-from `Switch` giving `27 x`) yields:
+The depth coefficient is `√(289 + 433) + 2^-10 ≤ 27`. The work coefficient is the sum
+of `10600` for signing tries and `1010` for codewords. Weighting the squares gives
 
-* **Single-user**: `rpmWin^(1/2) ≤ 27 x + 12000 y + 2^-42`, hence
-  `rpmWin ≤ (2187 P q^2 + 432_000_000 P q) / 2^160 + 3 / 2^84`,
-  and `rpmWin ≤ 1/2` whenever `q ≤ 2^40` and `P * q ≤ 2^109`.
-* **Multi-user (`n = 2^40`, `s ≤ 2^75`)**: `rpmWin^(1/2) ≤ 27 x + 12000 y + 2^-20`, hence
-  `rpmWin ≤ (2187 P q^2 + 432_000_000 P q) / 2^160 + 3 / 2^40`,
-  and `rpmWin ≤ 1/2` whenever `q ≤ 2^40` and `P * q ≤ 2^109`.
+* **Single-user** `rpmWin^(1/2) ≤ 27 x + 11610 y + 2^-44` and
+  `rpmWin ≤ (1560 P q^2 + 288_000_000 P q) / 2^160 + 1 / 2^84`.
+* **Multi-user** `rpmWin^(1/2) ≤ 27 x + 11610 y + 2^-24` and
+  `rpmWin ≤ (1560 P q^2 + 288_000_000 P q) / 2^160 + 1 / 2^44`.
+
+Both amplitude bounds give `rpmWin ≤ 1/2` whenever `q ≤ 2^40` and `P * q ≤ 2^109`.
 -/
 
 open scoped ENNReal
@@ -63,11 +64,11 @@ def workAmp (P q : ℕ) : ℝ≥0∞ :=
 
 /-- Closed-form polynomial upper bound for single-user QRPM (`n = 1`, `s = 2^32`). -/
 def singleClosedBound (P q : ℕ) : ℝ≥0∞ :=
-  ((2187 * P * q ^ 2 + 432_000_000 * P * q : ℕ) : ℝ≥0∞) / 2 ^ 160 + 3 / 2 ^ 84
+  ((1560 * P * q ^ 2 + 288_000_000 * P * q : ℕ) : ℝ≥0∞) / 2 ^ 160 + 1 / 2 ^ 84
 
-/-- Closed-form polynomial upper bound for multi-user QRPM (`n = 2^40`, `s ≤ 2^75`). -/
+/-- Closed-form polynomial upper bound for multi-user QRPM (`n = 2^40`, `s ≤ 2^72`). -/
 def multiClosedBound (P q : ℕ) : ℝ≥0∞ :=
-  ((2187 * P * q ^ 2 + 432_000_000 * P * q : ℕ) : ℝ≥0∞) / 2 ^ 160 + 3 / 2 ^ 40
+  ((1560 * P * q ^ 2 + 288_000_000 * P * q : ℕ) : ℝ≥0∞) / 2 ^ 160 + 1 / 2 ^ 44
 
 private theorem root_mul (a b : ℝ≥0∞) :
     (a * b) ^ (2⁻¹ : ℝ) = a ^ (2⁻¹ : ℝ) * b ^ (2⁻¹ : ℝ) :=
@@ -115,32 +116,6 @@ private theorem root_sq_add_sq_shift (a₁ b₁ a₂ b₂ : ℝ≥0∞) :
     _ ≤ r ^ 2 + 2 * r * (b₁ + b₂) + (b₁ ^ 2 + b₂ ^ 2 + 2 * b₁ * b₂) := by
           rw [hrsq]; exact add_le_add (add_le_add le_rfl h1) le_self_add
     _ = (r + b₁ + b₂) ^ 2 := by ring
-
-private theorem two_mul_le_sq_add_sq (a b : ℝ≥0∞) : 2 * a * b ≤ a ^ 2 + b ^ 2 := by
-  rcases eq_or_ne a ⊤ with rfl | ha
-  · rcases eq_or_ne b 0 with rfl | hb
-    · simp
-    · simp [hb, sq]
-  · rcases eq_or_ne b ⊤ with rfl | hb
-    · rcases eq_or_ne a 0 with rfl | ha0
-      · simp
-      · simp [ha0, sq]
-    · lift a to NNReal using ha
-      lift b to NNReal using hb
-      norm_cast
-      rw [← NNReal.coe_le_coe]
-      push_cast
-      nlinarith [sq_nonneg ((a : ℝ) - (b : ℝ))]
-
-private theorem add_three_sq_le (a b c : ℝ≥0∞) :
-    (a + b + c) ^ 2 ≤ 3 * a ^ 2 + 3 * b ^ 2 + 3 * c ^ 2 := by
-  have hab := two_mul_le_sq_add_sq a b
-  have hbc := two_mul_le_sq_add_sq b c
-  have hac := two_mul_le_sq_add_sq a c
-  calc (a + b + c) ^ 2
-      = (a ^ 2 + b ^ 2 + c ^ 2) + (2 * a * b) + (2 * b * c) + (2 * a * c) := by ring
-    _ ≤ (a ^ 2 + b ^ 2 + c ^ 2) + (a ^ 2 + b ^ 2) + (b ^ 2 + c ^ 2) + (a ^ 2 + c ^ 2) := by gcongr
-    _ = 3 * a ^ 2 + 3 * b ^ 2 + 3 * c ^ 2 := by ring
 
 private theorem inv_two_pow_le {a b : ℕ} (h : b ≤ a) :
     ((2 : ℝ≥0∞) ^ a)⁻¹ ≤ ((2 : ℝ≥0∞) ^ b)⁻¹ :=
@@ -203,13 +178,27 @@ private theorem crossBound_le_pow {T e : ℕ} (hT : T ≤ 2 ^ e) :
 private theorem ennreal_div_pow (a b : ℝ≥0∞) (n : ℕ) : (a / b) ^ n = a ^ n / b ^ n := by
   rw [div_eq_mul_inv, mul_pow, ← ENNReal.inv_pow, ← div_eq_mul_inv]
 
-private theorem two_pow_143_le_codeWords : 2 ^ 143 ≤ Spec.Gen.codeWords := by
-  unfold Spec.Gen.codeWords; norm_num
-
+/-- Express the inverse codeword count in the same units as the 160-bit digest loss. -/
 private theorem inv_codeWords_le :
-    (Spec.Gen.codeWords : ℝ≥0∞)⁻¹ ≤ ((2 : ℝ≥0∞) ^ 143)⁻¹ := by
-  refine ENNReal.inv_le_inv.mpr ?_
-  exact_mod_cast two_pow_143_le_codeWords
+    (Spec.Gen.codeWords : ℝ≥0∞)⁻¹ ≤ 85_000 * ((2 : ℝ≥0∞) ^ 160)⁻¹ := by
+  rw [← one_div, ← div_eq_mul_inv]
+  refine (ENNReal.div_le_iff_le_mul (Or.inl ?_) (Or.inl (by norm_num))).mpr ?_
+  · norm_num [Spec.Gen.codeWords]
+  rw [← ENNReal.mul_div_right_comm]
+  refine (ENNReal.le_div_iff_mul_le (Or.inl (by positivity)) (Or.inl (by norm_num))).mpr ?_
+  norm_num [Spec.Gen.codeWords]
+
+private theorem codeWords_loss_le {n s f : ℕ}
+    (h : ((n * (254 * 2 ^ H) + s * Spec.Gen.triesBound) * 85_000 + s) * 2 ^ (2 * f) ≤ 7 ^ 2 * 2 ^ 160) :
+    (((n * (254 * 2 ^ H) : ℕ) : ℝ≥0∞) + ((s * Spec.Gen.triesBound : ℕ) : ℝ≥0∞)) *
+      (Spec.Gen.codeWords : ℝ≥0∞)⁻¹ + (s : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹ ≤
+      (7 * ((2 : ℝ≥0∞) ^ f)⁻¹) ^ 2 := by
+  refine (add_le_add (mul_le_mul_right inv_codeWords_le _) le_rfl).trans ?_
+  rw [mul_pow, inv_two_pow_sq, ← mul_assoc, ← add_mul, ← div_eq_mul_inv, ← div_eq_mul_inv]
+  refine (ENNReal.div_le_iff_le_mul (Or.inl (by positivity)) (Or.inl (by norm_num))).mpr ?_
+  rw [← ENNReal.mul_div_right_comm]
+  refine (ENNReal.le_div_iff_mul_le (Or.inl (by positivity)) (Or.inl (by finiteness))).mpr ?_
+  exact_mod_cast h
 
 private theorem triesBound_le_two_pow_24 : Spec.Gen.triesBound ≤ 2 ^ 24 := by
   unfold Spec.Gen.triesBound; norm_num
@@ -340,7 +329,7 @@ private theorem p1Loss_single_le (P q : ℕ) :
               _ ≤ ((2 : ℝ≥0∞) ^ 60)⁻¹ := by
                     exact_mod_cast nat_mul_inv_two_pow_le (by norm_num) (by norm_num : 5 ≤ 2 ^ (63 - 60))
 
-/-- `p1Loss` bound for multi-user (`n = 2^40`, `s ≤ 2^75`). -/
+/-- `p1Loss` bound for multi-user (`n = 2^40`, `s ≤ 2^72`). -/
 private theorem p1Loss_multi_le {s : ℕ} (hs : s ≤ 2 ^ 75) (P q : ℕ) :
     p1Loss (2 ^ 40) (2 * P) q s ≤
       ((2 : ℝ≥0∞) ^ 10)⁻¹ * depthAmp P q + ((2 : ℝ≥0∞) ^ 38)⁻¹ := by
@@ -610,11 +599,11 @@ private theorem run1_grover_le {n P q : ℕ} (hn : n ≤ 2 ^ 40) :
     _ = 289 * (((P * q ^ 2 : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹) := by
           rw [h288c]; ring
 
-/-- `P * q` work piece of `run2Amp`: `√(12 L P q / 2^160) + √(12 P q / codeWords) ≤ 12000 * workAmp P q`. -/
+/-- `P * q` work piece of `run2Amp`: `√(12 L P q / 2^160) + √(12 P q / codeWords) ≤ 11610 * workAmp P q`. -/
 private theorem work_pieces_le (P q : ℕ) :
     ((Spec.Gen.triesBound : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹ * ((6 * (2 * P) * q : ℕ) : ℝ≥0∞)) ^ (2⁻¹ : ℝ) +
     (((6 * (2 * P) * q : ℕ) : ℝ≥0∞) * (Spec.Gen.codeWords : ℝ≥0∞)⁻¹) ^ (2⁻¹ : ℝ) ≤
-      12000 * workAmp P q := by
+      11610 * workAmp P q := by
   have h1 : ((Spec.Gen.triesBound : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹ * ((6 * (2 * P) * q : ℕ) : ℝ≥0∞)) ^ (2⁻¹ : ℝ) ≤
       10600 * workAmp P q := by
     refine root_le_of_le_sq ?_
@@ -626,21 +615,17 @@ private theorem work_pieces_le (P q : ℕ) :
             push_cast; ring
       _ ≤ (10600 : ℝ≥0∞) ^ 2 * (((P * q : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹) := by gcongr
   have h2 : (((6 * (2 * P) * q : ℕ) : ℝ≥0∞) * (Spec.Gen.codeWords : ℝ≥0∞)⁻¹) ^ (2⁻¹ : ℝ) ≤
-      1400 * workAmp P q := by
+      1010 * workAmp P q := by
     refine root_le_of_le_sq ?_
     rw [mul_pow, workAmp_sq]
-    have hcw : ((2 : ℝ≥0∞) ^ 143)⁻¹ = (2 : ℝ≥0∞) ^ 17 * ((2 : ℝ≥0∞) ^ 160)⁻¹ := by
-      have h160 : (2 : ℝ≥0∞) ^ 160 = (2 : ℝ≥0∞) ^ 17 * (2 : ℝ≥0∞) ^ 143 := by rw [← pow_add]
-      rw [h160, ENNReal.mul_inv (Or.inl (by positivity)) (Or.inl (by finiteness)), ← mul_assoc,
-        ENNReal.mul_inv_cancel (by positivity) (by finiteness), one_mul]
-    have hc : (12 : ℝ≥0∞) * (2 : ℝ≥0∞) ^ 17 ≤ (1400 : ℝ≥0∞) ^ 2 := by norm_num
+    have hc : (12 : ℝ≥0∞) * 85_000 ≤ 1010 ^ 2 := by norm_num
     calc ((6 * (2 * P) * q : ℕ) : ℝ≥0∞) * (Spec.Gen.codeWords : ℝ≥0∞)⁻¹
-        ≤ ((6 * (2 * P) * q : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 143)⁻¹ := by gcongr; exact_mod_cast two_pow_143_le_codeWords
-      _ = (12 * (2 : ℝ≥0∞) ^ 17) * (((P * q : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹) := by
-            rw [hcw]; push_cast; ring
-      _ ≤ (1400 : ℝ≥0∞) ^ 2 * (((P * q : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹) := by gcongr
-  calc _ ≤ 10600 * workAmp P q + 1400 * workAmp P q := add_le_add h1 h2
-    _ = 12000 * workAmp P q := by ring
+        ≤ ((6 * (2 * P) * q : ℕ) : ℝ≥0∞) * (85_000 * ((2 : ℝ≥0∞) ^ 160)⁻¹) :=
+            mul_le_mul_right inv_codeWords_le _
+      _ = (12 * 85_000) * (((P * q : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹) := by push_cast; ring
+      _ ≤ (1010 : ℝ≥0∞) ^ 2 * (((P * q : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹) := by gcongr
+  calc _ ≤ 10600 * workAmp P q + 1010 * workAmp P q := add_le_add h1 h2
+    _ = 11610 * workAmp P q := by ring
 
 /-- Unified `detachedWinGood` square-root amplitude bound parameterized by `(n, s)` and floor `F`. -/
 private theorem detachedWinGood_root_le (b : Fin (H + 1)) {n P q s : ℕ}
@@ -661,7 +646,7 @@ private theorem detachedWinGood_root_le (b : Fin (H + 1)) {n P q s : ℕ}
         (s : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹) ^ (2⁻¹ : ℝ) ≤ F_cw)
     (hF_try : (((s * Spec.Gen.triesBound : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 159)⁻¹) ^ (2⁻¹ : ℝ) ≤ F_try) :
     detachedWinGood b n (2 * P) a ^ (2⁻¹ : ℝ) ≤
-      (722 : ℝ≥0∞) ^ (2⁻¹ : ℝ) * depthAmp P q + 12000 * workAmp P q +
+      (722 : ℝ≥0∞) ^ (2⁻¹ : ℝ) * depthAmp P q + 11610 * workAmp P q +
       (F_r1 + F_r2 + ((2 : ℝ≥0∞) ^ 75)⁻¹ + ((2 : ℝ≥0∞) ^ 150)⁻¹ + ((2 : ℝ≥0∞) ^ 68)⁻¹ +
         F_wc + ((2 : ℝ≥0∞) ^ 130)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ + F_cw + F_try) := by
   let W_max := n * (254 * 2 ^ H)
@@ -750,7 +735,7 @@ private theorem detachedWinGood_root_le (b : Fin (H + 1)) {n P q s : ℕ}
   have hr2_g := q_cleanLayerAmp_le (P := P) (q := q) hT_ver
   have hrun2_le : run2Amp n (2 * P) q s ≤
       (433 : ℝ≥0∞) ^ (2⁻¹ : ℝ) * depthAmp P q +
-        (12000 * workAmp P q + (((2 : ℝ≥0∞) ^ 68)⁻¹ + F_wc + ((2 : ℝ≥0∞) ^ 130)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ + F_cw + F_try)) := by
+        (11610 * workAmp P q + (((2 : ℝ≥0∞) ^ 68)⁻¹ + F_wc + ((2 : ℝ≥0∞) ^ 130)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ + F_cw + F_try)) := by
     have hwk := work_pieces_le P q
     unfold run2Amp
     dsimp only
@@ -791,7 +776,7 @@ private theorem detachedWinGood_root_le (b : Fin (H + 1)) {n P q s : ℕ}
       (S1 + S2) +
       (((289 : ℝ≥0∞) ^ (2⁻¹ : ℝ) * depthAmp P q + (((2 : ℝ≥0∞) ^ 75)⁻¹ + ((2 : ℝ≥0∞) ^ 150)⁻¹)) ^ 2 +
        ((433 : ℝ≥0∞) ^ (2⁻¹ : ℝ) * depthAmp P q +
-         (12000 * workAmp P q + (((2 : ℝ≥0∞) ^ 68)⁻¹ + F_wc + ((2 : ℝ≥0∞) ^ 130)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ + F_cw + F_try))) ^ 2) := by
+         (11610 * workAmp P q + (((2 : ℝ≥0∞) ^ 68)⁻¹ + F_wc + ((2 : ℝ≥0∞) ^ 130)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ + F_cw + F_try))) ^ 2) := by
     calc detachedWinGood b n (2 * P) a
         ≤ (S1 + (((240 : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹) ^ (2⁻¹ : ℝ) +
             (4 * ((6 * q : ℕ) * ((((2 * P) * (6 * q) : ℕ) : ℝ≥0∞) *
@@ -801,7 +786,7 @@ private theorem detachedWinGood_root_le (b : Fin (H + 1)) {n P q s : ℕ}
           (S2 + (run2Amp n (2 * P) q s) ^ 2) := hdw
       _ ≤ (S1 + ((289 : ℝ≥0∞) ^ (2⁻¹ : ℝ) * depthAmp P q + (((2 : ℝ≥0∞) ^ 75)⁻¹ + ((2 : ℝ≥0∞) ^ 150)⁻¹)) ^ 2) +
           (S2 + ((433 : ℝ≥0∞) ^ (2⁻¹ : ℝ) * depthAmp P q +
-            (12000 * workAmp P q + (((2 : ℝ≥0∞) ^ 68)⁻¹ + F_wc + ((2 : ℝ≥0∞) ^ 130)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ + F_cw + F_try))) ^ 2) := by
+            (11610 * workAmp P q + (((2 : ℝ≥0∞) ^ 68)⁻¹ + F_wc + ((2 : ℝ≥0∞) ^ 130)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ + F_cw + F_try))) ^ 2) := by
             gcongr
       _ = _ := by ring
   have h722 : (((289 : ℝ≥0∞) ^ (2⁻¹ : ℝ) * depthAmp P q) ^ 2 +
@@ -813,19 +798,19 @@ private theorem detachedWinGood_root_le (b : Fin (H + 1)) {n P q s : ℕ}
       ≤ (S1 + S2) ^ (2⁻¹ : ℝ) +
         (((289 : ℝ≥0∞) ^ (2⁻¹ : ℝ) * depthAmp P q + (((2 : ℝ≥0∞) ^ 75)⁻¹ + ((2 : ℝ≥0∞) ^ 150)⁻¹)) ^ 2 +
          ((433 : ℝ≥0∞) ^ (2⁻¹ : ℝ) * depthAmp P q +
-           (12000 * workAmp P q + (((2 : ℝ≥0∞) ^ 68)⁻¹ + F_wc + ((2 : ℝ≥0∞) ^ 130)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ + F_cw + F_try))) ^ 2) ^ (2⁻¹ : ℝ) :=
+           (11610 * workAmp P q + (((2 : ℝ≥0∞) ^ 68)⁻¹ + F_wc + ((2 : ℝ≥0∞) ^ 130)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ + F_cw + F_try))) ^ 2) ^ (2⁻¹ : ℝ) :=
           (ENNReal.rpow_le_rpow htot (by norm_num)).trans (root_add_le _ _)
     _ ≤ (S1 ^ (2⁻¹ : ℝ) + S2 ^ (2⁻¹ : ℝ)) +
         (((722 : ℝ≥0∞) ^ (2⁻¹ : ℝ) * depthAmp P q) +
           (((2 : ℝ≥0∞) ^ 75)⁻¹ + ((2 : ℝ≥0∞) ^ 150)⁻¹) +
-          (12000 * workAmp P q + (((2 : ℝ≥0∞) ^ 68)⁻¹ + F_wc + ((2 : ℝ≥0∞) ^ 130)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ + F_cw + F_try))) := by
+          (11610 * workAmp P q + (((2 : ℝ≥0∞) ^ 68)⁻¹ + F_wc + ((2 : ℝ≥0∞) ^ 130)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ + F_cw + F_try))) := by
           refine add_le_add (root_add_le S1 S2) ?_
           rw [← h722]
           exact root_sq_add_sq_shift _ _ _ _
     _ ≤ (F_r1 + F_r2) +
         (((722 : ℝ≥0∞) ^ (2⁻¹ : ℝ) * depthAmp P q) +
           (((2 : ℝ≥0∞) ^ 75)⁻¹ + ((2 : ℝ≥0∞) ^ 150)⁻¹) +
-          (12000 * workAmp P q + (((2 : ℝ≥0∞) ^ 68)⁻¹ + F_wc + ((2 : ℝ≥0∞) ^ 130)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ + F_cw + F_try))) := by
+          (11610 * workAmp P q + (((2 : ℝ≥0∞) ^ 68)⁻¹ + F_wc + ((2 : ℝ≥0∞) ^ 130)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ + F_cw + F_try))) := by
           gcongr
     _ = _ := by ring
 
@@ -849,7 +834,7 @@ private theorem sqrt_722_add_inv_1024_le_27 :
 theorem rpmWin_single_amp_le (b : Fin (H + 1)) {P q : ℕ} (hPq : P * q ≤ 2 ^ 132)
     (a : Adversary (Rpm (2 * P)) 1) (ha : Bounded a q (2 ^ 32)) :
     rpmWin b 1 (2 * P) a ^ (2⁻¹ : ℝ) ≤
-      27 * depthAmp P q + 12000 * workAmp P q + ((2 : ℝ≥0∞) ^ 42)⁻¹ := by
+      27 * depthAmp P q + 11610 * workAmp P q + ((2 : ℝ≥0∞) ^ 44)⁻¹ := by
   have hsw := rpmWin_le_detached b ha
   have hp1 := p1Loss_single_le P q
   have hF_r1 : (((2 : ℝ≥0∞) ^ 777)⁻¹ + ((2 : ℝ≥0∞) ^ 1856)⁻¹ +
@@ -918,20 +903,9 @@ theorem rpmWin_single_amp_le (b : Fin (H + 1)) {P q : ℕ} (hPq : P * q ≤ 2 ^ 
     simpa only [Nat.cast_mul, mul_comm, mul_left_comm, mul_assoc] using h
   have hF_cw : ((((1 * (254 * 2 ^ H) : ℕ) : ℝ≥0∞) + ((2 ^ 32 * Spec.Gen.triesBound : ℕ) : ℝ≥0∞)) *
       (Spec.Gen.codeWords : ℝ≥0∞)⁻¹ + ((2 ^ 32 : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹) ^ (2⁻¹ : ℝ) ≤
-      ((2 : ℝ≥0∞) ^ 43)⁻¹ := by
-    refine root_le_of_le_sq ?_
-    rw [inv_two_pow_sq]
-    have h1 : (((1 * (254 * 2 ^ H) + 2 ^ 32 * Spec.Gen.triesBound : ℕ) : ℝ≥0∞)) *
-        (Spec.Gen.codeWords : ℝ≥0∞)⁻¹ ≤ ((2 : ℝ≥0∞) ^ 87)⁻¹ := by
-      refine (mul_le_mul_right inv_codeWords_le _).trans ?_
-      refine nat_mul_inv_two_pow_le (by norm_num) ?_
-      unfold Spec.Gen.triesBound H; norm_num
-    have h2 : ((2 ^ 32 : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹ ≤ ((2 : ℝ≥0∞) ^ 87)⁻¹ :=
-      nat_mul_inv_two_pow_le (by norm_num) (by norm_num)
-    calc _ ≤ ((2 : ℝ≥0∞) ^ 87)⁻¹ + ((2 : ℝ≥0∞) ^ 87)⁻¹ := by
-            push_cast at h1 ⊢; exact add_le_add h1 h2
-      _ = (2 : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 87)⁻¹ := by ring
-      _ ≤ ((2 : ℝ≥0∞) ^ (2 * 43))⁻¹ := by exact_mod_cast nat_mul_inv_two_pow_le (by norm_num) (by norm_num : 2 ≤ 2 ^ (87 - 2 * 43))
+      7 * ((2 : ℝ≥0∞) ^ 47)⁻¹ := by
+    refine root_le_of_le_sq (codeWords_loss_le ?_)
+    norm_num [H, Spec.Gen.triesBound]
   have hF_try : (((2 ^ 32 * Spec.Gen.triesBound : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 159)⁻¹) ^ (2⁻¹ : ℝ) ≤
       ((2 : ℝ≥0∞) ^ 51)⁻¹ := by
     refine root_nat_mul_inv_two_pow_le (by norm_num) ?_
@@ -939,38 +913,30 @@ theorem rpmWin_single_amp_le (b : Fin (H + 1)) {P q : ℕ} (hPq : P * q ≤ 2 ^ 
   have hdw := detachedWinGood_root_le b a ha (by norm_num) hPq (by norm_num) hF_r1 hF_r2 hF_wc hF_cw hF_try
   calc rpmWin b 1 (2 * P) a ^ (2⁻¹ : ℝ)
       ≤ detachedWinGood b 1 (2 * P) a ^ (2⁻¹ : ℝ) + p1Loss 1 (2 * P) q (2 ^ 32) := hsw
-    _ ≤ ((722 : ℝ≥0∞) ^ (2⁻¹ : ℝ) * depthAmp P q + 12000 * workAmp P q +
+    _ ≤ ((722 : ℝ≥0∞) ^ (2⁻¹ : ℝ) * depthAmp P q + 11610 * workAmp P q +
           (((2 : ℝ≥0∞) ^ 60)⁻¹ + ((2 : ℝ≥0∞) ^ 58)⁻¹ + ((2 : ℝ≥0∞) ^ 75)⁻¹ + ((2 : ℝ≥0∞) ^ 150)⁻¹ +
            ((2 : ℝ≥0∞) ^ 68)⁻¹ + ((2 : ℝ≥0∞) ^ 48)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ +
-           ((2 : ℝ≥0∞) ^ 43)⁻¹ + ((2 : ℝ≥0∞) ^ 51)⁻¹)) +
+           7 * ((2 : ℝ≥0∞) ^ 47)⁻¹ + ((2 : ℝ≥0∞) ^ 51)⁻¹)) +
         (((2 : ℝ≥0∞) ^ 10)⁻¹ * depthAmp P q + ((2 : ℝ≥0∞) ^ 60)⁻¹) := add_le_add hdw hp1
-    _ = ((722 : ℝ≥0∞) ^ (2⁻¹ : ℝ) + ((2 : ℝ≥0∞) ^ 10)⁻¹) * depthAmp P q + 12000 * workAmp P q +
-        (((2 : ℝ≥0∞) ^ 43)⁻¹ +
+    _ = ((722 : ℝ≥0∞) ^ (2⁻¹ : ℝ) + ((2 : ℝ≥0∞) ^ 10)⁻¹) * depthAmp P q + 11610 * workAmp P q +
+        (7 * ((2 : ℝ≥0∞) ^ 47)⁻¹ +
          (((2 : ℝ≥0∞) ^ 60)⁻¹ + ((2 : ℝ≥0∞) ^ 58)⁻¹ + ((2 : ℝ≥0∞) ^ 75)⁻¹ + ((2 : ℝ≥0∞) ^ 150)⁻¹ +
           ((2 : ℝ≥0∞) ^ 68)⁻¹ + ((2 : ℝ≥0∞) ^ 48)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ +
           ((2 : ℝ≥0∞) ^ 51)⁻¹ + ((2 : ℝ≥0∞) ^ 60)⁻¹)) := by ring
-    _ ≤ 27 * depthAmp P q + 12000 * workAmp P q + ((2 : ℝ≥0∞) ^ 42)⁻¹ := by
+    _ ≤ 27 * depthAmp P q + 11610 * workAmp P q + ((2 : ℝ≥0∞) ^ 44)⁻¹ := by
           refine add_le_add (add_le_add (mul_le_mul_left sqrt_722_add_inv_1024_le_27 _) le_rfl) ?_
-          have hsmall : ((2 : ℝ≥0∞) ^ 60)⁻¹ + ((2 : ℝ≥0∞) ^ 58)⁻¹ + ((2 : ℝ≥0∞) ^ 75)⁻¹ + ((2 : ℝ≥0∞) ^ 150)⁻¹ +
-              ((2 : ℝ≥0∞) ^ 68)⁻¹ + ((2 : ℝ≥0∞) ^ 48)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ +
-              ((2 : ℝ≥0∞) ^ 51)⁻¹ + ((2 : ℝ≥0∞) ^ 60)⁻¹ ≤ ((2 : ℝ≥0∞) ^ 43)⁻¹ := by
-            calc _ ≤ ((2 : ℝ≥0∞) ^ 48)⁻¹ + ((2 : ℝ≥0∞) ^ 48)⁻¹ + ((2 : ℝ≥0∞) ^ 48)⁻¹ + ((2 : ℝ≥0∞) ^ 48)⁻¹ +
-                      ((2 : ℝ≥0∞) ^ 48)⁻¹ + ((2 : ℝ≥0∞) ^ 48)⁻¹ + ((2 : ℝ≥0∞) ^ 48)⁻¹ + ((2 : ℝ≥0∞) ^ 48)⁻¹ +
-                      ((2 : ℝ≥0∞) ^ 48)⁻¹ + ((2 : ℝ≥0∞) ^ 48)⁻¹ := by
-                    gcongr <;> norm_num
-              _ = (10 : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 48)⁻¹ := by ring
-              _ ≤ ((2 : ℝ≥0∞) ^ 43)⁻¹ := by exact_mod_cast nat_mul_inv_two_pow_le (by norm_num) (by norm_num : 10 ≤ 2 ^ (48 - 43))
-          calc ((2 : ℝ≥0∞) ^ 43)⁻¹ + _ ≤ ((2 : ℝ≥0∞) ^ 43)⁻¹ + ((2 : ℝ≥0∞) ^ 43)⁻¹ := add_le_add le_rfl hsmall
-            _ = (2 : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 43)⁻¹ := by ring
-            _ ≤ ((2 : ℝ≥0∞) ^ 42)⁻¹ := by exact_mod_cast nat_mul_inv_two_pow_le (by norm_num) (by norm_num : 2 ≤ 2 ^ (43 - 42))
+          rw [← ENNReal.toReal_le_toReal (by finiteness) (by finiteness)]
+          simp (disch := finiteness) only [ENNReal.toReal_add]
+          norm_num [ENNReal.toReal_inv]
 
-/-- **Multi-user sharp amplitude bound** (`n = 2^40`, `s ≤ 2^75`, `P * q ≤ 2^132`). -/
-theorem rpmWin_multi_amp_le (b : Fin (H + 1)) {P q s : ℕ} (hPq : P * q ≤ 2 ^ 132) (hs : s ≤ 2 ^ 75)
+/-- **Multi-user sharp amplitude bound** (`n = 2^40`, `s ≤ 2^72`, `P * q ≤ 2^132`). -/
+theorem rpmWin_multi_amp_le (b : Fin (H + 1)) {P q s : ℕ} (hPq : P * q ≤ 2 ^ 132) (hs : s ≤ 2 ^ 72)
     (a : Adversary (Rpm (2 * P)) (2 ^ 40)) (ha : Bounded a q s) :
     rpmWin b (2 ^ 40) (2 * P) a ^ (2⁻¹ : ℝ) ≤
-      27 * depthAmp P q + 12000 * workAmp P q + ((2 : ℝ≥0∞) ^ 20)⁻¹ := by
+      27 * depthAmp P q + 11610 * workAmp P q + ((2 : ℝ≥0∞) ^ 24)⁻¹ := by
   have hsw := rpmWin_le_detached b ha
-  have hp1 := p1Loss_multi_le hs P q
+  have hs' : s ≤ 2 ^ 75 := hs.trans (by norm_num)
+  have hp1 := p1Loss_multi_le hs' P q
   have hF_r1 : (((2 : ℝ≥0∞) ^ 777)⁻¹ + ((2 : ℝ≥0∞) ^ 1856)⁻¹ +
       (19 * (((2 ^ 40 : ℕ) : ℝ≥0∞) * 2 ^ H * V * 3) ^ 2 : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹ +
       ((2 ^ 40 * (14 * 2 ^ H) : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹ +
@@ -1043,69 +1009,69 @@ theorem rpmWin_multi_amp_le (b : Fin (H + 1)) {P q s : ℕ} (hPq : P * q ≤ 2 ^
     simpa only [Nat.cast_mul, mul_comm, mul_left_comm, mul_assoc] using h
   have hF_cw : ((((2 ^ 40 * (254 * 2 ^ H) : ℕ) : ℝ≥0∞) + ((s * Spec.Gen.triesBound : ℕ) : ℝ≥0∞)) *
       (Spec.Gen.codeWords : ℝ≥0∞)⁻¹ + (s : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹) ^ (2⁻¹ : ℝ) ≤
-      ((2 : ℝ≥0∞) ^ 21)⁻¹ := by
-    refine root_le_of_le_sq ?_
-    rw [inv_two_pow_sq]
-    have h1 : (((2 ^ 40 * (254 * 2 ^ H) + s * Spec.Gen.triesBound : ℕ) : ℝ≥0∞)) *
-        (Spec.Gen.codeWords : ℝ≥0∞)⁻¹ ≤ ((2 : ℝ≥0∞) ^ 43)⁻¹ := by
-      refine (mul_le_mul_right inv_codeWords_le _).trans ?_
-      refine nat_mul_inv_two_pow_le (by norm_num) ?_
-      calc 2 ^ 40 * (254 * 2 ^ H) + s * Spec.Gen.triesBound
-          ≤ 2 ^ 40 * (254 * 2 ^ H) + 2 ^ 75 * Spec.Gen.triesBound := by gcongr
-        _ ≤ 2 ^ (143 - 43) := by unfold Spec.Gen.triesBound H; norm_num
-    have h2 : (s : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 160)⁻¹ ≤ ((2 : ℝ≥0∞) ^ 43)⁻¹ :=
-      nat_mul_inv_two_pow_le (by norm_num) (hs.trans (by norm_num))
-    calc _ ≤ ((2 : ℝ≥0∞) ^ 43)⁻¹ + ((2 : ℝ≥0∞) ^ 43)⁻¹ := by
-            push_cast at h1 ⊢; exact add_le_add h1 h2
-      _ = (2 : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 43)⁻¹ := by ring
-      _ ≤ ((2 : ℝ≥0∞) ^ (2 * 21))⁻¹ := by exact_mod_cast nat_mul_inv_two_pow_le (by norm_num) (by norm_num : 2 ≤ 2 ^ (43 - 2 * 21))
+      7 * ((2 : ℝ≥0∞) ^ 27)⁻¹ := by
+    refine root_le_of_le_sq (codeWords_loss_le ?_)
+    calc _ ≤ ((2 ^ 40 * (254 * 2 ^ H) + 2 ^ 72 * Spec.Gen.triesBound) * 85_000 + 2 ^ 72) * 2 ^ (2 * 27) := by gcongr
+         _ ≤ _ := by norm_num [H, Spec.Gen.triesBound]
   have hF_try : (((s * Spec.Gen.triesBound : ℕ) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 159)⁻¹) ^ (2⁻¹ : ℝ) ≤
-      ((2 : ℝ≥0∞) ^ 30)⁻¹ := by
+      ((2 : ℝ≥0∞) ^ 31)⁻¹ := by
     refine root_nat_mul_inv_two_pow_le (by norm_num) ?_
-    calc s * Spec.Gen.triesBound ≤ 2 ^ 75 * Spec.Gen.triesBound := by gcongr
-      _ ≤ 2 ^ (159 - 2 * 30) := by unfold Spec.Gen.triesBound; norm_num
-  have hdw := detachedWinGood_root_le b a ha le_rfl hPq hs hF_r1 hF_r2 hF_wc hF_cw hF_try
+    calc s * Spec.Gen.triesBound ≤ 2 ^ 72 * Spec.Gen.triesBound := by gcongr
+      _ ≤ 2 ^ (159 - 2 * 31) := by unfold Spec.Gen.triesBound; norm_num
+  have hdw := detachedWinGood_root_le b a ha le_rfl hPq hs' hF_r1 hF_r2 hF_wc hF_cw hF_try
   calc rpmWin b (2 ^ 40) (2 * P) a ^ (2⁻¹ : ℝ)
       ≤ detachedWinGood b (2 ^ 40) (2 * P) a ^ (2⁻¹ : ℝ) + p1Loss (2 ^ 40) (2 * P) q s := hsw
-    _ ≤ ((722 : ℝ≥0∞) ^ (2⁻¹ : ℝ) * depthAmp P q + 12000 * workAmp P q +
+    _ ≤ ((722 : ℝ≥0∞) ^ (2⁻¹ : ℝ) * depthAmp P q + 11610 * workAmp P q +
           (((2 : ℝ≥0∞) ^ 40)⁻¹ + ((2 : ℝ≥0∞) ^ 38)⁻¹ + ((2 : ℝ≥0∞) ^ 75)⁻¹ + ((2 : ℝ≥0∞) ^ 150)⁻¹ +
            ((2 : ℝ≥0∞) ^ 68)⁻¹ + ((2 : ℝ≥0∞) ^ 28)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ +
-           ((2 : ℝ≥0∞) ^ 21)⁻¹ + ((2 : ℝ≥0∞) ^ 30)⁻¹)) +
+           7 * ((2 : ℝ≥0∞) ^ 27)⁻¹ + ((2 : ℝ≥0∞) ^ 31)⁻¹)) +
         (((2 : ℝ≥0∞) ^ 10)⁻¹ * depthAmp P q + ((2 : ℝ≥0∞) ^ 38)⁻¹) := add_le_add hdw hp1
-    _ = ((722 : ℝ≥0∞) ^ (2⁻¹ : ℝ) + ((2 : ℝ≥0∞) ^ 10)⁻¹) * depthAmp P q + 12000 * workAmp P q +
-        (((2 : ℝ≥0∞) ^ 21)⁻¹ +
+    _ = ((722 : ℝ≥0∞) ^ (2⁻¹ : ℝ) + ((2 : ℝ≥0∞) ^ 10)⁻¹) * depthAmp P q + 11610 * workAmp P q +
+        (7 * ((2 : ℝ≥0∞) ^ 27)⁻¹ +
          (((2 : ℝ≥0∞) ^ 40)⁻¹ + ((2 : ℝ≥0∞) ^ 38)⁻¹ + ((2 : ℝ≥0∞) ^ 75)⁻¹ + ((2 : ℝ≥0∞) ^ 150)⁻¹ +
           ((2 : ℝ≥0∞) ^ 68)⁻¹ + ((2 : ℝ≥0∞) ^ 28)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ +
-          ((2 : ℝ≥0∞) ^ 30)⁻¹ + ((2 : ℝ≥0∞) ^ 38)⁻¹)) := by ring
-    _ ≤ 27 * depthAmp P q + 12000 * workAmp P q + ((2 : ℝ≥0∞) ^ 20)⁻¹ := by
+          ((2 : ℝ≥0∞) ^ 31)⁻¹ + ((2 : ℝ≥0∞) ^ 38)⁻¹)) := by ring
+    _ ≤ 27 * depthAmp P q + 11610 * workAmp P q + ((2 : ℝ≥0∞) ^ 24)⁻¹ := by
           refine add_le_add (add_le_add (mul_le_mul_left sqrt_722_add_inv_1024_le_27 _) le_rfl) ?_
-          have hsmall : ((2 : ℝ≥0∞) ^ 40)⁻¹ + ((2 : ℝ≥0∞) ^ 38)⁻¹ + ((2 : ℝ≥0∞) ^ 75)⁻¹ + ((2 : ℝ≥0∞) ^ 150)⁻¹ +
-              ((2 : ℝ≥0∞) ^ 68)⁻¹ + ((2 : ℝ≥0∞) ^ 28)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ + ((2 : ℝ≥0∞) ^ 130)⁻¹ +
-              ((2 : ℝ≥0∞) ^ 30)⁻¹ + ((2 : ℝ≥0∞) ^ 38)⁻¹ ≤ ((2 : ℝ≥0∞) ^ 21)⁻¹ := by
-            calc _ ≤ ((2 : ℝ≥0∞) ^ 28)⁻¹ + ((2 : ℝ≥0∞) ^ 28)⁻¹ + ((2 : ℝ≥0∞) ^ 28)⁻¹ + ((2 : ℝ≥0∞) ^ 28)⁻¹ +
-                      ((2 : ℝ≥0∞) ^ 28)⁻¹ + ((2 : ℝ≥0∞) ^ 28)⁻¹ + ((2 : ℝ≥0∞) ^ 28)⁻¹ + ((2 : ℝ≥0∞) ^ 28)⁻¹ +
-                      ((2 : ℝ≥0∞) ^ 28)⁻¹ + ((2 : ℝ≥0∞) ^ 28)⁻¹ := by
-                    gcongr <;> norm_num
-              _ = (10 : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 28)⁻¹ := by ring
-              _ ≤ ((2 : ℝ≥0∞) ^ 21)⁻¹ := by exact_mod_cast nat_mul_inv_two_pow_le (by norm_num) (by norm_num : 10 ≤ 2 ^ (28 - 21))
-          calc ((2 : ℝ≥0∞) ^ 21)⁻¹ + _ ≤ ((2 : ℝ≥0∞) ^ 21)⁻¹ + ((2 : ℝ≥0∞) ^ 21)⁻¹ := add_le_add le_rfl hsmall
-            _ = (2 : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 21)⁻¹ := by ring
-            _ ≤ ((2 : ℝ≥0∞) ^ 20)⁻¹ := by exact_mod_cast nat_mul_inv_two_pow_le (by norm_num) (by norm_num : 2 ≤ 2 ^ (21 - 20))
+          rw [← ENNReal.toReal_le_toReal (by finiteness) (by finiteness)]
+          simp (disch := finiteness) only [ENNReal.toReal_add]
+          norm_num [ENNReal.toReal_inv]
 
-/-- The amplitude estimate already accounts for all signing requests up to its signing limit.
-Bounding the square of a sum by three times the sum of squares gives `3 * 27^2 = 2187`,
-`3 * 12000^2 = 432_000_000` and the additive term `3 / 2^(2*f)`. -/
+/-- Weight the three squares by `15/32`, `15/32` and `1/16` in Cauchy-Schwarz.
+The first two coefficients round up from `32 * 27^2 / 15` and `32 * 11610^2 / 15`. -/
+private theorem weighted_sq_le (x y z : ℝ≥0∞) :
+    (27 * x + 11610 * y + z) ^ 2 ≤ 1560 * x ^ 2 + 288_000_000 * y ^ 2 + 16 * z ^ 2 := by
+  rcases eq_or_ne x ⊤ with rfl | hx
+  · simp [sq]
+  rcases eq_or_ne y ⊤ with rfl | hy
+  · simp [sq]
+  rcases eq_or_ne z ⊤ with rfl | hz
+  · simp [sq]
+  lift x to NNReal using hx
+  lift y to NNReal using hy
+  lift z to NNReal using hz
+  norm_cast
+  rw [← NNReal.coe_le_coe]
+  push_cast
+  linarith only [sq_nonneg (27 * (x : ℝ) - 11610 * (y : ℝ)),
+    sq_nonneg (27 * (x : ℝ) + 11610 * (y : ℝ) - 15 * (z : ℝ)), sq_nonneg (x : ℝ), sq_nonneg (y : ℝ)]
+
 private theorem amp_sq_le_closed (P q f : ℕ) :
-    (27 * depthAmp P q + 12000 * workAmp P q + ((2 : ℝ≥0∞) ^ f)⁻¹) ^ 2 ≤
-      ((2187 * P * q ^ 2 + 432_000_000 * P * q : ℕ) : ℝ≥0∞) / 2 ^ 160 + 3 / 2 ^ (2 * f) := by
-  refine (add_three_sq_le _ _ _).trans_eq ?_
-  rw [mul_pow, mul_pow, depthAmp_sq, workAmp_sq, inv_two_pow_sq]
-  simp only [div_eq_mul_inv, Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
-  ring
+    (27 * depthAmp P q + 11610 * workAmp P q + ((2 : ℝ≥0∞) ^ (f + 2))⁻¹) ^ 2 ≤
+      ((1560 * P * q ^ 2 + 288_000_000 * P * q : ℕ) : ℝ≥0∞) / 2 ^ 160 + 1 / 2 ^ (2 * f) := by
+  refine (weighted_sq_le _ _ _).trans_eq ?_
+  rw [depthAmp_sq, workAmp_sq, inv_two_pow_sq]
+  congr 1
+  · simp only [div_eq_mul_inv, Nat.cast_add, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
+    ring
+  · rw [Nat.mul_add, pow_add, mul_comm ((2 : ℝ≥0∞) ^ (2 * f)),
+      ENNReal.mul_inv (Or.inl (by positivity)) (Or.inl (by finiteness)), ← mul_assoc,
+      show (2 : ℝ≥0∞) ^ (2 * 2 : ℕ) = 16 by norm_num,
+      ENNReal.mul_inv_cancel (by norm_num) (by finiteness), div_eq_mul_inv]
 
-/-- Concrete `1/2` evaluation of `27 * depthAmp + 12000 * workAmp + 2^-20` at `q ≤ 2^40, P * q ≤ 2^109`. -/
+/-- Concrete `1/2` evaluation of `27 * depthAmp + 11610 * workAmp + 2^-24` at `q ≤ 2^40, P * q ≤ 2^109`. -/
 private theorem amp_sq_le_half {P q : ℕ} (hq : q ≤ 2 ^ 40) (hw : P * q ≤ 2 ^ 109) :
-    (27 * depthAmp P q + 12000 * workAmp P q + ((2 : ℝ≥0∞) ^ 20)⁻¹) ^ 2 ≤ 1 / 2 := by
+    (27 * depthAmp P q + 11610 * workAmp P q + ((2 : ℝ≥0∞) ^ 24)⁻¹) ^ 2 ≤ 1 / 2 := by
   have h1 : 27 * depthAmp P q ≤ 6 / 10 := by
     refine (rpow_inv_two_sq _).symm.trans_le (root_le_of_le_sq ?_)
     rw [mul_pow, depthAmp_sq, ennreal_div_pow]
@@ -1121,27 +1087,27 @@ private theorem amp_sq_le_half {P q : ℕ} (hq : q ≤ 2 ^ 40) (hw : P * q ≤ 2
     rw [← ENNReal.mul_div_right_comm]
     refine (ENNReal.le_div_iff_mul_le (Or.inl (by norm_num)) (Or.inl (by norm_num))).mpr ?_
     exact_mod_cast (show 27 ^ 2 * (P * q ^ 2) * 10 ^ 2 ≤ 6 ^ 2 * 2 ^ 160 from hnat)
-  have h2 : 12000 * workAmp P q ≤ 1 / 100 := by
+  have h2 : 11610 * workAmp P q ≤ 1 / 100 := by
     refine (rpow_inv_two_sq _).symm.trans_le (root_le_of_le_sq ?_)
     rw [mul_pow, workAmp_sq, ennreal_div_pow]
-    have hnat : 12000 ^ 2 * (P * q) * 100 ^ 2 ≤ 1 ^ 2 * 2 ^ 160 := by
-      calc 12000 ^ 2 * (P * q) * 100 ^ 2 ≤ 12000 ^ 2 * 2 ^ 109 * 100 ^ 2 := by gcongr
+    have hnat : 11610 ^ 2 * (P * q) * 100 ^ 2 ≤ 1 ^ 2 * 2 ^ 160 := by
+      calc 11610 ^ 2 * (P * q) * 100 ^ 2 ≤ 11610 ^ 2 * 2 ^ 109 * 100 ^ 2 := by gcongr
         _ ≤ 1 ^ 2 * 2 ^ 160 := by norm_num
     rw [← div_eq_mul_inv, ← mul_div_assoc]
     refine (ENNReal.div_le_iff_le_mul (Or.inl (by norm_num)) (Or.inl (by finiteness))).mpr ?_
     rw [← ENNReal.mul_div_right_comm]
     refine (ENNReal.le_div_iff_mul_le (Or.inl (by norm_num)) (Or.inl (by norm_num))).mpr ?_
     exact_mod_cast hnat
-  have h3 : ((2 : ℝ≥0∞) ^ 20)⁻¹ ≤ 1 / 100 := by
+  have h3 : ((2 : ℝ≥0∞) ^ 24)⁻¹ ≤ 1 / 100 := by
     rw [one_div]; exact ENNReal.inv_le_inv.mpr (by norm_num)
-  have hsum : 27 * depthAmp P q + 12000 * workAmp P q + ((2 : ℝ≥0∞) ^ 20)⁻¹ ≤ 62 / 100 := by
+  have hsum : 27 * depthAmp P q + 11610 * workAmp P q + ((2 : ℝ≥0∞) ^ 24)⁻¹ ≤ 62 / 100 := by
     calc _ ≤ 6 / 10 + 1 / 100 + 1 / 100 := add_le_add (add_le_add h1 h2) h3
       _ = 62 / 100 := by
             have h60 : (6 : ℝ≥0∞) / 10 = 60 / 100 := by
               rw [show (60 : ℝ≥0∞) = 6 * 10 by norm_num, show (100 : ℝ≥0∞) = 10 * 10 by norm_num,
                 ENNReal.mul_div_mul_right _ _ (by norm_num) (by norm_num)]
             rw [h60, ← ENNReal.add_div, ← ENNReal.add_div]; norm_num
-  calc (27 * depthAmp P q + 12000 * workAmp P q + ((2 : ℝ≥0∞) ^ 20)⁻¹) ^ 2
+  calc (27 * depthAmp P q + 11610 * workAmp P q + ((2 : ℝ≥0∞) ^ 24)⁻¹) ^ 2
       ≤ (62 / 100 : ℝ≥0∞) ^ 2 := pow_le_pow_left' hsum 2
     _ ≤ 1 / 2 := by
           rw [ennreal_div_pow]
@@ -1156,13 +1122,13 @@ private theorem rpmWin_le_one (b : Fin (H + 1)) {n m : ℕ} (a : Adversary (Rpm 
 
 /-- Above the work threshold, the linear term alone bounds every probability. -/
 private theorem one_le_polynomial {P q : ℕ} (h : ¬ P * q ≤ 2 ^ 132) :
-    1 ≤ ((2187 * P * q ^ 2 + 432_000_000 * P * q : ℕ) : ℝ≥0∞) / 2 ^ 160 := by
+    1 ≤ ((1560 * P * q ^ 2 + 288_000_000 * P * q : ℕ) : ℝ≥0∞) / 2 ^ 160 := by
   rw [ENNReal.le_div_iff_mul_le (Or.inl (by positivity)) (Or.inl (by finiteness)), one_mul]
-  have hge : 2 ^ 160 ≤ 2187 * P * q ^ 2 + 432_000_000 * P * q := by
+  have hge : 2 ^ 160 ≤ 1560 * P * q ^ 2 + 288_000_000 * P * q := by
     have h1 : 2 ^ 132 ≤ P * q := by omega
     calc 2 ^ 160 = 2 ^ 28 * 2 ^ 132 := by norm_num
-      _ ≤ 432_000_000 * (P * q) := by gcongr; norm_num
-      _ ≤ 2187 * P * q ^ 2 + 432_000_000 * P * q := by
+      _ ≤ 288_000_000 * (P * q) := by gcongr; norm_num
+      _ ≤ 1560 * P * q ^ 2 + 288_000_000 * P * q := by
             rw [← Nat.mul_assoc]
             exact Nat.le_add_left _ _
   exact_mod_cast hge
@@ -1181,19 +1147,19 @@ theorem rpmWin_single_half (b : Fin (H + 1)) {P q : ℕ} (hq : q ≤ 2 ^ 40) (hw
     rpmWin b 1 (2 * P) a ≤ 1 / 2 := by
   have hPq : P * q ≤ 2 ^ 132 := hw.trans (by norm_num)
   have hamp := (rpmWin_single_amp_le b hPq a ha).trans
-    (add_le_add le_rfl (inv_two_pow_le (by norm_num : 20 ≤ 42)))
+    (add_le_add le_rfl (inv_two_pow_le (by norm_num : 24 ≤ 44)))
   exact (sq_le_of_root_le hamp).trans (amp_sq_le_half hq hw)
 
-/-- **Multi-user closed-form QRPM bound** for every width and depth with `s ≤ 2^75` signings. -/
-theorem rpmWin_multi_closed (b : Fin (H + 1)) {P q s : ℕ} (hs : s ≤ 2 ^ 75)
+/-- **Multi-user closed-form QRPM bound** for every width and depth with `s ≤ 2^72` signings. -/
+theorem rpmWin_multi_closed (b : Fin (H + 1)) {P q s : ℕ} (hs : s ≤ 2 ^ 72)
     (a : Adversary (Rpm (2 * P)) (2 ^ 40)) (ha : Bounded a q s) :
     rpmWin b (2 ^ 40) (2 * P) a ≤ multiClosedBound P q := by
   by_cases hPq : P * q ≤ 2 ^ 132
-  · exact (sq_le_of_root_le (rpmWin_multi_amp_le b hPq hs a ha)).trans (amp_sq_le_closed P q 20)
+  · exact (sq_le_of_root_le (rpmWin_multi_amp_le b hPq hs a ha)).trans (amp_sq_le_closed P q 22)
   · exact (rpmWin_le_one b a).trans ((one_le_polynomial hPq).trans le_self_add)
 
-/-- **Multi-user concrete `1/2` QRPM bound** at `q ≤ 2^40`, `P * q ≤ 2^109` and `s ≤ 2^75`. -/
-theorem rpmWin_multi_half (b : Fin (H + 1)) {P q s : ℕ} (hs : s ≤ 2 ^ 75)
+/-- **Multi-user concrete `1/2` QRPM bound** at `q ≤ 2^40`, `P * q ≤ 2^109` and `s ≤ 2^72`. -/
+theorem rpmWin_multi_half (b : Fin (H + 1)) {P q s : ℕ} (hs : s ≤ 2 ^ 72)
     (hq : q ≤ 2 ^ 40) (hw : P * q ≤ 2 ^ 109)
     (a : Adversary (Rpm (2 * P)) (2 ^ 40)) (ha : Bounded a q s) :
     rpmWin b (2 ^ 40) (2 * P) a ≤ 1 / 2 := by

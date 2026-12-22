@@ -123,16 +123,20 @@ Both quantum theorems bound the probability of winning within two budgets.
   `{.signingRequests}`, so each request costs one unit. The game records the honest parties' calls to `π`
   in `keygen`, `signer` and `verifier`. Those calls consume none of this budget.
 
-| Theorem | `maxUsers` | Total signing budget `q` |
-|---|---:|---:|
-| `qrpmUnforgeability` | `1` | `2^32` |
-| `multiUserQrpmUnforgeability` | `2^40` | `2^40 · 2^32 = 2^72` |
+| Theorem | `maxUsers` | Total signing budget `q` | Additive term `ε` |
+|---|---:|---:|---:|
+| `qrpmUnforgeability` | `1` | `2^32` | `1 / 2^84` |
+| `multiUserQrpmUnforgeability` | `2^40` | `2^40 · 2^32 = 2^72` | `1 / 2^44` |
 
 The multi-user budget covers every leaf of every key, even for the full tree. It stays the same when fewer
 users participate. The adversary may repeat leaf indices for users other than the user of the forgery.
 
-For every width `P` and depth limit `d` the theorems give closed-form bounds. Both also prove a bound of
-`1/2` when `d ≤ 2^40` and `P · d ≤ 2^109`, with the full signing budgets above.
+At every width `P` and depth limit `d`, the probability of a successful forgery within budget is at most
+
+`(1560 · P · d² + 288,000,000 · P · d) / 2^160 + ε`.
+
+Both theorems also prove a bound of `1/2` when `d ≤ 2^40` and `P · d ≤ 2^109`, with the full signing budgets
+above. The [square-root estimates](Proof/Quantum/Xmss/Ledger.lean) give the derivation of the coefficients.
 
 ## Not covered
 
