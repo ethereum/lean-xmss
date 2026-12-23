@@ -10,6 +10,7 @@ from unittest.mock import patch
 from ethereum.crypto.hash import keccak256
 from ethereum.forks.prague.state import State, TransientStorage
 from ethereum.forks.prague.vm import BlockEnvironment, Message, TransactionEnvironment
+from ethereum.forks.prague.vm.exceptions import Revert
 from ethereum.forks.prague.vm.instructions import keccak
 from ethereum.forks.prague.vm.interpreter import process_message
 from ethereum_types.bytes import Bytes20, Bytes32
@@ -57,6 +58,11 @@ def execute(data):
 
     with patch.object(keccak, "keccak256", record):
         result = process_message(message)
+    if isinstance(result.error, Revert):
+        # The verifier reverts with no data. Any other halt is an error.
+        if result.output:
+            raise ValueError("revert carried data")
+        return "revert", inputs
     if result.error is not None:
         raise result.error
     return result.output.hex(), inputs

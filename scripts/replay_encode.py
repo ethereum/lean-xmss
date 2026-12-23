@@ -163,7 +163,8 @@ def case_to_evm_record(obj):
     cd = encode_calldata(pk, m, sig)
     if len(pk) != 2 * N or len(m) != scheme.MESSAGE or len(sig) != scheme.SIZE:
         _check(expected is False and fails == ["size"], f"{cid}: inconsistent size case: {expected}, {fails}")
-        return (cid, OUTCOME_FALSE, PATH_ANY, 0, cd)
+        # The specification rejects a wrong length; the verifier reverts on it.
+        return (cid, OUTCOME_REVERT_EMPTY, PATH_ANY, 0, cd)
 
     _check(expected == (len(fails) == 0), f"{cid}: expected != (fails == [])")
     if expected:

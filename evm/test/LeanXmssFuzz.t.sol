@@ -79,7 +79,9 @@ contract LeanXmssFuzzTest is ReplayRunner {
         }
         bytes memory cd = abi.encodeCall(verifier.verify, (effPk, effMsg, effSig));
         CallObs memory obs = observeStatic(address(verifier), cd);
-        require(obs.outcome == OUTCOME_FALSE, "random input accepted or reverted");
+        bool sized = effPk.length == 40 && effMsg.length == 40 && effSig.length == 2264;
+        uint8 want = sized ? OUTCOME_FALSE : OUTCOME_REVERT_EMPTY;
+        require(obs.outcome == want, "random input accepted or took the wrong exit");
         require(obs.warmGas <= WORST_CASE_WARM_GAS, "random input exceeded gas bound");
     }
 
@@ -126,23 +128,21 @@ contract LeanXmssFuzzTest is ReplayRunner {
             }
             require(observeStatic(address(verifier), cd).outcome == OUTCOME_REVERT_EMPTY, "paired dirty must revert");
         } else if (mode == 2) {
-            // Out-of-bounds offset for one of the 3 args.
+            // Any offset but the canonical one for one of the 3 args.
             uint256 whichArg = (kind / 6) % 3;
-            VmLib.vm.assume(badOffset > 2596 - 0x24);
+            VmLib.vm.assume(badOffset != (whichArg == 0 ? 0x60 : (whichArg == 1 ? 0xc0 : 0x120)));
             uint256 slot = whichArg == 0 ? 0x24 : (whichArg == 1 ? 0x44 : 0x64);
             assembly {
                 mstore(add(cd, slot), badOffset)
             }
             require(observeStatic(address(verifier), cd).outcome == OUTCOME_REVERT_EMPTY, "bad offset must revert");
         } else if (mode == 3) {
-            // Declared length exceeding available calldata for sig.
-            VmLib.vm.assume(badLen > 2596 - 0x144);
+            // Any declared signature length but 2,264.
+            VmLib.vm.assume(badLen != 2264);
             assembly {
                 mstore(add(cd, 0x144), badLen)
             }
-            require(
-                observeStatic(address(verifier), cd).outcome == OUTCOME_REVERT_EMPTY, "overflow/trunc len must revert"
-            );
+            require(observeStatic(address(verifier), cd).outcome == OUTCOME_REVERT_EMPTY, "wrong len must revert");
         } else if (mode == 4) {
             // Only exact canonical calls return a Boolean.
             uint256 extraLen = tail.length > 256 ? 256 : tail.length;

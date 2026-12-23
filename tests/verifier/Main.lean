@@ -53,7 +53,9 @@ def compareCase (o : Oracle) (pk msg sig : Bytes) (expected : Bool)
     o.ask s!"verify 0x{encode pk} 0x{encode msg} 0x{encode sig}"
     | failWith "missing verdicts"
   python === toString accepted
-  output === encode (be 32 (if accepted then 1 else 0))
+  -- The specification rejects a wrong length; the EVM verifier reverts on it.
+  let sized := pk.length == 2 * N && msg.length == MSG_LEN && sig.length == SIG
+  output === (if sized then encode (be 32 (if accepted then 1 else 0)) else "revert")
   inputs.length === hashes
   let (_, actual) := (replay inputs).run #[]
   actual.size === states.size
