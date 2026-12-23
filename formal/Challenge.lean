@@ -49,7 +49,7 @@ theorem qrpmUnforgeability (b : Fin 33) (q depth : ℕ) :
     Model.Quantum.StronglyUnforgeable (Spec.scheme b)
       (maxUsers := 1) (depth := depth) (maxSignings := maxSignings)
       (maxTotalSignings := maxSignings) (countingMode := {.direct}) (q := q)
-      (((1560 * q * depth + 288_000_000 * q : ℕ) : ℝ≥0∞) / 2 ^ 160 + 1 / 2 ^ 84)
+      (((1400 * q * depth + 2 ^ 28 * q : ℕ) : ℝ≥0∞) / 2 ^ 160 + 1 / 2 ^ 86)
     ∧
     (depth ≤ 2 ^ 40 → q ≤ 2 ^ 109 →
       Model.Quantum.StronglyUnforgeable (Spec.scheme b)
@@ -63,7 +63,7 @@ theorem multiUserQrpmUnforgeability (b : Fin 33) (q depth : ℕ) :
     Model.Quantum.StronglyUnforgeable (Spec.scheme b)
       (maxUsers := maxUsers) (depth := depth) (maxSignings := maxSignings)
       (maxTotalSignings := maxUsers * maxSignings) (countingMode := {.direct}) (q := q)
-      (((1560 * q * depth + 288_000_000 * q : ℕ) : ℝ≥0∞) / 2 ^ 160 + 1 / 2 ^ 44)
+      (((1400 * q * depth + 2 ^ 28 * q : ℕ) : ℝ≥0∞) / 2 ^ 160 + 1 / 2 ^ 46)
     ∧
     (depth ≤ 2 ^ 40 → q ≤ 2 ^ 109 →
       Model.Quantum.StronglyUnforgeable (Spec.scheme b)

@@ -133,13 +133,13 @@ Both quantum theorems bound the probability of winning within the following budg
 
 | Theorem | `maxUsers` | `maxTotalSignings` | Additive term `ε` |
 |---|---:|---:|---:|
-| `qrpmUnforgeability` | `1` | `2^32` | `1 / 2^84` |
-| `multiUserQrpmUnforgeability` | `2^40` | `2^40 · 2^32 = 2^72` | `1 / 2^44` |
+| `qrpmUnforgeability` | `1` | `2^32` | `1 / 2^86` |
+| `multiUserQrpmUnforgeability` | `2^40` | `2^40 · 2^32 = 2^72` | `1 / 2^46` |
 
 The shared budget covers every leaf of every key, even for the full tree. It stays the same when fewer
 users participate. For every `q` and `depth`, the probability of a successful forgery within budget is at most
 
-`(1560 · q · depth + 288,000,000 · q) / 2^160 + ε`.
+`(1400 · q · depth + 2^28 · q) / 2^160 + ε`.
 
 Both theorems also prove a bound of `1/2` when `depth ≤ 2^40` and `q ≤ 2^109`, with the full signing budgets
 above. The [square-root estimates](Proof/Quantum/Xmss/Ledger.lean) give the derivation of the coefficients.
