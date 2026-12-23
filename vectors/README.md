@@ -1,6 +1,6 @@
 # leanXMSS Test Vectors
 
-Canonical verification test vectors and 114-`KECCAK256` byte-layout traces for the authoritative leanXMSS specification in [`formal/Scheme/Spec.lean`](../formal/Scheme/Spec.lean).
+Canonical verification test vectors for the authoritative leanXMSS specification in [`formal/Scheme/Spec.lean`](../formal/Scheme/Spec.lean).
 
 | Property | Value |
 | --- | --- |
@@ -16,8 +16,7 @@ Canonical verification test vectors and 114-`KECCAK256` byte-layout traces for t
 | --- | --- |
 | `verify/<suite>.jsonl` | Canonical JSONL suites (one JSON object per line, `schema_version = 1`), human-readable and language-agnostic |
 | `verify/corpus.bin` | Length-framed binary replay pack (`LXRV` v2) encoding all 333 cases from `verify/*.jsonl` for Foundry |
-| `trace/mixed_index.json` | Step-by-step ordered 114-`KECCAK256` preimages and digests for mixed-index leaves `0x01020304` and `0x01020305` |
-| `SHA256SUMS` | SHA-256 digests of every file under `verify/` and `trace/` (`cd vectors && sha256sum -c SHA256SUMS`) |
+| `SHA256SUMS` | SHA-256 digests of every file under `verify/` (`cd vectors && sha256sum -c SHA256SUMS`) |
 
 ## Input Domain & Observable Outcome Matrix
 
@@ -81,9 +80,8 @@ python3 -S scripts/gen_vectors.py --check-pure-python
 # Check against the Lean specification.
 (cd formal && lake exe verify-vectors ../vectors/verify/)
 
-# Check replay, ABI, deployment and traces.
+# Check replay, ABI and deployment.
 (cd evm && make test)
-python3 scripts/trace_check.py
 ```
 
 ## What the Vectors Do Not Cover

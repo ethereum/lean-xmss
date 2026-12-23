@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Canonical test vector generator and verifier for leanXMSS (`formal/Scheme/Spec.lean`).
 
-    python3 scripts/gen_vectors.py                                  # generate vectors/verify/*.jsonl, corpus.bin, trace, SHA256SUMS
+    python3 scripts/gen_vectors.py                                  # generate vectors/verify/*.jsonl, corpus.bin, SHA256SUMS
     python3 scripts/gen_vectors.py --verify                         # fast PR check: SHA256SUMS, outcomes, fails, witness predicates, coverage
     python3 scripts/gen_vectors.py --regenerate-check               # verify committed vectors match pinned-counter deterministic generation
     python3 scripts/gen_vectors.py --regenerate-check --from-scratch  # exhaustive from-scratch search determinism check
@@ -28,7 +28,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 VECTORS_DIR = os.path.join(ROOT, "vectors")
 VERIFY_DIR = os.path.join(VECTORS_DIR, "verify")
-TRACE_DIR = os.path.join(VECTORS_DIR, "trace")
 SUMS_PATH = os.path.join(VECTORS_DIR, "SHA256SUMS")
 CORPUS_BIN = os.path.join(VERIFY_DIR, "corpus.bin")
 
@@ -858,57 +857,6 @@ def build_degenerate_suite():
     ]
 
 
-# ---------------------------------------------------------------- Diagnostic 114-KECCAK Trace
-
-def build_keccak_trace(case_obj):
-    pk, m, sig = unhex(case_obj["public_key"]), unhex(case_obj["message"]), unhex(case_obj["signature"])
-    P, root = pk[:N], pk[N:]
-    e = sig_leaf(sig)
-    R = sig[OFF_R:OFF_CHAINS]
-    values = xmss.chunks(sig[OFF_CHAINS:OFF_SIBS], N)
-    siblings = xmss.chunks(sig[OFF_SIBS:], N)
-    calls = []
-
-    def record(kind, preimage, meta=None):
-        full = fast_keccak256(preimage)
-        entry = {
-            "index": len(calls), "kind": kind, "input_len": len(preimage),
-            "input": h_hex(preimage), "digest_32": h_hex(full), "digest_20": h_hex(full[:N]),
-        }
-        if meta:
-            entry["meta"] = meta
-        calls.append(entry)
-        return full
-
-    d_full = record("digest", R + P + root + xmss.FRAME + m + xmss.be32(e), {"leaf_index": e})
-    digits = digest_digits(d_full)
-    check(sum(digits) == T, "trace vector is not a codeword")
-
-    ends = []
-    for i in range(V):
-        val = values[i]
-        for pos in range(digits[i], W - 1):
-            val = record("chain_step", P + xmss.adrs(xmss.CHAIN, e, i, pos) + val, {"chain": i, "pos": pos})[:N]
-        ends.append(val)
-
-    node = record("wots_leaf", P + xmss.adrs(xmss.WOTS_PK, e) + b"".join(ends), {"leaf_index": e})[:N]
-    for z in range(1, H + 1):
-        sib = siblings[z - 1]
-        is_right = ((e >> (z - 1)) & 1) == 1
-        pair = (sib + node) if is_right else (node + sib)
-        node = record("tree_node", P + xmss.adrs(xmss.TREE, 0, z, e >> z) + pair,
-                      {"level": z, "parent": e >> z, "is_right": is_right})[:N]
-
-    check(node == root and len(calls) == scheme.VERIFY_CALLS, f"trace verification failed: calls={len(calls)}")
-    return {
-        "schema_version": SCHEMA_VERSION, "id": case_obj["id"], "leaf_index": e,
-        "public_key": case_obj["public_key"], "message": case_obj["message"], "signature": case_obj["signature"],
-        "final_hash_32": calls[-1]["digest_32"],
-        "final_low_96_nonzero": any(b != 0 for b in unhex(calls[-1]["digest_32"])[N:]),
-        "keccak_calls": calls,
-    }
-
-
 # ---------------------------------------------------------------- Invariants, Serialization, SHA256SUMS
 
 def _verify_witness_predicate(rec, by_id, pk, m, sig, ok, fails, d_sum, reached, ds, nodes, sibs):
@@ -1053,23 +1001,18 @@ def _verify_witness_predicate(rec, by_id, pk, m, sig, ok, fails, d_sum, reached,
 
 def _list_vector_tree_files():
     found = set()
-    for sub in ("verify", "trace"):
-        d = os.path.join(VECTORS_DIR, sub)
-        if not os.path.isdir(d):
-            continue
-        for root_dir, _dirs, filenames in os.walk(d):
-            for fn in filenames:
-                found.add(os.path.relpath(os.path.join(root_dir, fn), VECTORS_DIR).replace(os.sep, "/"))
+    for root_dir, _dirs, filenames in os.walk(VERIFY_DIR):
+        for fn in filenames:
+            found.add(os.path.relpath(os.path.join(root_dir, fn), VECTORS_DIR).replace(os.sep, "/"))
     return found
 
 
-def serialize_corpus(suites, trace_doc):
-    """Serializes canonical JSONL suites, trace, corpus.bin, and SHA256SUMS into `{relpath: bytes}`."""
+def serialize_corpus(suites):
+    """Serializes canonical JSONL suites, corpus.bin, and SHA256SUMS into `{relpath: bytes}`."""
     files = {
         f"verify/{s}.jsonl": ("\n".join(json.dumps(rec, separators=(",", ":")) for rec in suites[s]) + "\n").encode("utf-8")
         for s in SUITES_ORDER
     }
-    files["trace/mixed_index.json"] = (json.dumps(trace_doc, indent=1) + "\n").encode("utf-8")
     evm_recs = [replay_encode.case_to_evm_record(obj) for s in SUITES_ORDER for obj in suites[s]]
     files["verify/corpus.bin"] = replay_encode.pack_batch(evm_recs)
     sum_lines = [f"{hashlib.sha256(files[rel]).hexdigest()}  {rel}" for rel in sorted(files)]
@@ -1189,29 +1132,18 @@ def generate_all(from_scratch=False):
         "degenerate": build_degenerate_suite(),
     }
     total = verify_corpus_invariants(suites)
-    trace_doc = {
-        "schema_version": SCHEMA_VERSION,
-        "traces": [build_keccak_trace(valid_by_name["leaf_01020304"]), build_keccak_trace(valid_by_name["leaf_01020305"])],
-    }
-    check(any(t["final_low_96_nonzero"] for t in trace_doc["traces"]), "trace final low 96 bits all zero")
-    files, n_evm = serialize_corpus(suites, trace_doc)
+    files, n_evm = serialize_corpus(suites)
     return files, total, n_evm, suites
 
 
 def verify_committed():
-    """Fast PR check: verifies SHA256SUMS, exact inventory, corpus.bin & trace parity, outcomes, witnesses, and coverage."""
+    """Fast PR check: verifies SHA256SUMS, exact inventory, corpus.bin parity, outcomes, witnesses, and coverage."""
     enable_fast_hashes()
     suites = {s: replay_encode.load_jsonl_cases([os.path.join(VERIFY_DIR, f"{s}.jsonl")]) for s in SUITES_ORDER}
     total = verify_corpus_invariants(suites)
-    valid_by_id = {c["id"]: c for c in suites["valid"]}
-    trace_doc = {
-        "schema_version": SCHEMA_VERSION,
-        "traces": [build_keccak_trace(valid_by_id["valid/leaf_01020304"]), build_keccak_trace(valid_by_id["valid/leaf_01020305"])],
-    }
-    check(any(t["final_low_96_nonzero"] for t in trace_doc["traces"]), "trace final low 96 bits all zero")
-    expected_files, n_evm = serialize_corpus(suites, trace_doc)
+    expected_files, n_evm = serialize_corpus(suites)
     _check_disk_inventory_and_bytes(expected_files)
-    print(f"ok: verified {total} cases (all {n_evm} EVM-representable), trace, corpus.bin, and SHA256SUMS")
+    print(f"ok: verified {total} cases (all {n_evm} EVM-representable), corpus.bin, and SHA256SUMS")
 
 
 def check_pure_python_sponges():
