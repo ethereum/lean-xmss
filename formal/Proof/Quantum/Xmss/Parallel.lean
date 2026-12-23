@@ -10,10 +10,9 @@ public import Proof.Spec.Fixed
 # Parallel permutation ports, coherent-choice widening, and user padding
 
 Defines the parallel permutation port families for `leanXMSS`:
-- `RpmC P`: `P` slots per round with coherent forward/inverse choice (`Bool × ((X × Z) × (X × Z))`)
-- `Rpm P`: `P` slots per round with a classical direction vector `Fin P → Bool`
-- `widen`: compiles any width-`P` coherent-choice adversary into a width-`2 * P` classical-direction
-  adversary at the exact same depth, signing count, and output law (`lawOf_widen`, `bounded_widen`)
+- `RpmC` uses a classical width and a coherent direction bit for each slot.
+- `Rpm` uses a classical width and a classical direction vector.
+- `widen` doubles each round's width while preserving depth, signing count and output law.
 - `pad`: lifts any `n`-user adversary (`n ≤ N`) to `N` users with identical winning probability
   (`winOf_pad`, `bounded_pad`)
 - `PermWorld n`, `permHonest n`, `rpmChoiceWinWithin`, `rpmWin`.
@@ -97,19 +96,23 @@ def reg (P : ℕ) (R : I → QReg) : (Fin P → I) → QReg :=
 def act (P : ℕ) {R : I → QReg} (A : Action R) : Action (reg P R) :=
   fun b ↦ Equiv.piCongrRight fun j ↦ A (b j)
 
-/-- Width-`P` classical-direction RPM port family. -/
-abbrev Rpm (P : ℕ) : (Fin P → Bool) → QReg :=
-  reg P (rpmReg (X × Z))
+/-- Each round chooses its own width and classical direction vector. -/
+abbrev Batch := Σ m : ℕ, Fin m → Bool
 
-/-- Width-`P` coherent-direction RPM port family (one port, `Unit`). -/
-abbrev RpmC (P : ℕ) : Unit → QReg :=
-  fun _ ↦ QReg.of (Fin P → Choice.rpmChoiceReg (X × Z))
+abbrev Rpm : Batch → QReg :=
+  fun i ↦ reg i.1 (rpmReg (X × Z)) i.2
 
-def rpmPAct (P : ℕ) (σ : Equiv.Perm KeccakState) : Action (Rpm P) :=
-  act P (rpmAction σ)
+/-- Only the width is classical. Each slot contains a direction qubit. -/
+abbrev RpmC : ℕ → QReg :=
+  fun m ↦ QReg.of (Fin m → Choice.rpmChoiceReg (X × Z))
 
-def rpmCAct (P : ℕ) (σ : Equiv.Perm KeccakState) : Action (RpmC P) :=
+def rpmPAct (σ : Equiv.Perm KeccakState) : Action Rpm :=
+  fun i ↦ act i.1 (rpmAction σ) i.2
+
+def rpmCAct (σ : Equiv.Perm KeccakState) : Action RpmC :=
   fun _ ↦ Equiv.piCongrRight fun _ ↦ Choice.perm (Choice.rpmSplit (X × Z)) (rpmAction σ)
+
+abbrev slotPort {n : ℕ} : Port n Batch → ℕ := workPort Sigma.fst
 
 /-! ## Isometric query block and direct-call compiler -/
 
@@ -342,6 +345,33 @@ theorem isChargeBound_compileIsoAux_direct {n : ℕ} {W : I₁ → QReg}
         ⟨Nat.zero_le _, fun _ ↦ ⟨Nat.zero_le _, fun ⟨⟨⟩⟩ ↦ ?_⟩⟩⟩⟩⟩
       exact hnext
 
+theorem isChargeBound_compileIsoAux_work {n : ℕ} {W : I₁ → QReg}
+    (port : I₁ → I₂) (V : ∀ i, Matrix (R₂ (port i) × W i) (R₁ i) ℂ)
+    (hV : ∀ i, (V i)ᴴ * V i = 1)
+    (w₁ : I₁ → ℕ) (w₂ : I₂ → ℕ) (hw : ∀ i, w₂ (port i) = 2 * w₁ i) {X : QReg → Type} :
+    ∀ {C : QReg} (x : IFreeM (Cmds (spec R₁ n)) X C) {q : ℕ},
+      IFreeM.IsChargeBound x (charge (workPort w₁)) q →
+      IFreeM.IsChargeBound (compileIsoAux port V hV x) (charge (workPort w₂)) (2 * q)
+  | _, .pure _, _, _ => trivial
+  | _, .liftBind (.prim _o) next, _, hx =>
+      ⟨Nat.zero_le _, fun b ↦ isChargeBound_compileIsoAux_work port V hV w₁ w₂ hw (next b) (hx.2 b)⟩
+  | _, .liftBind (.query (.sign _u _r) _E _ℓ) next, _, hx =>
+      ⟨Nat.zero_le _, fun ans ↦ isChargeBound_compileIsoAux_work port V hV w₁ w₂ hw (next ans) (hx.2 ans)⟩
+  | _, .liftBind (.query (.direct i) _E ℓ) next, q, hx => by
+      have h1 : w₂ (port i) ≤ 2 * q := (hw i).le.trans (Nat.mul_le_mul_left 2 hx.1)
+      have hnext := isChargeBound_compileIsoAux_work port V hV w₁ w₂ hw (next ⟨()⟩) (hx.2 ⟨()⟩)
+      change IFreeM.IsChargeBound
+        (QuantumComp.bind (framedIsoBlock (port i) (V i) (hV i) ℓ)
+          fun _ l ↦ by obtain ⟨hEq, _⟩ := l; subst hEq; exact compileIsoAux port V hV (next ⟨()⟩))
+        (charge (workPort w₂)) (2 * q)
+      unfold framedIsoBlock
+      simp only [QComp.act, QuantumComp₂.query, QuantumComp₂.pure]
+      refine ⟨Nat.zero_le _, fun _ ↦ ⟨Nat.zero_le _, fun _ ↦ ⟨h1, fun _ ↦
+        ⟨Nat.zero_le _, fun _ ↦ ⟨Nat.zero_le _, fun ⟨⟨⟩⟩ ↦ ?_⟩⟩⟩⟩⟩
+      change IFreeM.IsChargeBound _ _ (2 * q - w₂ (port i))
+      rw [hw, ← Nat.mul_sub]
+      exact hnext
+
 theorem isChargeBound_compileIsoAux_sign {n : ℕ} {W : I₁ → QReg}
     (port : I₁ → I₂) (V : ∀ i, Matrix (R₂ (port i) × W i) (R₁ i) ℂ)
     (hV : ∀ i, (V i)ᴴ * V i = 1) {X : QReg → Type} :
@@ -532,36 +562,37 @@ theorem basisMatrix_mul_pairEmbed (P : ℕ) (D : Choice.Dummies R) {A : Action R
 
 end Slot
 
-/-- Widen a width-`P` coherent-choice adversary to a width-`2 * P` classical-direction adversary. -/
-noncomputable def widen {n P : ℕ} (a : Adversary (RpmC P) n) : Adversary (Rpm (2 * P)) n :=
+/-- Compile each coherent round to twice as many classical-direction slots. -/
+noncomputable def widen {n : ℕ} (a : Adversary RpmC n) : Adversary Rpm n :=
   fun pk ↦
-    compileIso (R₁ := RpmC P) (R₂ := Rpm (2 * P)) (W := fun _ ↦ QReg.of (Fin P → Bool))
-      (fun _ ↦ pairPorts P)
-      (fun _ ↦ pairEmbed (Choice.rpmSplit (X × Z)) P (Choice.rpmDummies (0 : X × Z)).d)
-      (fun _ ↦ by convert pairEmbed_isometry (Choice.rpmSplit (X × Z)) P (Choice.rpmDummies (0 : X × Z)))
+    compileIso (R₁ := RpmC) (R₂ := Rpm) (W := fun P ↦ QReg.of (Fin P → Bool))
+      (fun P ↦ ⟨2 * P, pairPorts P⟩)
+      (fun P ↦ pairEmbed (Choice.rpmSplit (X × Z)) P (Choice.rpmDummies (0 : X × Z)).d)
+      (fun P ↦ by convert pairEmbed_isometry (Choice.rpmSplit (X × Z)) P (Choice.rpmDummies (0 : X × Z)))
       (a pk)
 
-theorem bounded_widen {n P q s : ℕ} {a : Adversary (RpmC P) n} (ha : Bounded a q s) :
-    Bounded (widen a) q s := fun pk ↦
+theorem bounded_widen {n q w s : ℕ} {a : Adversary RpmC n} (ha : Bounded id a q w s) :
+    Bounded Sigma.fst (widen a) q (2 * w) s := fun pk ↦
   ⟨isChargeBound_compileIso_direct _ _ _ (a pk) (ha pk).1,
-    isChargeBound_compileIso_sign _ _ _ (a pk) (ha pk).2⟩
+    isChargeBound_compileIsoAux_work _ _ _ id Sigma.fst (fun _ ↦ rfl) (a pk) (ha pk).2.1,
+    isChargeBound_compileIso_sign _ _ _ (a pk) (ha pk).2.2⟩
 
-theorem lawOf_widen {n P : ℕ} (σ : Equiv.Perm KeccakState) (h : Honest n)
-    (a : Adversary (RpmC P) n) :
-    lawOf (unitaryOracle (rpmPAct (2 * P) σ)) h (widen a) =
-      lawOf (unitaryOracle (rpmCAct P σ)) h a := by
+theorem lawOf_widen {n : ℕ} (σ : Equiv.Perm KeccakState) (h : Honest n)
+    (a : Adversary RpmC n) :
+    lawOf (unitaryOracle (rpmPAct σ)) h (widen a) =
+      lawOf (unitaryOracle (rpmCAct σ)) h a := by
   let : MeasurableSpace (Output n) := ⊤
   unfold lawOf widen QuantumRuntime.evalDist₂
   rw [compileIso_logged]
-  rw [run₂_compileIso (A₁ := rpmCAct P σ) (A₂ := rpmPAct (2 * P) σ) _ _ _ h.sign (fun _ ↦ by
+  rw [run₂_compileIso (A₁ := rpmCAct σ) (A₂ := rpmPAct σ) _ _ _ h.sign (fun P ↦ by
     convert basisMatrix_mul_pairEmbed (Choice.rpmSplit (X × Z)) P (Choice.rpmDummies (0 : X × Z))
       (Choice.rpmDummies_fixed 0 (spongeView σ)) <;> rfl)]
   rfl
 
-theorem winOf_widen {n P : ℕ} (σ : Equiv.Perm KeccakState) (h : Honest n)
-    (a : Adversary (RpmC P) n) :
-    winOf (unitaryOracle (rpmPAct (2 * P) σ)) h (widen a) =
-      winOf (unitaryOracle (rpmCAct P σ)) h a := by
+theorem winOf_widen {n : ℕ} (σ : Equiv.Perm KeccakState) (h : Honest n)
+    (a : Adversary RpmC n) :
+    winOf (unitaryOracle (rpmPAct σ)) h (widen a) =
+      winOf (unitaryOracle (rpmCAct σ)) h a := by
   unfold winOf
   rw [lawOf_widen]
 
@@ -603,6 +634,18 @@ theorem isChargeBound_padAux_direct (ι : Fin n ↪ Fin N) {X : QReg → Type} :
   | _, .liftBind (.query (.sign _u _r) _E _ℓ) next, _, hk =>
       ⟨Nat.zero_le _, fun ans ↦ isChargeBound_padAux_direct ι (next ans) (hk.2 ans)⟩
 
+theorem isChargeBound_padAux_work (width : I → ℕ) (ι : Fin n ↪ Fin N) {X : QReg → Type} :
+    ∀ {A : QReg} (x : IFreeM (Cmds (spec T n)) X A) {k : ℕ},
+      IFreeM.IsChargeBound x (charge (workPort width)) k →
+      IFreeM.IsChargeBound (padAux ι x) (charge (workPort width)) k
+  | _, .pure _, _, _ => trivial
+  | _, .liftBind (.prim _o) next, _, hk =>
+      ⟨Nat.zero_le _, fun b ↦ isChargeBound_padAux_work width ι (next b) (hk.2 b)⟩
+  | _, .liftBind (.query (.direct _i) _E _ℓ) next, _, hk =>
+      ⟨hk.1, fun r ↦ isChargeBound_padAux_work width ι (next r) (hk.2 r)⟩
+  | _, .liftBind (.query (.sign _u _r) _E _ℓ) next, _, hk =>
+      ⟨Nat.zero_le _, fun ans ↦ isChargeBound_padAux_work width ι (next ans) (hk.2 ans)⟩
+
 theorem isChargeBound_padAux_sign (ι : Fin n ↪ Fin N) {X : QReg → Type} :
     ∀ {A : QReg} (x : IFreeM (Cmds (spec T n)) X A) {k : ℕ},
       IFreeM.IsChargeBound x (charge signPort) k →
@@ -623,10 +666,12 @@ theorem isChargeBound_imap {ospec : QuantumOracleSpec.{0, 0}} (c : Charge ospec)
   | _, .liftBind _a next, _, hk =>
       ⟨hk.1, fun b ↦ isChargeBound_imap c f (next b) (hk.2 b)⟩
 
-theorem bounded_pad (ι : Fin n ↪ Fin N) {q s : ℕ} {a : Adversary T n} (ha : Bounded a q s) :
-    Bounded (pad ι a) q s := fun pk ↦
+theorem bounded_pad (ι : Fin n ↪ Fin N) {width : I → ℕ} {q w s : ℕ}
+    {a : Adversary T n} (ha : Bounded width a q w s) :
+    Bounded width (pad ι a) q w s := fun pk ↦
   ⟨isChargeBound_padAux_direct ι _ (isChargeBound_imap (charge directPort) _ (a (pk ∘ ι)) (ha (pk ∘ ι)).1),
-   isChargeBound_padAux_sign ι _ (isChargeBound_imap (charge signPort) _ (a (pk ∘ ι)) (ha (pk ∘ ι)).2)⟩
+   isChargeBound_padAux_work width ι _ (isChargeBound_imap _ _ (a (pk ∘ ι)) (ha (pk ∘ ι)).2.1),
+   isChargeBound_padAux_sign ι _ (isChargeBound_imap (charge signPort) _ (a (pk ∘ ι)) (ha (pk ∘ ι)).2.2)⟩
 
 def relabelLog (ι : Fin n ↪ Fin N) (log : Log n) : Log N :=
   log.map fun entry ↦ ((ι entry.1.1, entry.1.2), entry.2)
@@ -767,28 +812,28 @@ noncomputable def permHonest (b : Fin (H + 1)) (n : ℕ) (w : PermWorld n) : Hon
     ((Spec.scheme b).verify
       (Spec.runFixed w.1 ((Spec.scheme b).generateKeys (w.2 u))).1 m sig)
 
-/-- Winning mass over uniform `(σ, seeds)` against width-`P` classical-direction RPM oracles. -/
-noncomputable def rpmWin (b : Fin (H + 1)) (n P : ℕ) (a : Adversary (Rpm P) n) : ℝ≥0∞ :=
-  avg fun w : PermWorld n ↦ winOf (unitaryOracle (rpmPAct P w.1)) (permHonest b n w) a
+/-- Winning mass over uniform `(σ, seeds)` against classical-direction RPM oracles. -/
+noncomputable def rpmWin (b : Fin (H + 1)) (n : ℕ) (a : Adversary Rpm n) : ℝ≥0∞ :=
+  avg fun w : PermWorld n ↦ winOf (unitaryOracle (rpmPAct w.1)) (permHonest b n w) a
 
-/-- Winning mass over uniform `(σ, seeds)` against width-`P` coherent-direction RPM oracles,
-within `q` direct rounds and `s` signing requests. -/
-noncomputable def rpmChoiceWinWithin (b : Fin (H + 1)) (n P q s : ℕ)
-    (a : Adversary (RpmC P) n) : ℝ≥0∞ :=
-  avg fun w : PermWorld n ↦ winWithin (unitaryOracle (rpmCAct P w.1)) (permHonest b n w) q s a
+/-- Winning mass over uniform `(σ, seeds)` against coherent-direction RPM oracles,
+within `q` direct rounds, `W` slots and `s` signing requests. -/
+noncomputable def rpmChoiceWinWithin (b : Fin (H + 1)) (n q W s : ℕ)
+    (a : Adversary RpmC n) : ℝ≥0∞ :=
+  avg fun w : PermWorld n ↦ winWithin id (unitaryOracle (rpmCAct w.1)) (permHonest b n w) q W s a
 
-/-- For `n` users with budget `(q, s)`, widening and stopping reduces `rpmChoiceWinWithin` to
-`rpmWin` at width `2 * P` on a `Bounded` adversary. -/
-theorem rpmChoiceWinWithin_eq_rpmWin (b : Fin (H + 1)) (n P q s : ℕ)
-    (a : Adversary (RpmC P) n) :
-    rpmChoiceWinWithin b n P q s a = rpmWin b n (2 * P) (widen (stop q s a)) := by
+/-- For `n` users with budgets `(q, W, s)`, widening and stopping reduces `rpmChoiceWinWithin` to
+`rpmWin` with at most `2 * W` slots on a `Bounded` adversary. -/
+theorem rpmChoiceWinWithin_eq_rpmWin (b : Fin (H + 1)) (n q W s : ℕ)
+    (a : Adversary RpmC n) :
+    rpmChoiceWinWithin b n q W s a = rpmWin b n (widen (stop id q W s a)) := by
   unfold rpmChoiceWinWithin rpmWin
   refine avg_congr fun w ↦ ?_
   rw [winWithin_eq_stop, winOf_widen]
 
 /-- Padding `n ≤ N` users preserves `rpmWin` exactly. -/
-theorem rpmWin_pad (b : Fin (H + 1)) {n N P : ℕ} (h : n ≤ N) (a : Adversary (Rpm P) n) :
-    rpmWin b n P a = rpmWin b N P (pad (Fin.castLEEmb h) a) := by
+theorem rpmWin_pad (b : Fin (H + 1)) {n N : ℕ} (h : n ≤ N) (a : Adversary Rpm n) :
+    rpmWin b n a = rpmWin b N (pad (Fin.castLEEmb h) a) := by
   let ι : Fin n ↪ Fin N := Fin.castLEEmb h
   unfold rpmWin
   rw [avg_prod, avg_prod]
@@ -807,8 +852,8 @@ theorem rpmWin_pad (b : Fin (H + 1)) {n N P : ℕ} (h : n ≤ N) (a : Adversary 
   rw [← avg_equiv split.symm, avg_prod]
   refine avg_congr fun z₁ ↦ ?_
   have hconst (z₂ : {j : Fin N // j.val ≥ n} → Seed) :
-      winOf (unitaryOracle (rpmPAct P σ)) (permHonest b N (σ, split.symm (z₁, z₂))) (pad ι a) =
-        winOf (unitaryOracle (rpmPAct P σ)) (permHonest b n (σ, z₁)) a := by
+      winOf (unitaryOracle (rpmPAct σ)) (permHonest b N (σ, split.symm (z₁, z₂))) (pad ι a) =
+        winOf (unitaryOracle (rpmPAct σ)) (permHonest b n (σ, z₁)) a := by
     rw [winOf_pad]
     have hhon : (⟨(permHonest b N (σ, split.symm (z₁, z₂))).pk ∘ ι,
         fun u ↦ (permHonest b N (σ, split.symm (z₁, z₂))).sign (ι u),

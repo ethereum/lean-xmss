@@ -28,30 +28,29 @@ info: leanXMSS.unforgeabilityMultiUser : ∀ (b : Fin @H1@),
 #check @leanXMSS.unforgeabilityMultiUser
 
 /--
-info: leanXMSS.qrpmUnforgeability : ∀ (b : Fin @H1@) (P d : ℕ),
+info: leanXMSS.qrpmUnforgeability : ∀ (b : Fin @H1@) (q depth : ℕ),
   have maxSignings := 2 ^ 32;
-  leanXMSS.Model.Quantum.StronglyUnforgeable (leanXMSS.Spec.scheme b) 1 P d
-      {leanXMSS.Model.Quantum.QueryKind.signingRequests} maxSignings
-      (↑(1560 * P * d ^ 2 + 288000000 * P * d) / 2 ^ 160 + 1 / 2 ^ 84) ∧
-    (d ≤ 2 ^ 40 →
-      P * d ≤ 2 ^ 109 →
-        leanXMSS.Model.Quantum.StronglyUnforgeable (leanXMSS.Spec.scheme b) 1 P d
-          {leanXMSS.Model.Quantum.QueryKind.signingRequests} maxSignings (1 / 2))
+  leanXMSS.Model.Quantum.StronglyUnforgeable (leanXMSS.Spec.scheme b) 1 depth maxSignings maxSignings
+      {leanXMSS.Model.Quantum.QueryKind.direct} q (↑(1560 * q * depth + 288000000 * q) / 2 ^ 160 + 1 / 2 ^ 84) ∧
+    (depth ≤ 2 ^ 40 →
+      q ≤ 2 ^ 109 →
+        leanXMSS.Model.Quantum.StronglyUnforgeable (leanXMSS.Spec.scheme b) 1 depth maxSignings maxSignings
+          {leanXMSS.Model.Quantum.QueryKind.direct} q (1 / 2))
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXMSS.qrpmUnforgeability
 
 /--
-info: leanXMSS.multiUserQrpmUnforgeability : ∀ (b : Fin @H1@) (P d : ℕ),
+info: leanXMSS.multiUserQrpmUnforgeability : ∀ (b : Fin @H1@) (q depth : ℕ),
   have maxUsers := 2 ^ 40;
   have maxSignings := 2 ^ 32;
-  leanXMSS.Model.Quantum.StronglyUnforgeable (leanXMSS.Spec.scheme b) maxUsers P d
-      {leanXMSS.Model.Quantum.QueryKind.signingRequests} (maxUsers * maxSignings)
-      (↑(1560 * P * d ^ 2 + 288000000 * P * d) / 2 ^ 160 + 1 / 2 ^ 44) ∧
-    (d ≤ 2 ^ 40 →
-      P * d ≤ 2 ^ 109 →
-        leanXMSS.Model.Quantum.StronglyUnforgeable (leanXMSS.Spec.scheme b) maxUsers P d
-          {leanXMSS.Model.Quantum.QueryKind.signingRequests} (maxUsers * maxSignings) (1 / 2))
+  leanXMSS.Model.Quantum.StronglyUnforgeable (leanXMSS.Spec.scheme b) maxUsers depth maxSignings
+      (maxUsers * maxSignings) {leanXMSS.Model.Quantum.QueryKind.direct} q
+      (↑(1560 * q * depth + 288000000 * q) / 2 ^ 160 + 1 / 2 ^ 44) ∧
+    (depth ≤ 2 ^ 40 →
+      q ≤ 2 ^ 109 →
+        leanXMSS.Model.Quantum.StronglyUnforgeable (leanXMSS.Spec.scheme b) maxUsers depth maxSignings
+          (maxUsers * maxSignings) {leanXMSS.Model.Quantum.QueryKind.direct} q (1 / 2))
 -/
 #guard_msgs (whitespace := lax) in
 #check @leanXMSS.multiUserQrpmUnforgeability
@@ -757,11 +756,11 @@ fun numUsers Index Message Signature =>
 #print leanXMSS.Model.Quantum.SigningOracle
 
 /--
-info: @[reducible] def leanXMSS.Model.Quantum.Adversary : ℕ → ℕ → Type → Type → Type → Type → Type 1 :=
-fun numUsers width PublicKey Index Message Signature =>
+info: @[reducible] def leanXMSS.Model.Quantum.Adversary : ℕ → Type → Type → Type → Type → Type 1 :=
+fun numUsers PublicKey Index Message Signature =>
   (Fin numUsers → PublicKey) →
     leanXMSS.Model.Quantum.QuantumOracleComp
-      (leanXMSS.Model.Quantum.QuantumPermutationOracles width +
+      (leanXMSS.Model.Quantum.QuantumPermutationOracles +
         leanXMSS.Model.Quantum.SigningOracle numUsers Index Message Signature)
       (Fin numUsers × Message × Signature)
 -/
@@ -801,125 +800,132 @@ fun {Index Message Signature} [DecidableEq Index] {numUsers} user log =>
 
 /--
 info: def leanXMSS.Model.Quantum.runAdversary : {Seed PublicKey SecretKey Index Message Signature : Type} →
-  {numUsers width : ℕ} →
+  {numUsers : ℕ} →
     leanXMSS.Model.SignatureScheme Seed PublicKey SecretKey Index Message Signature →
       (Fin numUsers → SecretKey) →
         leanXMSS.Model.Quantum.QuantumOracleComp
-            (leanXMSS.Model.Quantum.QuantumPermutationOracles width +
+            (leanXMSS.Model.Quantum.QuantumPermutationOracles +
               leanXMSS.Model.Quantum.SigningOracle numUsers Index Message Signature)
             (Fin numUsers × Message × Signature) →
-          leanXMSS.Model.Quantum.QuantumOracleComp (leanXMSS.Model.Quantum.QuantumRandomPermutationOracles width)
+          leanXMSS.Model.Quantum.QuantumOracleComp leanXMSS.Model.Quantum.QuantumRandomPermutationOracles
             ((Fin numUsers × Message × Signature) ×
-              leanXMSS.Model.Quantum.SigningLog numUsers Index Message Signature × ℕ × ℕ) :=
-fun {Seed PublicKey SecretKey Index Message Signature} {numUsers width} scheme secretKeys program =>
-  leanXMSS.Model.Quantum.runAdversary.go scheme secretKeys program [] 0 0
+              leanXMSS.Model.Quantum.SigningLog numUsers Index Message Signature × ℕ × ℕ × ℕ) :=
+fun {Seed PublicKey SecretKey Index Message Signature} {numUsers} scheme secretKeys program =>
+  leanXMSS.Model.Quantum.runAdversary.go scheme secretKeys program [] 0 0 0
 -/
 #guard_msgs (whitespace := lax) in
 #print leanXMSS.Model.Quantum.runAdversary
 
 /--
 info: def leanXMSS.Model.Quantum.runAdversary.go : {Seed PublicKey SecretKey Index Message Signature : Type} →
-  {numUsers width : ℕ} →
+  {numUsers : ℕ} →
     leanXMSS.Model.SignatureScheme Seed PublicKey SecretKey Index Message Signature →
       (Fin numUsers → SecretKey) →
         {A : Quantum.QReg} →
           Quantum.QComp
-              (leanXMSS.Model.Quantum.QuantumPermutationOracles width +
+              (leanXMSS.Model.Quantum.QuantumPermutationOracles +
                 leanXMSS.Model.Quantum.SigningOracle numUsers Index Message Signature)
               A leanXMSS.Model.Quantum.UnitRegister (Fin numUsers × Message × Signature) →
             leanXMSS.Model.Quantum.SigningLog numUsers Index Message Signature →
               ℕ →
                 ℕ →
-                  Quantum.QComp (leanXMSS.Model.Quantum.QuantumRandomPermutationOracles width) A
-                    leanXMSS.Model.Quantum.UnitRegister
-                    ((Fin numUsers × Message × Signature) ×
-                      leanXMSS.Model.Quantum.SigningLog numUsers Index Message Signature × ℕ × ℕ) :=
-fun {Seed PublicKey SecretKey Index Message Signature} {numUsers width} scheme secretKeys {A} a a_1 a_2 a_3 =>
+                  ℕ →
+                    Quantum.QComp leanXMSS.Model.Quantum.QuantumRandomPermutationOracles A
+                      leanXMSS.Model.Quantum.UnitRegister
+                      ((Fin numUsers × Message × Signature) ×
+                        leanXMSS.Model.Quantum.SigningLog numUsers Index Message Signature × ℕ × ℕ × ℕ) :=
+fun {Seed PublicKey SecretKey Index Message Signature} {numUsers} scheme secretKeys {A} a a_1 a_2 a_3 a_4 =>
   IPFunctor.IFreeM.brecOn (motive := fun {A} a =>
     leanXMSS.Model.Quantum.SigningLog numUsers Index Message Signature →
       ℕ →
         ℕ →
-          Quantum.QComp (leanXMSS.Model.Quantum.QuantumRandomPermutationOracles width) A
-            leanXMSS.Model.Quantum.UnitRegister
-            ((Fin numUsers × Message × Signature) ×
-              leanXMSS.Model.Quantum.SigningLog numUsers Index Message Signature × ℕ × ℕ))
+          ℕ →
+            Quantum.QComp leanXMSS.Model.Quantum.QuantumRandomPermutationOracles A leanXMSS.Model.Quantum.UnitRegister
+              ((Fin numUsers × Message × Signature) ×
+                leanXMSS.Model.Quantum.SigningLog numUsers Index Message Signature × ℕ × ℕ × ℕ))
     a
-    (@leanXMSS.Model.Quantum.runAdversary.go._f Seed PublicKey SecretKey Index Message Signature numUsers width scheme
+    (@leanXMSS.Model.Quantum.runAdversary.go._f Seed PublicKey SecretKey Index Message Signature numUsers scheme
       secretKeys)
-    a_1 a_2 a_3
+    a_1 a_2 a_3 a_4
 -/
 #guard_msgs (whitespace := lax) in
 #print leanXMSS.Model.Quantum.runAdversary.go
 
 /--
 info: @[reducible] def leanXMSS.Model.Quantum.runAdversary.go._f : {Seed PublicKey SecretKey Index Message Signature : Type} →
-  {numUsers width : ℕ} →
+  {numUsers : ℕ} →
     leanXMSS.Model.SignatureScheme Seed PublicKey SecretKey Index Message Signature →
       (Fin numUsers → SecretKey) →
         {A : Quantum.QReg} →
           (a :
               Quantum.QComp
-                (leanXMSS.Model.Quantum.QuantumPermutationOracles width +
+                (leanXMSS.Model.Quantum.QuantumPermutationOracles +
                   leanXMSS.Model.Quantum.SigningOracle numUsers Index Message Signature)
                 A leanXMSS.Model.Quantum.UnitRegister (Fin numUsers × Message × Signature)) →
             IPFunctor.IFreeM.below (motive := fun {A} a =>
                 leanXMSS.Model.Quantum.SigningLog numUsers Index Message Signature →
                   ℕ →
                     ℕ →
-                      Quantum.QComp (leanXMSS.Model.Quantum.QuantumRandomPermutationOracles width) A
-                        leanXMSS.Model.Quantum.UnitRegister
-                        ((Fin numUsers × Message × Signature) ×
-                          leanXMSS.Model.Quantum.SigningLog numUsers Index Message Signature × ℕ × ℕ))
+                      ℕ →
+                        Quantum.QComp leanXMSS.Model.Quantum.QuantumRandomPermutationOracles A
+                          leanXMSS.Model.Quantum.UnitRegister
+                          ((Fin numUsers × Message × Signature) ×
+                            leanXMSS.Model.Quantum.SigningLog numUsers Index Message Signature × ℕ × ℕ × ℕ))
                 a →
               leanXMSS.Model.Quantum.SigningLog numUsers Index Message Signature →
                 ℕ →
                   ℕ →
-                    Quantum.QComp (leanXMSS.Model.Quantum.QuantumRandomPermutationOracles width) A
-                      leanXMSS.Model.Quantum.UnitRegister
-                      ((Fin numUsers × Message × Signature) ×
-                        leanXMSS.Model.Quantum.SigningLog numUsers Index Message Signature × ℕ × ℕ) :=
-fun {Seed PublicKey SecretKey Index Message Signature} {numUsers width} scheme secretKeys {A} a f a_1 a_2 a_3 =>
+                    ℕ →
+                      Quantum.QComp leanXMSS.Model.Quantum.QuantumRandomPermutationOracles A
+                        leanXMSS.Model.Quantum.UnitRegister
+                        ((Fin numUsers × Message × Signature) ×
+                          leanXMSS.Model.Quantum.SigningLog numUsers Index Message Signature × ℕ × ℕ × ℕ) :=
+fun {Seed PublicKey SecretKey Index Message Signature} {numUsers} scheme secretKeys {A} a f a_1 a_2 a_3 a_4 =>
   (match (motive :=
       (x : Quantum.QReg) →
         (x_1 :
             Quantum.QComp
-              (leanXMSS.Model.Quantum.QuantumPermutationOracles width +
+              (leanXMSS.Model.Quantum.QuantumPermutationOracles +
                 leanXMSS.Model.Quantum.SigningOracle numUsers Index Message Signature)
               x leanXMSS.Model.Quantum.UnitRegister (Fin numUsers × Message × Signature)) →
           leanXMSS.Model.Quantum.SigningLog numUsers Index Message Signature →
             ℕ →
               ℕ →
-                IPFunctor.IFreeM.below (motive := fun {A} a =>
-                    leanXMSS.Model.Quantum.SigningLog numUsers Index Message Signature →
-                      ℕ →
+                ℕ →
+                  IPFunctor.IFreeM.below (motive := fun {A} a =>
+                      leanXMSS.Model.Quantum.SigningLog numUsers Index Message Signature →
                         ℕ →
-                          Quantum.QComp (leanXMSS.Model.Quantum.QuantumRandomPermutationOracles width) A
-                            leanXMSS.Model.Quantum.UnitRegister
-                            ((Fin numUsers × Message × Signature) ×
-                              leanXMSS.Model.Quantum.SigningLog numUsers Index Message Signature × ℕ × ℕ))
-                    x_1 →
-                  Quantum.QComp (leanXMSS.Model.Quantum.QuantumRandomPermutationOracles width) x
-                    leanXMSS.Model.Quantum.UnitRegister
-                    ((Fin numUsers × Message × Signature) ×
-                      leanXMSS.Model.Quantum.SigningLog numUsers Index Message Signature × ℕ × ℕ))
-      A, a, a_1, a_2, a_3 with
-    | .(leanXMSS.Model.Quantum.UnitRegister), IPFunctor.IFreeM.pure ⟨⋯, forgery⟩, log, depth, signerCalls => fun x =>
-      Quantum.QuantumComp₂.pure (forgery, log, depth, signerCalls)
-    | A, IPFunctor.IFreeM.liftBind (Quantum.QuantumComp.Cmd.prim op) next, log, depth, signerCalls => fun x =>
-      IPFunctor.IFreeM.liftBind (Quantum.QuantumComp.Cmd.prim op) fun resp => (x resp).1 log depth signerCalls
-    | A, IPFunctor.IFreeM.liftBind (Quantum.QuantumComp.Cmd.query (Sum.inl port) E ℓ) next, log, depth, signerCalls =>
+                          ℕ →
+                            ℕ →
+                              Quantum.QComp leanXMSS.Model.Quantum.QuantumRandomPermutationOracles A
+                                leanXMSS.Model.Quantum.UnitRegister
+                                ((Fin numUsers × Message × Signature) ×
+                                  leanXMSS.Model.Quantum.SigningLog numUsers Index Message Signature × ℕ × ℕ × ℕ))
+                      x_1 →
+                    Quantum.QComp leanXMSS.Model.Quantum.QuantumRandomPermutationOracles x
+                      leanXMSS.Model.Quantum.UnitRegister
+                      ((Fin numUsers × Message × Signature) ×
+                        leanXMSS.Model.Quantum.SigningLog numUsers Index Message Signature × ℕ × ℕ × ℕ))
+      A, a, a_1, a_2, a_3, a_4 with
+    | .(leanXMSS.Model.Quantum.UnitRegister), IPFunctor.IFreeM.pure ⟨⋯, forgery⟩, log, depth, totalSlots, signerCalls =>
+      fun x => Quantum.QuantumComp₂.pure (forgery, log, depth, totalSlots, signerCalls)
+    | A, IPFunctor.IFreeM.liftBind (Quantum.QuantumComp.Cmd.prim op) next, log, depth, totalSlots, signerCalls =>
       fun x =>
-      IPFunctor.IFreeM.liftBind (Quantum.QuantumComp.Cmd.query (Sum.inl port) E ℓ) fun resp =>
-        (x resp).1 log (depth + 1) signerCalls
-    | A, IPFunctor.IFreeM.liftBind (Quantum.QuantumComp.Cmd.query (Sum.inr req) E ℓ) next, log, depth, signerCalls =>
-      fun x =>
+      IPFunctor.IFreeM.liftBind (Quantum.QuantumComp.Cmd.prim op) fun resp =>
+        (x resp).1 log depth totalSlots signerCalls
+    | A, IPFunctor.IFreeM.liftBind (Quantum.QuantumComp.Cmd.query (Sum.inl width) E ℓ) next, log, depth, totalSlots,
+      signerCalls => fun x =>
+      IPFunctor.IFreeM.liftBind (Quantum.QuantumComp.Cmd.query (Sum.inl width) E ℓ) fun resp =>
+        (x resp).1 log (depth + 1) (totalSlots + width) signerCalls
+    | A, IPFunctor.IFreeM.liftBind (Quantum.QuantumComp.Cmd.query (Sum.inr req) E ℓ) next, log, depth, totalSlots,
+      signerCalls => fun x =>
       Quantum.QuantumComp₂.bind
         (leanXMSS.Model.Quantum.runClassical
           (leanXMSS.Model.withQueryCost leanXMSS.Model.permutationCallCost
             (scheme.sign (secretKeys req.1) req.2.1 req.2.2)))
         fun signed =>
         Quantum.QuantumComp₂.bind (Quantum.QComp.act (Quantum.SubInstrument.relabel ℓ)) fun x_1 =>
-          (x { down := signed.1 }).1 (log ++ [(req, signed.1)]) depth (signerCalls + signed.2))
+          (x { down := signed.1 }).1 (log ++ [(req, signed.1)]) depth totalSlots (signerCalls + signed.2))
     f
 -/
 #guard_msgs (whitespace := lax) in
@@ -932,12 +938,11 @@ info: def leanXMSS.Model.Quantum.forgeryGame : {Seed PublicKey SecretKey Index M
       [DecidableEq Signature] →
         {numUsers : ℕ} →
           leanXMSS.Model.SignatureScheme Seed PublicKey SecretKey Index Message Signature →
-            (width : ℕ) →
-              leanXMSS.Model.Quantum.Adversary numUsers width PublicKey Index Message Signature →
-                leanXMSS.Model.Quantum.QuantumOracleComp (leanXMSS.Model.Quantum.QuantumRandomPermutationOracles width)
-                  leanXMSS.Model.Quantum.GameResult :=
+            leanXMSS.Model.Quantum.Adversary numUsers PublicKey Index Message Signature →
+              leanXMSS.Model.Quantum.QuantumOracleComp leanXMSS.Model.Quantum.QuantumRandomPermutationOracles
+                leanXMSS.Model.Quantum.GameResult :=
 fun {Seed PublicKey SecretKey Index Message Signature} [DecidableEq Index] [DecidableEq Message] [DecidableEq Signature]
-    {numUsers} scheme width adversary =>
+    {numUsers} scheme adversary =>
   do
   let keys ←
     Quantum.QComp.pi fun x => do
@@ -948,7 +953,7 @@ fun {Seed PublicKey SecretKey Index Message Signature} [DecidableEq Index] [Deci
   have secretKeys : Fin numUsers → SecretKey := fun user => (keys user).1.2
   let __x ← leanXMSS.Model.Quantum.runAdversary scheme secretKeys (adversary publicKeys)
   match __x with
-    | ((user, message, signature), log, depth, signerCalls) => do
+    | ((user, message, signature), log, depth, totalSlots, signerCalls) => do
       let __x ←
         leanXMSS.Model.Quantum.runClassical
             (leanXMSS.Model.withQueryCost leanXMSS.Model.permutationCallCost
@@ -963,7 +968,7 @@ fun {Seed PublicKey SecretKey Index Message Signature} [DecidableEq Index] [Deci
               depth := depth,
               counts := fun kind =>
                 match kind with
-                | leanXMSS.Model.Quantum.QueryKind.direct => width * depth
+                | leanXMSS.Model.Quantum.QueryKind.direct => totalSlots
                 | leanXMSS.Model.Quantum.QueryKind.signingRequests => List.length log
                 | leanXMSS.Model.Quantum.QueryKind.targetSigningRequests =>
                   List.countP (fun entry => decide (entry.1.1 = user)) log
@@ -981,14 +986,20 @@ info: def leanXMSS.Model.Quantum.advantage : {Seed PublicKey SecretKey Index Mes
       [DecidableEq Signature] →
         {numUsers : ℕ} →
           leanXMSS.Model.SignatureScheme Seed PublicKey SecretKey Index Message Signature →
-            (width : ℕ) →
+            ℕ →
               ℕ →
-                Finset leanXMSS.Model.Quantum.QueryKind →
-                  ℕ → leanXMSS.Model.Quantum.Adversary numUsers width PublicKey Index Message Signature → ENNReal :=
+                ℕ →
+                  Finset leanXMSS.Model.Quantum.QueryKind →
+                    ℕ → leanXMSS.Model.Quantum.Adversary numUsers PublicKey Index Message Signature → ENNReal :=
 fun {Seed PublicKey SecretKey Index Message Signature} [DecidableEq Index] [DecidableEq Message] [DecidableEq Signature]
-    {numUsers} scheme width depth countingMode q adversary =>
-  leanXMSS.Model.Quantum.runWithRandomPermutation width (leanXMSS.Model.Quantum.forgeryGame scheme width adversary)
-    {r | r.won = true ∧ r.depth ≤ depth ∧ r.counts.work countingMode ≤ q}
+    {numUsers} scheme depth maxSignings maxTotalSignings countingMode q adversary =>
+  leanXMSS.Model.Quantum.runWithRandomPermutation (leanXMSS.Model.Quantum.forgeryGame scheme adversary)
+    {r |
+      r.won = true ∧
+        r.depth ≤ depth ∧
+          r.counts.work countingMode ≤ q ∧
+            r.counts leanXMSS.Model.Quantum.QueryKind.targetSigningRequests ≤ maxSignings ∧
+              r.counts leanXMSS.Model.Quantum.QueryKind.signingRequests ≤ maxTotalSignings}
 -/
 #guard_msgs (whitespace := lax) in
 #print leanXMSS.Model.Quantum.advantage
@@ -999,14 +1010,14 @@ info: def leanXMSS.Model.Quantum.StronglyUnforgeable : {Seed PublicKey SecretKey
     [DecidableEq Message] →
       [DecidableEq Signature] →
         leanXMSS.Model.SignatureScheme Seed PublicKey SecretKey Index Message Signature →
-          ℕ → ℕ → ℕ → Finset leanXMSS.Model.Quantum.QueryKind → ℕ → ENNReal → Prop :=
+          ℕ → ℕ → ℕ → ℕ → Finset leanXMSS.Model.Quantum.QueryKind → ℕ → ENNReal → Prop :=
 fun {Seed PublicKey SecretKey Index Message Signature} [DecidableEq Index] [DecidableEq Message] [DecidableEq Signature]
-    scheme maxUsers width depth countingMode q bound =>
+    scheme maxUsers depth maxSignings maxTotalSignings countingMode q bound =>
   ∀ (numUsers : ℕ),
     1 ≤ numUsers →
       numUsers ≤ maxUsers →
-        ∀ (adversary : leanXMSS.Model.Quantum.Adversary numUsers width PublicKey Index Message Signature),
-          leanXMSS.Model.Quantum.advantage scheme width depth countingMode q adversary ≤ bound
+        ∀ (adversary : leanXMSS.Model.Quantum.Adversary numUsers PublicKey Index Message Signature),
+          leanXMSS.Model.Quantum.advantage scheme depth maxSignings maxTotalSignings countingMode q adversary ≤ bound
 -/
 #guard_msgs (whitespace := lax) in
 #print leanXMSS.Model.Quantum.StronglyUnforgeable

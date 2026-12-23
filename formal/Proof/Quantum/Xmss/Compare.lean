@@ -17,7 +17,7 @@ Provides the scheme-independent quantum O2H comparison and permutation-reprogram
 1. **Pointwise & averaged comparison (`compare_pointwise`, `compare_games`)**:
    via `Quantum.Xmss.Hybrid.rpow_inv_two_outcomeLawWith_le_graded`.
 2. **Parallel support & histories (`support_rpmPAct`, `Histories`, `compare_histories`)**:
-   connects single-query permutation change density `δ` to width-`m` parallel rounds and
+   connects single-query permutation change density `δ` to variable-width parallel rounds and
    classical `Spec.Calls.Runs` traces (`trace`, `trace_preserves`, `trace_length_le_of_runs`).
 3. **Joint permutation switching (`force`, `avg_force`, `avg_switch`, `reprogram`)**:
    forces a family of prescribed edges `u k v ↦ v` onto a uniform permutation `π` via a
@@ -40,13 +40,6 @@ theorem root_mono {x y : ℝ≥0∞} (h : x ≤ y) : x ^ (2⁻¹ : ℝ) ≤ y ^ 
 theorem root_add {x y z : ℝ≥0∞} (h : x ≤ y + z) :
     x ^ (2⁻¹ : ℝ) ≤ y ^ (2⁻¹ : ℝ) + z ^ (2⁻¹ : ℝ) :=
   (root_mono h).trans (ENNReal.rpow_add_le_add_rpow _ _ (by norm_num) (by norm_num))
-
-theorem direct_cost (q δ : ℝ≥0∞) :
-    (q * (4 * (q * δ))) ^ (2⁻¹ : ℝ) = 2 * q * δ ^ (2⁻¹ : ℝ) := by
-  rw [show q * (4 * (q * δ)) = (2 * q) ^ 2 * δ by ring,
-    ENNReal.mul_rpow_of_nonneg _ _ (by norm_num), ← ENNReal.rpow_natCast,
-    ← ENNReal.rpow_mul]
-  norm_num
 
 theorem avg_mul_rpow_le {Θ : Type} [Fintype Θ] (a b : Θ → ℝ≥0∞) :
     avg (fun t ↦ a t ^ (2⁻¹ : ℝ) * b t ^ (2⁻¹ : ℝ)) ≤ avg a ^ (2⁻¹ : ℝ) * avg b ^ (2⁻¹ : ℝ) := by
@@ -439,19 +432,19 @@ theorem compare_pointwise (A B : Action T) (h g : Honest n) {a : Adversary T n} 
           flag (h.sign u m ≠ g.sign u m) * ENNReal.ofReal σ.trace.re
         exact (diagMass_setOf_const _ hσ).le
 
-private theorem charge_eq (cl : Port n J → Bool) :
-    charge (I := J) (R := T) (n := n) (fun i ↦ if cl i then 0 else 1) =
+private theorem charge_eq (cost : Port n J → ℕ) :
+    charge (I := J) (R := T) (n := n) cost =
       _root_.Quantum.Sponge.portCharge (L := .instruments) (spec := spec T n)
-        fun i ↦ if cl i then 0 else 1 := by
+        cost := by
   funext A c
   cases c <;> rfl
 
 private theorem totalWeight_le (Rt : QuantumRuntime (spec T n)) {α : Type}
-    (x : QComp (spec T n) U U α) (cl : Port n J → Bool) {k : ℕ}
-    (hk : IFreeM.IsChargeBound x (charge fun i ↦ if cl i then 0 else 1) k)
+    (x : QComp (spec T n) U U α) (cost : Port n J → ℕ) {k : ℕ}
+    (hk : IFreeM.IsChargeBound x (charge cost) k)
     (w : ∀ i, Matrix ((spec T n).In i × Rt.D) ((spec T n).In i × Rt.D) ℂ → ℝ≥0∞)
     (c : ℝ≥0∞)
-    (hw : ∀ i σ, σ.PosSemidef → w i σ ≤ c * if cl i then 0 else ENNReal.ofReal σ.trace.re) :
+    (hw : ∀ i σ, σ.PosSemidef → w i σ ≤ c * ((cost i : ℝ≥0∞) * ENNReal.ofReal σ.trace.re)) :
     Rt.totalWeight .instruments w x ((SubState.basis (A := U) ()).matrix ⊗ₖ Rt.init.matrix) ≤
       c * k := by
   have hρ : ((SubState.basis (A := U) ()).matrix ⊗ₖ Rt.init.matrix).PosSemidef :=
@@ -463,26 +456,26 @@ private theorem totalWeight_le (Rt : QuantumRuntime (spec T n)) {α : Type}
   rw [charge_eq] at hk
   calc Rt.totalWeight .instruments w x ((SubState.basis (A := U) ()).matrix ⊗ₖ Rt.init.matrix)
       ≤ Rt.totalWeight .instruments
-          (fun i σ ↦ c * if cl i then 0 else ENNReal.ofReal σ.trace.re) x
+          (fun i σ ↦ c * ((cost i : ℝ≥0∞) * ENNReal.ofReal σ.trace.re)) x
           ((SubState.basis (A := U) ()).matrix ⊗ₖ Rt.init.matrix) :=
         totalWeight_le_totalWeight _ _ hw _ hρ
     _ = c * Rt.totalWeight .instruments
-          (fun i σ ↦ if cl i then 0 else ENNReal.ofReal σ.trace.re) x
+          (fun i σ ↦ (cost i : ℝ≥0∞) * ENNReal.ofReal σ.trace.re) x
           ((SubState.basis (A := U) ()).matrix ⊗ₖ Rt.init.matrix) :=
         _root_.Quantum.Sponge.totalWeight_const_mul_weight _ _ c _ _ _
     _ ≤ c * (k * 1) := by
         gcongr
-        exact (totalWeight_trace_le_of_isChargeBound _ _ cl _ hk hρ).trans
+        exact (_root_.Quantum.Sponge.totalWeight_chargeTrace_le _ _ cost _ hk hρ).trans
           (mul_le_mul_right htr _)
     _ = c * k := by rw [mul_one]
 
 private theorem total_le (A : Action T) (h : Honest n) (a : Adversary T n)
-    (cl : Port n J → Bool) {k : ℕ}
-    (hk : IFreeM.IsChargeBound (a h.pk) (charge fun i ↦ if cl i then 0 else 1) k)
+    (cost : Port n J → ℕ) {k : ℕ}
+    (hk : IFreeM.IsChargeBound (a h.pk) (charge cost) k)
     (w : Weight n T) (c : ℝ≥0∞)
-    (hw : ∀ i σ, σ.PosSemidef → w i σ ≤ c * if cl i then 0 else ENNReal.ofReal σ.trace.re) :
+    (hw : ∀ i σ, σ.PosSemidef → w i σ ≤ c * ((cost i : ℝ≥0∞) * ENNReal.ofReal σ.trace.re)) :
     total A h a w ≤ c * k :=
-  totalWeight_le (tagged A h) (logged (a h.pk)) cl (isChargeBound_logSigns _ _ _ [] hk) w c hw
+  totalWeight_le (tagged A h) (logged (a h.pk)) cost (isChargeBound_logSigns _ _ _ [] hk) w c hw
 
 private theorem avg_total (A : Action T) (h : Honest n) (a : Adversary T n) {Θ : Type}
     [Fintype Θ] (w : Θ → Weight n T) :
@@ -510,19 +503,16 @@ private theorem avg_le_of_total_le (A : Action T) (h : Honest n) (a : Adversary 
           mul_comm]
 
 theorem avg_changed {Θ : Type} [Fintype Θ] [Nonempty Θ] (A : Action T) (B : Θ → Action T)
-    (h : Honest n) {a : Adversary T n} {q : ℕ}
-    (ha : ∀ pk, IFreeM.IsChargeBound (a pk) (charge directPort) q)
-    {δ : ℝ≥0∞} (hb : ∀ i x, avg (fun t ↦ flag (A i x ≠ B t i x)) ≤ δ) :
+    (h : Honest n) {a : Adversary T n} {width : J → ℕ} {q : ℕ}
+    (ha : ∀ pk, IFreeM.IsChargeBound (a pk) (charge (workPort width)) q)
+    {δ : ℝ≥0∞} (hb : ∀ i x, avg (fun t ↦ flag (A i x ≠ B t i x)) ≤ width i * δ) :
     avg (fun t ↦ total A h a (changed A (B t))) ≤ (q : ℝ≥0∞) * δ := by
-  refine avg_le_of_total_le A h a _ (total_le A h a cls ?_ _ _ fun i σ hσ ↦ ?_)
-  · have hc : (fun i : Port n J ↦ if cls i then 0 else 1) = directPort :=
-      funext fun i ↦ by cases i <;> rfl
-    rw [hc]
-    exact ha _
-  · cases i with
+  refine avg_le_of_total_le A h a _ (total_le A h a (workPort width) (ha h.pk) _ _ fun i σ hσ ↦ ?_)
+  cases i with
     | sign u r => exact (Finset.sum_eq_zero fun _ _ ↦ rfl).trans_le zero_le
     | direct b =>
-        refine sum_diagMass_le _ _ (fun p ↦ ?_) hσ
+        refine (sum_diagMass_le _ (Fintype.card Θ * (width b * δ)) (fun p ↦ ?_) hσ).trans_eq
+          (by change _ = _ * ((width b : ℝ≥0∞) * _); ring)
         refine le_of_eq_of_le (Finset.sum_congr rfl fun t _ ↦ ?_) (sum_le_of_avg_le (hb b p.1))
         by_cases hp : A b p.1 = B t b p.1
         · rw [flag_false (not_not.2 hp)]
@@ -535,17 +525,13 @@ theorem avg_differing {Θ : Type} [Fintype Θ] [Nonempty Θ] (A : Action T) (h :
     (ha : ∀ pk, IFreeM.IsChargeBound (a pk) (charge signPort) s)
     {δ : ℝ≥0∞} (hb : ∀ u r, avg (fun t ↦ flag (h.sign u r ≠ (g t).sign u r)) ≤ δ) :
     avg (fun t ↦ total A h a (differing h (g t))) ≤ (s : ℝ≥0∞) * δ := by
-  refine avg_le_of_total_le A h a _ (total_le A h a (fun i ↦ !cls i) ?_ _ _ fun i σ _ ↦ ?_)
-  · have hc : (fun i : Port n J ↦ if !cls i then 0 else 1) = signPort :=
-      funext fun i ↦ by cases i <;> rfl
-    rw [hc]
-    exact ha _
-  · cases i with
+  refine avg_le_of_total_le A h a _ (total_le A h a signPort (ha h.pk) _ _ fun i σ _ ↦ ?_)
+  cases i with
     | direct b => exact (Finset.sum_eq_zero fun _ _ ↦ rfl).trans_le zero_le
     | sign u r =>
         change ∑ t, flag (h.sign u r ≠ (g t).sign u r) * ENNReal.ofReal σ.trace.re ≤
-          _ * ENNReal.ofReal σ.trace.re
-        rw [← Finset.sum_mul]
+          _ * (((1 : ℕ) : ℝ≥0∞) * ENNReal.ofReal σ.trace.re)
+        rw [← Finset.sum_mul, Nat.cast_one, one_mul]
         gcongr
         exact sum_le_of_avg_le (hb u r)
 
@@ -591,23 +577,23 @@ theorem avg_event {Θ : Type} [Fintype Θ] [Nonempty Θ] (A : Action T) (h : Hon
   · exact Or.inr e
 
 theorem compare_fixed_pk {Θ : Type} [Fintype Θ] [Nonempty Θ] (A : Action T) (B : Θ → Action T)
-    (h : Honest n) (g : Θ → Honest n) {a : Adversary T n} {q s : ℕ}
-    (ha : Bounded a q s) {δ η ν : ℝ≥0∞}
-    (hb : ∀ i x, avg (fun t ↦ flag (A i x ≠ B t i x)) ≤ δ)
+    (h : Honest n) (g : Θ → Honest n) {a : Adversary T n} {q W s : ℕ} {width : J → ℕ}
+    (ha : Bounded width a q W s) {δ η ν : ℝ≥0∞}
+    (hb : ∀ i x, avg (fun t ↦ flag (A i x ≠ B t i x)) ≤ width i * δ)
     (hp : ∀ t, h.pk = (g t).pk)
     (hs : ∀ u r, avg (fun t ↦ flag (h.sign u r ≠ (g t).sign u r)) ≤ η)
     (hv : ∀ f : Forgery n,
       avg (fun t ↦ flag (h.verify f.1 f.2.1 f.2.2 ≠ (g t).verify f.1 f.2.1 f.2.2)) ≤ ν) :
     avg (fun t ↦ winOf (unitaryOracle (B t)) (g t) a) ^ (2⁻¹ : ℝ) ≤
-      winOf (unitaryOracle A) h a ^ (2⁻¹ : ℝ) + ν ^ (2⁻¹ : ℝ) + 2 * q * δ ^ (2⁻¹ : ℝ) +
+      winOf (unitaryOracle A) h a ^ (2⁻¹ : ℝ) + ν ^ (2⁻¹ : ℝ) + ((q : ℝ≥0∞) * (4 * (W * δ))) ^ (2⁻¹ : ℝ) +
         (s * η) ^ (2⁻¹ : ℝ) := by
   refine (avg_three _ _ _ _ fun t ↦
     compare_pointwise A (B t) h (g t) (fun pk ↦ (ha pk).1) (hp t)).trans ?_
-  rw [avg_mul_left, avg_mul_left, ← direct_cost]
+  rw [avg_mul_left, avg_mul_left]
   refine add_le_add (add_le_add (root_add (avg_event A h g a hv)) (root_mono ?_))
-    (root_mono (avg_differing A h g (fun pk ↦ (ha pk).2) hs))
+    (root_mono (avg_differing A h g (fun pk ↦ (ha pk).2.2) hs))
   exact mul_le_mul_of_nonneg_left
-    (mul_le_mul_of_nonneg_left (avg_changed A B h (fun pk ↦ (ha pk).1) hb) zero_le) zero_le
+    (mul_le_mul_of_nonneg_left (avg_changed A B h (fun pk ↦ (ha pk).2.1) hb) zero_le) zero_le
 
 theorem winOf_le_of_agree (A : Action T) (h g : Honest n) (a : Adversary T n)
     {bad : Prop} (e : ¬bad → h = g) :
@@ -617,16 +603,16 @@ theorem winOf_le_of_agree (A : Action T) (h g : Honest n) (a : Adversary T n)
   · rw [flag_false b, add_zero, e b]
 
 theorem compare_games {Θ : Type} [Fintype Θ] [Nonempty Θ] (A : Action T) (B : Θ → Action T)
-    (h : Honest n) (g : Θ → Honest n) {a : Adversary T n} {q s : ℕ}
-    (ha : Bounded a q s) {δ η ν κ : ℝ≥0∞}
-    (hb : ∀ i x, avg (fun t ↦ flag (A i x ≠ B t i x)) ≤ δ)
+    (h : Honest n) (g : Θ → Honest n) {a : Adversary T n} {q W s : ℕ} {width : J → ℕ}
+    (ha : Bounded width a q W s) {δ η ν κ : ℝ≥0∞}
+    (hb : ∀ i x, avg (fun t ↦ flag (A i x ≠ B t i x)) ≤ width i * δ)
     (bad : Θ → Prop) (hk : avg (fun t ↦ flag (bad t)) ≤ κ)
     (hp : ∀ t, ¬bad t → h.pk = (g t).pk)
     (hs : ∀ u r, avg (fun t ↦ flag (¬bad t ∧ h.sign u r ≠ (g t).sign u r)) ≤ η)
     (hv : ∀ f : Forgery n,
       avg (fun t ↦ flag (¬bad t ∧ h.verify f.1 f.2.1 f.2.2 ≠ (g t).verify f.1 f.2.1 f.2.2)) ≤ ν) :
     avg (fun t ↦ winOf (unitaryOracle (B t)) (g t) a) ^ (2⁻¹ : ℝ) ≤
-      winOf (unitaryOracle A) h a ^ (2⁻¹ : ℝ) + ν ^ (2⁻¹ : ℝ) + 2 * q * δ ^ (2⁻¹ : ℝ) +
+      winOf (unitaryOracle A) h a ^ (2⁻¹ : ℝ) + ν ^ (2⁻¹ : ℝ) + ((q : ℝ≥0∞) * (4 * (W * δ))) ^ (2⁻¹ : ℝ) +
         (s * η) ^ (2⁻¹ : ℝ) + κ ^ (2⁻¹ : ℝ) := by
   classical
   let G (t : Θ) := if bad t then h else g t
@@ -664,8 +650,8 @@ def Preserves (π τ : Equiv.Perm KeccakState) (L : List BasisQuery) : Prop :=
 theorem support_rpmPAct {Θ : Type} [Fintype Θ] [Nonempty Θ] (m : ℕ)
     (π : Equiv.Perm KeccakState) (τ : Θ → Equiv.Perm KeccakState) {δ : ℝ≥0∞}
     (hc : ∀ t, avg (fun θ ↦ flag (basisAnswer π t ≠ basisAnswer (τ θ) t)) ≤ δ)
-    (b : Fin m → Bool) (x : (Rpm m b).carrier) :
-    avg (fun θ ↦ flag (rpmPAct m π b x ≠ rpmPAct m (τ θ) b x)) ≤ m * δ := by
+    (b : Fin m → Bool) (x : (Rpm ⟨m, b⟩).carrier) :
+    avg (fun θ ↦ flag (rpmPAct π ⟨m, b⟩ x ≠ rpmPAct (τ θ) ⟨m, b⟩ x)) ≤ m * δ := by
   have hslot (j : Fin m) :
       avg (fun θ ↦ flag (rpmAction π (b j) (x j) ≠ rpmAction (τ θ) (b j) (x j))) ≤ δ := by
     let t : BasisQuery := (b j, keccakStateEquiv.symm (x j).1)
@@ -688,9 +674,9 @@ theorem support_rpmPAct {Θ : Type} [Fintype Θ] [Nonempty Θ] (m : ℕ)
         rw [h1 π, h1 (τ θ)]
         exact congrArg keccakStateEquiv heq
     cases hbj : b j <;> simp_all [rpmAction, rpmAct, oracleEquiv]
-  have hpoint (θ : Θ) : flag (rpmPAct m π b x ≠ rpmPAct m (τ θ) b x) ≤
+  have hpoint (θ : Θ) : flag (rpmPAct π ⟨m, b⟩ x ≠ rpmPAct (τ θ) ⟨m, b⟩ x) ≤
       ∑ j : Fin m, flag (rpmAction π (b j) (x j) ≠ rpmAction (τ θ) (b j) (x j)) := by
-    by_cases he : rpmPAct m π b x = rpmPAct m (τ θ) b x
+    by_cases he : rpmPAct π ⟨m, b⟩ x = rpmPAct (τ θ) ⟨m, b⟩ x
     · rw [flag_false (not_not.2 he)]; exact zero_le
     · rw [flag_true he]
       obtain ⟨j, hj⟩ : ∃ j, rpmAction π (b j) (x j) ≠ rpmAction (τ θ) (b j) (x j) := by
@@ -700,7 +686,7 @@ theorem support_rpmPAct {Θ : Type} [Fintype Θ] [Nonempty Θ] (m : ℕ)
       exact (flag_true hj).symm.trans_le
         (Finset.single_le_sum (f := fun j ↦ flag (rpmAction π (b j) (x j) ≠ rpmAction (τ θ) (b j) (x j)))
           (fun _ _ ↦ zero_le) (Finset.mem_univ j))
-  calc avg (fun θ ↦ flag (rpmPAct m π b x ≠ rpmPAct m (τ θ) b x))
+  calc avg (fun θ ↦ flag (rpmPAct π ⟨m, b⟩ x ≠ rpmPAct (τ θ) ⟨m, b⟩ x))
       ≤ avg (fun θ ↦ ∑ j : Fin m,
           flag (rpmAction π (b j) (x j) ≠ rpmAction (τ θ) (b j) (x j))) := avg_mono hpoint
     _ = ∑ j : Fin m,
@@ -710,8 +696,8 @@ theorem support_rpmPAct {Θ : Type} [Fintype Θ] [Nonempty Θ] (m : ℕ)
     _ = m * δ := by simp
 
 /-- Cost of one joint permutation switch in square-root winning mass. -/
-noncomputable def switchCost (m q s cKey cSign cVer : ℕ) (δ : ℝ≥0∞) : ℝ≥0∞ :=
-  ((cVer : ℝ≥0∞) * δ) ^ (2⁻¹ : ℝ) + 2 * q * ((m : ℝ≥0∞) * δ) ^ (2⁻¹ : ℝ) +
+noncomputable def switchCost (W q s cKey cSign cVer : ℕ) (δ : ℝ≥0∞) : ℝ≥0∞ :=
+  ((cVer : ℝ≥0∞) * δ) ^ (2⁻¹ : ℝ) + ((q : ℝ≥0∞) * (4 * (W * δ))) ^ (2⁻¹ : ℝ) +
     ((s : ℝ≥0∞) * ((cSign : ℝ≥0∞) * δ)) ^ (2⁻¹ : ℝ) + ((cKey : ℝ≥0∞) * δ) ^ (2⁻¹ : ℝ)
 
 /-- Reference histories of an `n`-user honest interface at permutation `π`. -/
@@ -744,14 +730,14 @@ theorem prob_history {Θ : Type} [Fintype Θ] [Nonempty Θ]
   exact hp θ hno h
 
 theorem compare_histories {Θ : Type} [Fintype Θ] [Nonempty Θ]
-    {n m q s cKey cSign cVer : ℕ}
+    {n W q s cKey cSign cVer : ℕ}
     (π : Equiv.Perm KeccakState) (τ : Θ → Equiv.Perm KeccakState)
     (g : Equiv.Perm KeccakState → Honest n) (c : Histories n cKey cSign cVer π g)
-    {a : Adversary (Rpm m) n} (ha : Bounded a q s) {δ : ℝ≥0∞}
+    {a : Adversary Rpm n} (ha : Bounded Sigma.fst a q W s) {δ : ℝ≥0∞}
     (hc : ∀ t, avg (fun θ ↦ flag (basisAnswer π t ≠ basisAnswer (τ θ) t)) ≤ δ) :
-    avg (fun θ ↦ winOf (unitaryOracle (rpmPAct m (τ θ))) (g (τ θ)) a) ^ (2⁻¹ : ℝ) ≤
-      winOf (unitaryOracle (rpmPAct m π)) (g π) a ^ (2⁻¹ : ℝ) +
-        switchCost m q s cKey cSign cVer δ := by
+    avg (fun θ ↦ winOf (unitaryOracle (rpmPAct (τ θ))) (g (τ θ)) a) ^ (2⁻¹ : ℝ) ≤
+      winOf (unitaryOracle (rpmPAct π)) (g π) a ^ (2⁻¹ : ℝ) +
+        switchCost W q s cKey cSign cVer δ := by
   classical
   let bad (θ : Θ) := ¬Preserves π (τ θ) c.key
   have hk : avg (fun θ ↦ flag (bad θ)) ≤ cKey * δ :=
@@ -766,8 +752,8 @@ theorem compare_histories {Θ : Type} [Fintype Θ] [Nonempty Θ]
     prob_history π τ hc (c.verify_length f)
       (fun θ h hn ↦ hn.2 (c.checked f (τ θ) (not_not.mp hn.1) h))
   simpa only [switchCost, add_assoc, Function.comp_apply] using
-    compare_games (rpmPAct m π) (fun θ ↦ rpmPAct m (τ θ)) (g π) (fun θ ↦ g (τ θ))
-      ha (support_rpmPAct m π τ hc) bad hk (fun θ h ↦ c.pk (τ θ) (not_not.mp h)) hs hv
+    compare_games (rpmPAct π) (fun θ ↦ rpmPAct (τ θ)) (g π) (fun θ ↦ g (τ θ))
+      ha (fun i ↦ support_rpmPAct i.1 π τ hc i.2) bad hk (fun θ h ↦ c.pk (τ θ) (not_not.mp h)) hs hv
 
 /-- Collect the exact sequence of permutation queries made by `Spec.runFixed σ c`. -/
 def trace (σ : Equiv.Perm KeccakState) {α : Type} : Perm α → List BasisQuery :=
@@ -1219,29 +1205,29 @@ noncomputable def swapAt (e : KeccakState ≃ A × B)
 
 /-- **Joint multi-user permutation switch.** Replaces a uniform permutation `π` coupled with
 key vector `k : K` by an independent uniform permutation `π` and exposed outputs `r : J → A`. -/
-theorem reprogram {n m q s cKey cSign cVer : ℕ}
+theorem reprogram {n W q s cKey cSign cVer : ℕ}
     (e : KeccakState ≃ A × B)
     (u : K → (J → KeccakState) → J → KeccakState)
     (f : K → Equiv.Perm KeccakState → Honest n)
     (g : (J → A) → Equiv.Perm KeccakState → Honest n)
-    {a : Adversary (Rpm m) n} (ha : Bounded a q s) {β δ : ℝ≥0∞}
+    {a : Adversary Rpm n} (ha : Bounded Sigma.fst a q W s) {β δ : ℝ≥0∞}
     (unique : ∀ k, UniqueFit (u k))
     (agree : ∀ k v π, Fits (u k v) v π → f k π = g (project e v) π)
     (collision : avg (fun k ↦ avg fun v ↦ flag (¬Good (u k v) v)) ≤ β)
     (support : ∀ r π t,
       avg (fun θ ↦ flag (basisAnswer π t ≠ basisAnswer (swapAt e u r π θ) t)) ≤ δ)
     (hist : ∀ r π, Histories n cKey cSign cVer π (g r)) :
-    (avg fun k ↦ avg fun π ↦ winOf (unitaryOracle (rpmPAct m π)) (f k π) a) ^ (2⁻¹ : ℝ) ≤
-      (avg fun r ↦ avg fun π ↦ winOf (unitaryOracle (rpmPAct m π)) (g r π) a) ^ (2⁻¹ : ℝ) +
-        switchCost m q s cKey cSign cVer δ + β ^ (2⁻¹ : ℝ) := by
-  let W (r : J → A) (π : Equiv.Perm KeccakState) := winOf (unitaryOracle (rpmPAct m π)) (g r π) a
-  have hsw (k : K) : (avg fun π ↦ winOf (unitaryOracle (rpmPAct m π)) (f k π) a) ≤
-      (avg fun v ↦ avg fun π ↦ W (project e v) (force (u k v) v π)) +
+    (avg fun k ↦ avg fun π ↦ winOf (unitaryOracle (rpmPAct π)) (f k π) a) ^ (2⁻¹ : ℝ) ≤
+      (avg fun r ↦ avg fun π ↦ winOf (unitaryOracle (rpmPAct π)) (g r π) a) ^ (2⁻¹ : ℝ) +
+        switchCost W q s cKey cSign cVer δ + β ^ (2⁻¹ : ℝ) := by
+  let win (r : J → A) (π : Equiv.Perm KeccakState) := winOf (unitaryOracle (rpmPAct π)) (g r π) a
+  have hsw (k : K) : (avg fun π ↦ winOf (unitaryOracle (rpmPAct π)) (f k π) a) ≤
+      (avg fun v ↦ avg fun π ↦ win (project e v) (force (u k v) v π)) +
         avg fun v ↦ flag (¬Good (u k v) v) := by
-    refine avg_switch (u k) (unique k) _ (fun v ↦ W (project e v))
+    refine avg_switch (u k) (unique k) _ (fun v ↦ win (project e v))
       (fun π ↦ winOf_le_one ..) (fun v π ↦ winOf_le_one ..) ?_
     intro v π _ hv
-    simp only [W, agree k v π hv]
+    simp only [win, agree k v π hv]
   have h := (avg_mono hsw).trans_eq (avg_add _ _) |>.trans (add_le_add le_rfl collision)
   rw [avg_expose_keys e] at h
   refine (root_add h).trans (add_le_add ?_ le_rfl)
@@ -1249,8 +1235,8 @@ theorem reprogram {n m q s cKey cSign cVer : ℕ}
   have he (θ : K × (J → B)) : project e (reassemble e r θ.2) = r := by
     funext j; simp [project, reassemble]
   have hrw : (fun θ : K × (J → B) ↦
-      W (project e (reassemble e r θ.2)) (force (u θ.1 (reassemble e r θ.2)) (reassemble e r θ.2) π)) =
-      fun θ ↦ W r (swapAt e u r π θ) := funext fun θ ↦ by rw [he θ]; rfl
+      win (project e (reassemble e r θ.2)) (force (u θ.1 (reassemble e r θ.2)) (reassemble e r θ.2) π)) =
+      fun θ ↦ win r (swapAt e u r π θ) := funext fun θ ↦ by rw [he θ]; rfl
   rw [hrw]
   exact compare_histories π (swapAt e u r π) (g r) (hist r π) ha (support r π)
 

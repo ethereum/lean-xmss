@@ -62,19 +62,20 @@ theorem forgeryGame_eq_map_classicalRun
   simp only [Model.forgeryGame, classicalRun, map_bind, map_pure]
   rfl
 
-/-- The adversary's phase as the quantum game sees it: the forgery, the signing log, the depth,
-here the classical count `direct` (one round for each call of `π` or `π⁻¹`), and the signer's calls
-of `π`, the classical count `signer`. -/
-def adversaryView
+/-- The adversary's phase as the quantum game sees it, with rounds of `width` slots: the forgery,
+the signing log, the depth, here the classical count `direct` (one round for each call of `π` or
+`π⁻¹`), the number of slots, `width` times that count, and the signer's calls of `π`, the classical
+count `signer`. -/
+def adversaryView (width : ℕ)
     (z : (Fin numUsers × Message × Signature) ×
       QueryLog (Model.SigningOracle numUsers Index Message Signature) × Model.QueryCounts) :
-    (Fin numUsers × Message × Signature) × SigningLog numUsers Index Message Signature × ℕ × ℕ :=
-  (z.1, toSigningLog z.2.1, z.2.2 .direct, z.2.2 .signer)
+    (Fin numUsers × Message × Signature) × SigningLog numUsers Index Message Signature × ℕ × ℕ × ℕ :=
+  (z.1, toSigningLog z.2.1, z.2.2 .direct, width * z.2.2 .direct, z.2.2 .signer)
 
-/-- The result of the quantum game of width `width`, from the calls of key generation, the
-adversary's phase and the verification with its calls. -/
-def quantumResult (width keygenCalls : ℕ)
-    (w : (Fin numUsers × Message × Signature) × SigningLog numUsers Index Message Signature × ℕ × ℕ)
+/-- The result of the quantum game, from the calls of key generation, the adversary's phase and
+the verification with its calls. -/
+def quantumResult (keygenCalls : ℕ)
+    (w : (Fin numUsers × Message × Signature) × SigningLog numUsers Index Message Signature × ℕ × ℕ × ℕ)
     (v : Bool × ℕ) : GameResult :=
   { won := v.1 &&
       decide (NoTargetIndexReused w.1.1 w.2.1) &&
@@ -82,18 +83,18 @@ def quantumResult (width keygenCalls : ℕ)
         entry.2 = some w.1.2.2)
     depth := w.2.2.1
     counts := fun kind ↦ match kind with
-      | .direct => width * w.2.2.1
+      | .direct => w.2.2.2.1
       | .signingRequests => w.2.1.length
       | .targetSigningRequests => w.2.1.countP fun entry ↦ entry.1.1 = w.1.1
       | .keygen => keygenCalls
-      | .signer => w.2.2.2
+      | .signer => w.2.2.2.2
       | .verifier => v.2 }
 
 variable {σ : Equiv.Perm Model.KeccakState}
 
 omit [DecidableEq Index] [DecidableEq Message] [DecidableEq Signature] in
 theorem agrees_runProb {B : QReg} {α : Type} (p : ProbComp α) :
-    Agrees (width := width) (B := B) σ (runProb p) p :=
+    Agrees (B := B) σ (runProb p) p :=
   rfl
 
 /-- **The quantum game on an embedded classical adversary, at a fixed permutation**: it runs as
@@ -101,43 +102,43 @@ key generation, the classical adversary's phase and the verification, with `π` 
 answered by `σ` and the calls of `π` of the honest parties counted, its result read from them. -/
 theorem agrees_forgeryGame_aux (hw : 0 < width)
     (adversary : Model.Adversary numUsers PublicKey Index Message Signature) :
-    Agrees σ (forgeryGame scheme width (ofClassical hw adversary))
+    Agrees σ (forgeryGame scheme (ofClassical hw adversary))
       (Fin.mOfFn numUsers (fun _ ↦ scheme.sampleSeed >>= fun seed ↦
           simulateQ (Model.permutationImpl σ)
             (Model.withQueryCost Model.permutationCallCost (scheme.generateKeys seed))) >>=
         fun keys ↦
-        simulateQ (Model.permutationImpl σ) (adversaryView <$>
+        simulateQ (Model.permutationImpl σ) (adversaryView width <$>
           (simulateQ (Model.countedOracles scheme fun user ↦ (keys user).1.2)
             (adversary fun user ↦ (keys user).1.1)).run ([], 0)) >>= fun w ↦
         simulateQ (Model.permutationImpl σ) (Model.withQueryCost Model.permutationCallCost
           (scheme.verify (keys w.1.1).1.1 w.1.2.1 w.1.2.2)) >>= fun v ↦
-          pure (quantumResult width (∑ user, (keys user).2) w v)) := by
+          pure (quantumResult (∑ user, (keys user).2) w v)) := by
   unfold forgeryGame
   refine (Agrees.pi fun _ ↦ (agrees_runProb _).bind fun seed ↦ agrees_runClassical _).bind
     fun keys ↦ ?_
   have hgo := agrees_go (σ := σ) hw scheme (fun user ↦ (keys user).1.2)
-    (adversary fun user ↦ (keys user).1.1) [] 0 0
+    (adversary fun user ↦ (keys user).1.1) [] 0 0 0
   simp only [List.nil_append, zero_add] at hgo
   refine (hgo.congr_right rfl).bind fun w ↦ ?_
-  obtain ⟨⟨user, message, signature⟩, log, depth, signerCalls⟩ := w
+  obtain ⟨⟨user, message, signature⟩, log, depth, totalSlots, signerCalls⟩ := w
   refine (agrees_runClassical _).bind fun v ↦ ?_
   obtain ⟨verified, verifierCalls⟩ := v
   exact Agrees.pure _
 
 /-- The classical run at a fixed permutation, read the way the quantum game reads its result. -/
 theorem map_simulateQ_classicalRun (adversary : Model.Adversary numUsers PublicKey Index Message Signature) :
-    (fun run ↦ quantumResult width (∑ user, (run.1 user).2) (adversaryView run.2.1) run.2.2) <$>
+    (fun run ↦ quantumResult (∑ user, (run.1 user).2) (adversaryView width run.2.1) run.2.2) <$>
         simulateQ (Model.permutationImpl σ) (classicalRun scheme adversary) =
       (Fin.mOfFn numUsers (fun _ ↦ scheme.sampleSeed >>= fun seed ↦
           simulateQ (Model.permutationImpl σ)
             (Model.withQueryCost Model.permutationCallCost (scheme.generateKeys seed))) >>=
         fun keys ↦
-        simulateQ (Model.permutationImpl σ) (adversaryView <$>
+        simulateQ (Model.permutationImpl σ) (adversaryView width <$>
           (simulateQ (Model.countedOracles scheme fun user ↦ (keys user).1.2)
             (adversary fun user ↦ (keys user).1.1)).run ([], 0)) >>= fun w ↦
         simulateQ (Model.permutationImpl σ) (Model.withQueryCost Model.permutationCallCost
           (scheme.verify (keys w.1.1).1.1 w.1.2.1 w.1.2.2)) >>= fun v ↦
-          pure (quantumResult width (∑ user, (keys user).2) w v)) := by
+          pure (quantumResult (∑ user, (keys user).2) w v)) := by
   have hkeys : simulateQ (Model.permutationImpl σ) (Fin.mOfFn numUsers fun _ ↦ do
         let seed ← liftM scheme.sampleSeed
         Model.withQueryCost Model.permutationCallCost (scheme.generateKeys seed)) =
@@ -158,8 +159,8 @@ theorem map_simulateQ_classicalRun (adversary : Model.Adversary numUsers PublicK
 classical run read the way the quantum game reads its result. -/
 theorem agrees_forgeryGame (hw : 0 < width)
     (adversary : Model.Adversary numUsers PublicKey Index Message Signature) :
-    Agrees σ (forgeryGame scheme width (ofClassical hw adversary))
-      ((fun run ↦ quantumResult width (∑ user, (run.1 user).2) (adversaryView run.2.1) run.2.2) <$>
+    Agrees σ (forgeryGame scheme (ofClassical hw adversary))
+      ((fun run ↦ quantumResult (∑ user, (run.1 user).2) (adversaryView width run.2.1) run.2.2) <$>
         simulateQ (Model.permutationImpl σ) (classicalRun scheme adversary)) :=
   (agrees_forgeryGame_aux scheme hw adversary).congr_right (map_simulateQ_classicalRun scheme adversary).symm
 

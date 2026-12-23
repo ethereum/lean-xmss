@@ -44,31 +44,31 @@ theorem unforgeabilityMultiUser (b : Fin 33) :
       (securityBits := 158) :=
   sorry
 
-theorem qrpmUnforgeability (b : Fin 33) (P d : ℕ) :
+theorem qrpmUnforgeability (b : Fin 33) (q depth : ℕ) :
     let maxSignings := 2 ^ 32
     Model.Quantum.StronglyUnforgeable (Spec.scheme b)
-      (maxUsers := 1) (width := P) (depth := d)
-      (countingMode := {.signingRequests}) (q := maxSignings)
-      (((1560 * P * d ^ 2 + 288_000_000 * P * d : ℕ) : ℝ≥0∞) / 2 ^ 160 + 1 / 2 ^ 84)
+      (maxUsers := 1) (depth := depth) (maxSignings := maxSignings)
+      (maxTotalSignings := maxSignings) (countingMode := {.direct}) (q := q)
+      (((1560 * q * depth + 288_000_000 * q : ℕ) : ℝ≥0∞) / 2 ^ 160 + 1 / 2 ^ 84)
     ∧
-    (d ≤ 2 ^ 40 → P * d ≤ 2 ^ 109 →
+    (depth ≤ 2 ^ 40 → q ≤ 2 ^ 109 →
       Model.Quantum.StronglyUnforgeable (Spec.scheme b)
-        (maxUsers := 1) (width := P) (depth := d)
-        (countingMode := {.signingRequests}) (q := maxSignings) (1 / 2)) :=
+        (maxUsers := 1) (depth := depth) (maxSignings := maxSignings)
+        (maxTotalSignings := maxSignings) (countingMode := {.direct}) (q := q) (1 / 2)) :=
   sorry
 
-theorem multiUserQrpmUnforgeability (b : Fin 33) (P d : ℕ) :
+theorem multiUserQrpmUnforgeability (b : Fin 33) (q depth : ℕ) :
     let maxUsers := 2 ^ 40
     let maxSignings := 2 ^ 32
     Model.Quantum.StronglyUnforgeable (Spec.scheme b)
-      (maxUsers := maxUsers) (width := P) (depth := d)
-      (countingMode := {.signingRequests}) (q := maxUsers * maxSignings)
-      (((1560 * P * d ^ 2 + 288_000_000 * P * d : ℕ) : ℝ≥0∞) / 2 ^ 160 + 1 / 2 ^ 44)
+      (maxUsers := maxUsers) (depth := depth) (maxSignings := maxSignings)
+      (maxTotalSignings := maxUsers * maxSignings) (countingMode := {.direct}) (q := q)
+      (((1560 * q * depth + 288_000_000 * q : ℕ) : ℝ≥0∞) / 2 ^ 160 + 1 / 2 ^ 44)
     ∧
-    (d ≤ 2 ^ 40 → P * d ≤ 2 ^ 109 →
+    (depth ≤ 2 ^ 40 → q ≤ 2 ^ 109 →
       Model.Quantum.StronglyUnforgeable (Spec.scheme b)
-        (maxUsers := maxUsers) (width := P) (depth := d)
-        (countingMode := {.signingRequests}) (q := maxUsers * maxSignings) (1 / 2)) :=
+        (maxUsers := maxUsers) (depth := depth) (maxSignings := maxSignings)
+        (maxTotalSignings := maxUsers * maxSignings) (countingMode := {.direct}) (q := q) (1 / 2)) :=
   sorry
 
 /-! ## Correctness -/

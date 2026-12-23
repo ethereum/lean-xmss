@@ -10,23 +10,24 @@ public import Proof.Quantum.Sponge.Oracle.Hardwired.Average
 /-!
 # Six-sublayer parallel sponge simulator on `mixSpec`
 
-Compiles any parallel permutation query `d : Fin m → Bool` of `Rpm m` into **six synchronized
-mixed sublayers** of `Round.mixSpec X Z S M' m`:
+Compiles any parallel permutation query `d : Fin m → Bool` of `Rpm` into **six synchronized
+mixed sublayers** of `Round.mixSpec X Z S M'`:
 
 | direction | 1 | 2 | 3 | add | 4 | 5 | 6 |
 |---|---|---|---|---|---|---|---|
 | forward (`false`) | `k` | `k'` | `h` | XOR | `h` | `k'` | `k` |
 | inverse (`true`) | `h` | `k'` | `k` | XOR | `k` | `k'` | `h` |
 
-* `layerCore S M' π d`: the 6-sublayer block on `Rpm m d`, with exact charge `6` on `mixClock`
+* `layerCore S M' π d`: the 6-sublayer block on `Rpm ⟨m, d⟩`, with exact charge `6` on `mixClock`
   (`layerCore_charge`) and zero classical calls.
-* `runsAs_layerCore`: against any runtime of `mixSpec` whose sublayer port `.inr c` acts by
+* `runsAs_layerCore`: against any runtime of `mixSpec` whose sublayer port `.inr ⟨m, c⟩` acts by
   `tableOracleEquiv (layerRead rd c)`, `layerCore` implements `act m (rpmAct (phiOf rd π t)) d`.
 * `frameComp` / `frameBlock`: frames any fixed-register `QComp` beside an arbitrary remainder `E`,
   preserving every `portCharge` (`isChargeBound_frameComp`) and running as the framed channel.
-* `compileMix`: substitutes `layerBlock` for every `.direct d` call and a supplied classical
-  handler `signBlock u r` for every `.sign u r` call, turning any `Bounded a q s` adversary into
-  a `mixSpec` program with at most `6 * q` sublayers (`isChargeBound_compileMix_clock`).
+* `compileMix`: substitutes `layerBlock` for every `.direct ⟨m, d⟩` call and a supplied classical
+  handler `signBlock u r` for every `.sign u r` call, turning an adversary bounded
+  by `q` rounds and `W` slots into a `mixSpec` program with at most `6 * q` sublayers and
+  `6 * W` slots (`isChargeBound_compileMix_clock`, `isChargeBound_compileMix_slots`).
 -/
 
 open IPFunctor Matrix MeasureTheory
@@ -173,26 +174,26 @@ def addE : (b : Bool) → X × Z → Equiv.Perm (rpmReg (X × Z) b)
 
 variable (S M') in
 noncomputable def gateStage (π : Equiv.Perm (X × Z)) (d : Fin m → Bool) (g : Fin 8) :
-    QComp (mixSpec X Z S M' m) (Work X Z d) (Work X Z d) Unit :=
+    QComp (mixSpec X Z S M') (Work X Z d) (Work X Z d) Unit :=
   QComp.act (SubInstrument.relabel
     ((Equiv.piCongrRight fun j ↦ gate X Z π (d j) g).prodCongr (Equiv.refl _)))
 
 variable (S M') in
 noncomputable def addStage (d : Fin m → Bool) :
-    QComp (mixSpec X Z S M' m) (Work X Z d) (Work X Z d) Unit :=
+    QComp (mixSpec X Z S M') (Work X Z d) (Work X Z d) Unit :=
   QComp.act (SubInstrument.relabel
     (Equiv.prodShear (Equiv.refl _) fun σ ↦ Equiv.piCongrRight fun j ↦ addE (d j) (σ j)))
 
 variable (S M') in
 noncomputable def vecCall (d : Fin m → Bool) (c : Fin m → SpongePort) :
-    QComp (mixSpec X Z S M' m) (Work X Z d) (Work X Z d) Unit :=
-  (QuantumComp₂.query (L := LocalSig.instruments.{0}) (spec := mixSpec X Z S M' m) (.inr c)
+    QComp (mixSpec X Z S M') (Work X Z d) (Work X Z d) Unit :=
+  (QuantumComp₂.query (L := LocalSig.instruments.{0}) (spec := mixSpec X Z S M') (.inr ⟨m, c⟩)
     (QReg.of (reg m (rpmReg (X × Z)) d)) ((laneView X Z c).prodCongr (Equiv.refl _))).bind
     fun _ ↦ QComp.act (SubInstrument.relabel ((laneView X Z c).symm.prodCongr (Equiv.refl _)))
 
 variable (S M') in
 noncomputable def layerBody (π : Equiv.Perm (X × Z)) (d : Fin m → Bool) :
-    QComp (mixSpec X Z S M' m) (QReg.of (reg m (rpmReg (X × Z)) d)) (Work X Z d) Unit :=
+    QComp (mixSpec X Z S M') (QReg.of (reg m (rpmReg (X × Z)) d)) (Work X Z d) Unit :=
   (isoGate.{0} (copyAll d) (copyAll_injective d)).bind fun _ ↦
   (gateStage S M' π d 0).bind fun _ ↦ (vecCall S M' d (sched d 0)).bind fun _ ↦
   (gateStage S M' π d 1).bind fun _ ↦ (vecCall S M' d (sched d 1)).bind fun _ ↦
@@ -206,7 +207,7 @@ noncomputable def layerBody (π : Equiv.Perm (X × Z)) (d : Fin m → Bool) :
 variable (S M') in
 /-- **The 6-sublayer parallel permutation block** on `reg m (rpmReg (X × Z)) d`. -/
 noncomputable def layerCore (π : Equiv.Perm (X × Z)) (d : Fin m → Bool) :
-    QComp (mixSpec X Z S M' m) (QReg.of (reg m (rpmReg (X × Z)) d))
+    QComp (mixSpec X Z S M') (QReg.of (reg m (rpmReg (X × Z)) d))
       (QReg.of (reg m (rpmReg (X × Z)) d)) Unit :=
   (layerBody S M' π d).bind fun _ ↦ coGate.{0} (copyAll d) (copyAll_injective d)
 
@@ -214,14 +215,14 @@ variable (S M') in
 /-- **The 6-sublayer block framed beside `E`**, from `A` to `reg m (rpmReg (X × Z)) d × E`. -/
 noncomputable def layerBlock (π : Equiv.Perm (X × Z)) (d : Fin m → Bool) (E : QReg) {A : QReg}
     (ℓ : A ≃ reg m (rpmReg (X × Z)) d × E) :
-    QComp (mixSpec X Z S M' m) A (QReg.of (reg m (rpmReg (X × Z)) d × E)) Unit :=
+    QComp (mixSpec X Z S M') A (QReg.of (reg m (rpmReg (X × Z)) d × E)) Unit :=
   frameBlock (layerCore S M' π d) E ℓ
 
 /-! ## Charges -/
 
 section Charge
 
-variable (κ : (mixSpec X Z S M' m).Port → ℕ) {c₀ : ℕ} (hκ : ∀ c, κ (.inr c) ≤ c₀)
+variable (κ : (mixSpec X Z S M').Port → ℕ) {c₀ : ℕ} (hκ : ∀ c, κ (.inr ⟨m, c⟩) ≤ c₀)
 
 theorem gateStage_charge (π : Equiv.Perm (X × Z)) (d : Fin m → Bool) (g : Fin 8) (k : ℕ) :
     IFreeM.IsChargeBound (gateStage S M' π d g) (portCharge κ) k :=
@@ -236,9 +237,9 @@ theorem vecCall_charge (d : Fin m → Bool) (c : Fin m → SpongePort) :
     IFreeM.IsChargeBound (vecCall S M' d c) (portCharge κ) c₀ := by
   unfold vecCall
   have hq : IFreeM.IsChargeBound (QuantumComp₂.query (L := LocalSig.instruments.{0})
-      (spec := mixSpec X Z S M' m) (A := Work X Z d) (.inr c) (QReg.of (reg m (rpmReg (X × Z)) d))
+      (spec := mixSpec X Z S M') (A := Work X Z d) (.inr ⟨m, c⟩) (QReg.of (reg m (rpmReg (X × Z)) d))
       ((laneView X Z c).prodCongr (Equiv.refl _))) (portCharge κ) c₀ :=
-    (isChargeBound_portCharge_queryBind_iff κ (.inr c) _ _ _ c₀).2
+    (isChargeBound_portCharge_queryBind_iff κ (.inr ⟨m, c⟩) _ _ _ c₀).2
       ⟨hκ c, fun _ ↦ IFreeM.isChargeBound_pure _ _⟩
   exact (FreeM₂.isChargeBound_bind hq fun _ ↦ (isChargeBound_portCharge_primBind_iff κ _ _ 0).2
     fun _ ↦ IFreeM.isChargeBound_pure _ 0).mono (Nat.add_zero c₀).le
@@ -248,11 +249,11 @@ theorem layerCore_charge (π : Equiv.Perm (X × Z)) (d : Fin m → Bool) :
     IFreeM.IsChargeBound (layerCore S M' π d) (portCharge κ) (6 * c₀) := by
   have hg := gateStage_charge (S := S) (M' := M') κ π d
   have hv := vecCall_charge (S := S) (M' := M') κ hκ d
-  have hiso : ∀ k, IFreeM.IsChargeBound (isoGate.{0} (spec := mixSpec X Z S M' m)
+  have hiso : ∀ k, IFreeM.IsChargeBound (isoGate.{0} (spec := mixSpec X Z S M')
       (A := QReg.of (reg m (rpmReg (X × Z)) d)) (B := Work X Z d) (copyAll (X := X) (Z := Z) d)
       (copyAll_injective (X := X) (Z := Z) d)) (portCharge κ) k := fun k ↦
     (isChargeBound_portCharge_primBind_iff κ _ _ k).2 fun _ ↦ IFreeM.isChargeBound_pure _ k
-  have hco : ∀ k, IFreeM.IsChargeBound (coGate.{0} (spec := mixSpec X Z S M' m)
+  have hco : ∀ k, IFreeM.IsChargeBound (coGate.{0} (spec := mixSpec X Z S M')
       (A := Work X Z d) (B := QReg.of (reg m (rpmReg (X × Z)) d)) (copyAll (X := X) (Z := Z) d)
       (copyAll_injective (X := X) (Z := Z) d)) (portCharge κ) k := fun k ↦
     (isChargeBound_portCharge_primBind_iff κ _ _ k).2 fun _ ↦ IFreeM.isChargeBound_pure _ k
@@ -395,21 +396,21 @@ private theorem branch_run₂_query_unit {sp : QuantumOracleSpec.{0, 0}} (Q : Qu
       (Q.queryStep i E ℓ).branch r := by
   rw [QuantumRuntime.run₂_query, SubInstrument.bind_pure]
 
-variable (Q : QuantumRuntime (mixSpec X Z S M' m))
+variable (Q : QuantumRuntime (mixSpec X Z S M'))
   (rd : (i : SpongePort) → Q.D → Addr X Z i → _root_.leanXMSS.QuantumGame.Parallel.Qrpm.Round.Resp X Z i)
-  (hQ : ∀ c, (Q.step (.inr c)).branch () =
+  (hQ : ∀ c, (Q.step (.inr ⟨m, c⟩)).branch () =
     MatrixMap.conj (basisMatrix (tableOracleEquiv (layerRead rd c))))
 
 private theorem runsAs_layerQuery (c : Fin m → SpongePort)
-    (g : (mixSpec X Z S M' m).In (.inr c) × Q.D → (mixSpec X Z S M' m).In (.inr c) × Q.D)
-    (hg : (Q.step (.inr c)).branch () = MatrixMap.conj (basisMatrix g)) (E : QReg) {A : QReg}
-    (ℓ : A ≃ (mixSpec X Z S M' m).In (.inr c) × E) :
-    RunsAs Q (QuantumComp₂.query (L := LocalSig.instruments.{0}) (spec := mixSpec X Z S M' m)
-      (.inr c) E ℓ)
-      (QuantumRuntime.queryEquivOut ((mixSpec X Z S M' m).In (.inr c)) Q.D E ∘ Prod.map g id ∘
+    (g : (mixSpec X Z S M').In (.inr ⟨m, c⟩) × Q.D → (mixSpec X Z S M').In (.inr ⟨m, c⟩) × Q.D)
+    (hg : (Q.step (.inr ⟨m, c⟩)).branch () = MatrixMap.conj (basisMatrix g)) (E : QReg) {A : QReg}
+    (ℓ : A ≃ (mixSpec X Z S M').In (.inr ⟨m, c⟩) × E) :
+    RunsAs Q (QuantumComp₂.query (L := LocalSig.instruments.{0}) (spec := mixSpec X Z S M')
+      (.inr ⟨m, c⟩) E ℓ)
+      (QuantumRuntime.queryEquivOut ((mixSpec X Z S M').In (.inr ⟨m, c⟩)) Q.D E ∘ Prod.map g id ∘
         QuantumRuntime.queryEquivIn ℓ Q.D) := by
   unfold RunsAs
-  exact (branch_run₂_query_unit Q (.inr c) E ℓ ()).trans (branch_queryStep_of_basis Q g hg E ℓ)
+  exact (branch_run₂_query_unit Q (.inr ⟨m, c⟩) E ℓ ()).trans (branch_queryStep_of_basis Q g hg E ℓ)
 
 include hQ in
 /-- **The 6-sublayer block implements the parallel permutation layer**, controlled by `Q.D`. -/
@@ -448,23 +449,23 @@ open _root_.Quantum _root_.Quantum.Sponge _root_.Quantum.QuantumRuntime QuantumB
 open leanXMSS.QuantumGame leanXMSS.QuantumGame.Parallel
 open leanXMSS.QuantumGame.Parallel.Qrpm.Round
 
-/-! ## Compiling an `Rpm m` adversary onto `mixSpec` at Keccak sizes -/
+/-! ## Compiling an `Rpm` adversary onto `mixSpec` at Keccak sizes -/
 
 section Compile
 
 variable {S : Type} [Fintype S] [DecidableEq S] {M' : Type} [Fintype M'] [DecidableEq M']
-  {m n : ℕ}
+  {n : ℕ}
 
-/-- Substitute `layerBlock π d` for each `.direct d` call and `signBlock u r` for each `.sign u r`
-call in a program over `spec (Rpm m) n`. -/
+/-- Substitute `layerBlock π d` for each `.direct ⟨m, d⟩` call and `signBlock u r` for each `.sign u r`
+call in a program over `spec Rpm n`. -/
 noncomputable def compileMixAux (π : Equiv.Perm (X × Z))
-    (signBlock : Fin n → Req → QComp (mixSpec X Z S M' m) U U QuantumGame.Resp)
+    (signBlock : Fin n → Req → QComp (mixSpec X Z S M') U U QuantumGame.Resp)
     {Y : QReg → Type} :
-    {C : QReg} → IFreeM (Cmds (spec (Rpm m) n)) Y C → IFreeM (Cmds (mixSpec X Z S M' m)) Y C
+    {C : QReg} → IFreeM (Cmds (spec Rpm n)) Y C → IFreeM (Cmds (mixSpec X Z S M')) Y C
   | _, .pure l => IFreeM.pure l
   | _, .liftBind (.prim o) next =>
       IFreeM.liftBind (.prim o) fun b ↦ compileMixAux π signBlock (next b)
-  | _, .liftBind (.query (.direct d) E ℓ) next =>
+  | _, .liftBind (.query (.direct ⟨m, d⟩) E ℓ) next =>
       QuantumComp.bind (layerBlock S M' π d E ℓ) fun _ l ↦ by
         obtain ⟨hEq, _⟩ := l
         subst hEq
@@ -475,58 +476,59 @@ noncomputable def compileMixAux (π : Equiv.Perm (X × Z))
         subst hEq
         exact compileMixAux π signBlock (next ⟨ans⟩)
 
-/-- Compile a `QComp (spec (Rpm m) n) U U α` into `QComp (mixSpec X Z S M' m) U U α`. -/
+/-- Compile a `QComp (spec Rpm n) U U α` into `QComp (mixSpec X Z S M') U U α`. -/
 noncomputable def compileMix (π : Equiv.Perm (X × Z))
-    (signBlock : Fin n → Req → QComp (mixSpec X Z S M' m) U U QuantumGame.Resp)
-    {α : Type} (x : QComp (spec (Rpm m) n) U U α) : QComp (mixSpec X Z S M' m) U U α :=
+    (signBlock : Fin n → Req → QComp (mixSpec X Z S M') U U QuantumGame.Resp)
+    {α : Type} (x : QComp (spec Rpm n) U U α) : QComp (mixSpec X Z S M') U U α :=
   compileMixAux (S := S) (M' := M') π signBlock x
 
 theorem isChargeBound_compileMixAux (π : Equiv.Perm (X × Z))
-    (signBlock : Fin n → Req → QComp (mixSpec X Z S M' m) U U QuantumGame.Resp)
-    (κ : (mixSpec X Z S M' m).Port → ℕ) {c_d c_s : ℕ}
-    (hd : ∀ c, κ (.inr c) ≤ c_d)
+    (signBlock : Fin n → Req → QComp (mixSpec X Z S M') U U QuantumGame.Resp)
+    (κ : (mixSpec X Z S M').Port → ℕ) (cost : ℕ → ℕ) {c_d c_s : ℕ}
+    (hd : ∀ m c, κ (.inr ⟨m, c⟩) ≤ cost m * c_d)
     (hs : ∀ u r, IFreeM.IsChargeBound (signBlock u r) (portCharge κ) c_s)
     {Y : QReg → Type} :
-    ∀ {C : QReg} (x : IFreeM (Cmds (spec (Rpm m) n)) Y C) (q s : ℕ),
-      IFreeM.IsChargeBound x (charge directPort) q →
+    ∀ {C : QReg} (x : IFreeM (Cmds (spec Rpm n)) Y C) (q s : ℕ),
+      IFreeM.IsChargeBound x (charge (workPort fun i : Batch ↦ cost i.1)) q →
       IFreeM.IsChargeBound x (charge signPort) s →
       IFreeM.IsChargeBound (compileMixAux (S := S) (M' := M') π signBlock x) (portCharge κ)
         (q * (6 * c_d) + s * c_s)
   | _, .pure _, _, _, _, _ => IFreeM.isChargeBound_pure _ _
   | _, .liftBind (.prim ⟨Ω, nextO, ins⟩) next, q, s, hq, hs_b => by
-      have hq' := (IFreeM.isChargeBound_liftBind_iff (P := Cmds (spec (Rpm m) n))
-        (c := charge directPort) (.prim ⟨Ω, nextO, ins⟩) next q).1 hq
-      have hs' := (IFreeM.isChargeBound_liftBind_iff (P := Cmds (spec (Rpm m) n))
+      have hq' := (IFreeM.isChargeBound_liftBind_iff (P := Cmds (spec Rpm n))
+        (c := charge (workPort fun i : Batch ↦ cost i.1)) (.prim ⟨Ω, nextO, ins⟩) next q).1 hq
+      have hs' := (IFreeM.isChargeBound_liftBind_iff (P := Cmds (spec Rpm n))
         (c := charge signPort) (.prim ⟨Ω, nextO, ins⟩) next s).1 hs_b
       refine (IFreeM.isChargeBound_liftBind_iff _ _ _).2 ⟨Nat.zero_le _, fun b ↦ ?_⟩
       simpa [portCharge, Cmds, QuantumComp.toIPFunctor, QuantumComp.Cmd.next] using
-        isChargeBound_compileMixAux π signBlock κ hd hs (next b) q s (hq'.2 b) (hs'.2 b)
-  | _, .liftBind (.query (.direct d) E ℓ) next, q, s, hq, hs_b => by
-      have hq' := (IFreeM.isChargeBound_liftBind_iff (P := Cmds (spec (Rpm m) n))
-        (c := charge directPort) (.query (.direct d) E ℓ) next q).1 hq
-      have hs' := (IFreeM.isChargeBound_liftBind_iff (P := Cmds (spec (Rpm m) n))
-        (c := charge signPort) (.query (.direct d) E ℓ) next s).1 hs_b
-      simp only [charge, directPort, signPort] at hq' hs'
-      have hq1 : 1 ≤ q := hq'.1
-      have hblk := layerBlock_charge (S := S) (M' := M') κ hd π d E ℓ
-      have hcont := isChargeBound_compileMixAux π signBlock κ hd hs (next ⟨()⟩) (q - 1) s
+        isChargeBound_compileMixAux π signBlock κ cost hd hs (next b) q s (hq'.2 b) (hs'.2 b)
+  | _, .liftBind (.query (.direct ⟨m, d⟩) E ℓ) next, q, s, hq, hs_b => by
+      have hq' := (IFreeM.isChargeBound_liftBind_iff (P := Cmds (spec Rpm n))
+        (c := charge (workPort fun i : Batch ↦ cost i.1)) (.query (.direct ⟨m, d⟩) E ℓ) next q).1 hq
+      have hs' := (IFreeM.isChargeBound_liftBind_iff (P := Cmds (spec Rpm n))
+        (c := charge signPort) (.query (.direct ⟨m, d⟩) E ℓ) next s).1 hs_b
+      simp only [charge, workPort, signPort] at hq' hs'
+      have hq1 : cost m ≤ q := hq'.1
+      have hblk := layerBlock_charge (S := S) (M' := M') κ (hd m) π d E ℓ
+      have hcont := isChargeBound_compileMixAux π signBlock κ cost hd hs (next ⟨()⟩) (q - cost m) s
         (hq'.2 ⟨()⟩) (by simpa using hs'.2 ⟨()⟩)
-      have hle : 6 * c_d + ((q - 1) * (6 * c_d) + s * c_s) ≤ q * (6 * c_d) + s * c_s := by
-        have hqeq : q = (q - 1) + 1 := (Nat.sub_add_cancel hq1).symm
+      have hle : 6 * (cost m * c_d) + ((q - cost m) * (6 * c_d) + s * c_s) ≤ q * (6 * c_d) + s * c_s := by
+        have hqeq : q = (q - cost m) + cost m := (Nat.sub_add_cancel hq1).symm
         conv_rhs => rw [hqeq]
-        rw [Nat.add_mul, Nat.one_mul]; omega
+        rw [Nat.add_mul]
+        exact le_of_eq (by ring)
       exact (IFreeM.isChargeBound_bind hblk fun _ l ↦ by
         rcases l with ⟨hEq, _⟩; subst hEq; exact hcont).mono hle
   | _, .liftBind (.query (.sign u r) E ℓ) next, q, s, hq, hs_b => by
-      have hq' := (IFreeM.isChargeBound_liftBind_iff (P := Cmds (spec (Rpm m) n))
-        (c := charge directPort) (.query (.sign u r) E ℓ) next q).1 hq
-      have hs' := (IFreeM.isChargeBound_liftBind_iff (P := Cmds (spec (Rpm m) n))
+      have hq' := (IFreeM.isChargeBound_liftBind_iff (P := Cmds (spec Rpm n))
+        (c := charge (workPort fun i : Batch ↦ cost i.1)) (.query (.sign u r) E ℓ) next q).1 hq
+      have hs' := (IFreeM.isChargeBound_liftBind_iff (P := Cmds (spec Rpm n))
         (c := charge signPort) (.query (.sign u r) E ℓ) next s).1 hs_b
-      simp only [charge, directPort, signPort] at hq' hs'
+      simp only [charge, workPort, signPort] at hq' hs'
       have hs1 : 1 ≤ s := hs'.1
       have hblk := isChargeBound_frameBlock κ (hs u r) E ℓ
       have hcont (ans : QuantumGame.Resp) :=
-        isChargeBound_compileMixAux π signBlock κ hd hs (next ⟨ans⟩) q (s - 1)
+        isChargeBound_compileMixAux π signBlock κ cost hd hs (next ⟨ans⟩) q (s - 1)
           (by simpa using hq'.2 ⟨ans⟩) (hs'.2 ⟨ans⟩)
       have hle : c_s + (q * (6 * c_d) + (s - 1) * c_s) ≤ q * (6 * c_d) + s * c_s := by
         have hseq : s = (s - 1) + 1 := (Nat.sub_add_cancel hs1).symm
@@ -538,15 +540,28 @@ theorem isChargeBound_compileMixAux (π : Equiv.Perm (X × Z))
 /-- If `signBlock` uses only classical ports (`mixCls = true`), `compileMix` makes at most `6 * q`
 sublayer calls (`mixClock`). -/
 theorem isChargeBound_compileMix_clock (π : Equiv.Perm (X × Z))
-    (signBlock : Fin n → Req → QComp (mixSpec X Z S M' m) U U QuantumGame.Resp)
-    (hs : ∀ u r, IFreeM.IsChargeBound (signBlock u r) (portCharge (mixClock X Z S M' m)) 0)
-    {α : Type} {x : QComp (spec (Rpm m) n) U U α} {q s : ℕ}
+    (signBlock : Fin n → Req → QComp (mixSpec X Z S M') U U QuantumGame.Resp)
+    (hs : ∀ u r, IFreeM.IsChargeBound (signBlock u r) (portCharge (mixClock X Z S M')) 0)
+    {α : Type} {x : QComp (spec Rpm n) U U α} {q s : ℕ}
     (hq : IFreeM.IsChargeBound x (charge directPort) q)
     (hs_b : IFreeM.IsChargeBound x (charge signPort) s) :
     IFreeM.IsChargeBound (compileMix (S := S) (M' := M') π signBlock x)
-      (portCharge (mixClock X Z S M' m)) (6 * q) := by
-  have h := isChargeBound_compileMixAux (S := S) (M' := M') π signBlock (mixClock X Z S M' m)
-    (c_d := 1) (c_s := 0) (fun c ↦ by simp [mixClock, mixCls]) hs x q s hq hs_b
+      (portCharge (mixClock X Z S M')) (6 * q) := by
+  have h := isChargeBound_compileMixAux (S := S) (M' := M') π signBlock (mixClock X Z S M')
+    (fun _ ↦ 1) (c_d := 1) (c_s := 0) (fun _ c ↦ by simp [mixClock, mixCls]) hs x q s hq hs_b
+  simpa [compileMix, mul_comm] using h
+
+/-- Each slot of the original program contributes one lane to each of six sublayers. -/
+theorem isChargeBound_compileMix_slots (π : Equiv.Perm (X × Z))
+    (signBlock : Fin n → Req → QComp (mixSpec X Z S M') U U QuantumGame.Resp)
+    (hs : ∀ u r, IFreeM.IsChargeBound (signBlock u r) (portCharge (mixSlots X Z S M')) 0)
+    {α : Type} {x : QComp (spec Rpm n) U U α} {w s : ℕ}
+    (hw : IFreeM.IsChargeBound x (charge slotPort) w)
+    (hs_b : IFreeM.IsChargeBound x (charge signPort) s) :
+    IFreeM.IsChargeBound (compileMix (S := S) (M' := M') π signBlock x)
+      (portCharge (mixSlots X Z S M')) (6 * w) := by
+  have h := isChargeBound_compileMixAux π signBlock (mixSlots X Z S M') id
+    (c_d := 1) (c_s := 0) (fun m c ↦ by simp [mixSlots]) hs x w s hw hs_b
   simpa [compileMix, mul_comm] using h
 
 end Compile

@@ -78,9 +78,10 @@ Quantum security (`Statements/QuantumSecurity.lean`):
     quantum game depend correctly on the external definitions (VCVio) it uses?
 14. Does the quantum SUF-CMA game preserve the classical game's rules for leaf-index reuse by
     the forged user and freshness of the forgery? Is the adversary's classical output obtained
-    correctly? Are depth (rounds) and queries (parallel slots) appropriate measures of the
-    adversary's resources? The `1/2` guarantees require at most 2^40 rounds and 2^109 query slots.
-    Does the separate signing budget `q` cover 2^40 users signing over their full key lifetimes?
+    correctly? Can the adversary choose the width of each round adaptively? Do `depth` (rounds)
+    and `q` (sum of all widths) capture its resources? The `1/2` guarantees require at most 2^40
+    rounds and 2^109 slots. Do `maxSignings` for the target and `maxTotalSignings` across all users
+    cover 2^40 users signing over their full key lifetimes?
 15. Do the Lean statements prove the claimed bounds (for the full tree `b = 32`, for one user and
     for up to 2^40 users), and what security level do they give? How do the bounds compare with the
     best known quantum attacks (Grover search over 160-bit values, with and without many targets,

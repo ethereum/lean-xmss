@@ -106,36 +106,42 @@ the composition lemma is not formalized.
 unforgeability theorems for every pruning `b` (`Spec.scheme b`, `b ≤ 32`, all users pruned at the same `b`) in the
 quantum random permutation model (QRPM).
 
-The [quantum SUF-CMA game](Model/Quantum/SufCma.lean) mirrors the [classical game](Model/SufCma.lean) without
-corruption: one uniform permutation `π` of the 1,600-bit Keccak state serves key generation, signing, verification, and
-the adversary (for an ideal permutation, not Keccak-f[1600] itself), and each of `numUsers` users samples its seed
-independently from `scheme.sampleSeed`. In each
-[permutation round](Model/Quantum/RandomPermutationModel.lean) the adversary queries `P` slots in parallel, choosing
-forward (`π`) or inverse (`π⁻¹`) *coherently* in superposition with XOR response registers. Signing requests are
-classical (every request is logged, including repeats and `none`). A run that requests one leaf index twice for the
-forged user is a loss; a new signature on a previously signed message still counts as a forgery.
+The [quantum SUF-CMA game](Model/Quantum/SufCma.lean) mirrors the [classical game](Model/SufCma.lean)
+without corruption. Key generation, signing, verification and the adversary share one uniform permutation
+`π` of the 1,600-bit Keccak state. Each user draws a seed independently from `scheme.sampleSeed`.
 
-Both quantum theorems bound the probability of winning within two budgets.
+The adversary chooses the number of parallel slots in each
+[permutation round](Model/Quantum/RandomPermutationModel.lean) classically. The choice can depend on
+earlier results. The width determines the size of the query register, while each slot holds a direction
+bit, an input and an XOR response register. This lets a slot query `π` or `π⁻¹` in superposition.
+Slots may be entangled. A round of width zero still counts as a round.
 
-- **Depth** is at most `d` rounds. The game records `P` query slots per round in `direct`, so the adversary
-  makes at most `P · d` permutation queries.
-- **Total signing requests** across all users are at most `q`. Both theorems use the counting mode
-  `{.signingRequests}`, so each request costs one unit. The game records the honest parties' calls to `π`
-  in `keygen`, `signer` and `verifier`. Those calls consume none of this budget.
+The game logs every classical signing request, including repeats and failures. Reusing a leaf index
+for the user of the forgery loses the game. A new signature on a previously signed message still
+counts as a forgery.
 
-| Theorem | `maxUsers` | Total signing budget `q` | Additive term `ε` |
+Both quantum theorems bound the probability of winning within the following budgets.
+
+- `depth` limits the number of permutation rounds.
+- `q` limits the sum of the widths of all rounds. Both theorems use counting mode `{.direct}`.
+  The game also records signing requests and the calls made by key generation, signing and verification,
+  so the same definition of advantage supports other counting modes.
+- `maxSignings` limits requests for the forgery target to `2^32`. On a winning run the distinct
+  leaf indices already imply at most `2^b` requests for that user.
+- `maxTotalSignings` limits the total number of requests across all users. It imposes no individual
+  limit on other users, who may also repeat leaf indices.
+
+| Theorem | `maxUsers` | `maxTotalSignings` | Additive term `ε` |
 |---|---:|---:|---:|
 | `qrpmUnforgeability` | `1` | `2^32` | `1 / 2^84` |
 | `multiUserQrpmUnforgeability` | `2^40` | `2^40 · 2^32 = 2^72` | `1 / 2^44` |
 
-The multi-user budget covers every leaf of every key, even for the full tree. It stays the same when fewer
-users participate. The adversary may repeat leaf indices for users other than the user of the forgery.
+The shared budget covers every leaf of every key, even for the full tree. It stays the same when fewer
+users participate. For every `q` and `depth`, the probability of a successful forgery within budget is at most
 
-At every width `P` and depth limit `d`, the probability of a successful forgery within budget is at most
+`(1560 · q · depth + 288,000,000 · q) / 2^160 + ε`.
 
-`(1560 · P · d² + 288,000,000 · P · d) / 2^160 + ε`.
-
-Both theorems also prove a bound of `1/2` when `d ≤ 2^40` and `P · d ≤ 2^109`, with the full signing budgets
+Both theorems also prove a bound of `1/2` when `depth ≤ 2^40` and `q ≤ 2^109`, with the full signing budgets
 above. The [square-root estimates](Proof/Quantum/Xmss/Ledger.lean) give the derivation of the coefficients.
 
 ## Not covered

@@ -9,7 +9,7 @@ public import Proof.Quantum.Sponge.Oracle.Hardwired.Average
 /-!
 # Bridging `mix1R` to fixed-function parallel execution
 
-Connects the grouped compressed-oracle runtime `Round.mix1R X Z m L m₀` to the fixed-function
+Connects the grouped compressed-oracle runtime `Round.mix1R X Z L m₀` to the fixed-function
 runtime `fnMixR t m₀`:
 
 1. **Consistent-table isometry (`tabulateMask`, `tabulateConsistent`)**: for any hardwired view
@@ -17,7 +17,7 @@ runtime `fnMixR t m₀`:
    database state that is `none` on `dom L` and `compressAt (some (t a))` off `dom L`.
 2. **Exact intertwining (`evalDistMap_mix1R_eq_avg_consistent`)**: for any `mixSpec` program whose
    `program` calls only touch cells in `dom L` (`OnlyPorts (AllowedPort L)`), running against
-   `mix1R X Z m L m₀` produces the exact uniform average over `ConsistentT X Z L` of running
+   `mix1R X Z L m₀` produces the exact uniform average over `ConsistentT X Z L` of running
    against the classical-register fixed-function runtime `fnMixR t.val m₀`.
 -/
 
@@ -512,7 +512,6 @@ end TripleDb
 section MixEquiv
 
 variable {S : Type} [Fintype S] [DecidableEq S] {M' : Type} [Fintype M'] [DecidableEq M']
-  {m : ℕ}
 
 /-- Classical register `(W, m')` of the fixed-function `mixSpec` runtime. -/
 abbrev ClsReg (X Z S M' : Type) := Hw X Z × (Finset S × M')
@@ -524,14 +523,14 @@ instance (priority := high) instFintypeClsReg : Fintype (ClsReg X Z S M') :=
   inferInstanceAs (Fintype (DbReg X Z × (Finset S × M')))
 
 /-- A `mixSpec` port is allowed for view `L` if any `program` call targets a cell in `dom L`. -/
-def AllowedPort (L : Hw X Z) : (mixSpec X Z S M' m).Port → Prop
+def AllowedPort (L : Hw X Z) : (mixSpec X Z S M').Port → Prop
   | .inl (.inl (.inr (.programH z _))) => L.1 z ≠ none
   | .inl (.inl (.inr (.programK x _))) => L.2.1 x ≠ none
   | .inl (.inl (.inr (.programK' x _))) => L.2.2 x ≠ none
   | _ => True
 
 instance instDecidablePredAllowedPort (L : Hw X Z) :
-    DecidablePred (AllowedPort (S := S) (M' := M') (m := m) L) := fun i ↦ by
+    DecidablePred (AllowedPort (S := S) (M' := M') L) := fun i ↦ by
   rcases i with (((_ | _) | (_ | _ | _)) | _) | _ <;> unfold AllowedPort <;> infer_instance
 
 /-- Syntactic predicate: a program only queries ports satisfying `P`. -/
@@ -606,9 +605,9 @@ theorem sum_conjTranspose_detClsKraus_mul_self {B R : Type} [Fintype B] [Decidab
 
 /-- Kraus operators of the fixed-function `mixSpec` runtime. -/
 noncomputable def fnMixKraus (t : (Z → X) × (X → Z) × (X → Z)) :
-    ∀ i : (mixSpec X Z S M' m).Port, (mixSpec X Z S M' m).Result i →
-      Matrix ((mixSpec X Z S M' m).Out i × ClsReg X Z S M')
-        ((mixSpec X Z S M' m).In i × ClsReg X Z S M') ℂ
+    ∀ i : (mixSpec X Z S M').Port, (mixSpec X Z S M').Result i →
+      Matrix ((mixSpec X Z S M').Out i × ClsReg X Z S M')
+        ((mixSpec X Z S M').In i × ClsReg X Z S M') ℂ
   | .inl (.inl (.inl (.inl .h))), _ =>
       tableOracle (fun b : ClsReg X Z S M' ↦ (overwrite b.1 t).1)
   | .inl (.inl (.inl (.inl .k))), _ =>
@@ -637,7 +636,7 @@ noncomputable def fnMixKraus (t : (Z → X) × (X → Z) × (X → Z)) :
       detClsKraus (fun b : ClsReg X Z S M' ↦ b.2)
         (fun b ↦ (b.1, (b.2.1 ∪ T, b.2.2))) res
   | .inr c, _ =>
-      tableOracle (layerRead (fun p (b : ClsReg X Z S M') ↦ funAt (overwrite b.1 t) p) c)
+      tableOracle (layerRead (fun p (b : ClsReg X Z S M') ↦ funAt (overwrite b.1 t) p) c.2)
 
 /-- Block-diagonal lift of a family of `ClsReg`-operators over `ConsistentT X Z L`. -/
 def diagOverT {L : Hw X Z} {A' B' : Type}
@@ -689,9 +688,9 @@ theorem sum_conjTranspose_diagOverT_mul_self {L : Hw X Z} {A' B' R : Type}
 
 /-- Build a `SubInstrument` for each port of `mixSpec` from a complete Kraus family. -/
 noncomputable def mkFnMixStep (t : (Z → X) × (X → Z) × (X → Z)) :
-    ∀ i : (mixSpec X Z S M' m).Port,
-      SubInstrument ((mixSpec X Z S M' m).In i × QReg.of (ClsReg X Z S M'))
-        ((mixSpec X Z S M' m).Out i × QReg.of (ClsReg X Z S M')) ((mixSpec X Z S M' m).Result i)
+    ∀ i : (mixSpec X Z S M').Port,
+      SubInstrument ((mixSpec X Z S M').In i × QReg.of (ClsReg X Z S M'))
+        ((mixSpec X Z S M').Out i × QReg.of (ClsReg X Z S M')) ((mixSpec X Z S M').Result i)
   | .inl (.inl (.inl (.inl .h))) =>
       show SubInstrument ((Z × X) × ClsReg X Z S M') ((Z × X) × ClsReg X Z S M') Unit from
       SubInstrument.ofKraus (fun _ : Unit ↦
@@ -710,25 +709,25 @@ noncomputable def mkFnMixStep (t : (Z → X) × (X → Z) × (X → Z)) :
   | .inl (.inl (.inl (.inr (.readH z upd)))) =>
       show SubInstrument (Unit × ClsReg X Z S M') (Unit × ClsReg X Z S M')
           (Option X × (Finset S × M')) from
-      SubInstrument.ofKraus (fnMixKraus (m := m) t (.inl (.inl (.inl (.inr (.readH z upd))))))
+      SubInstrument.ofKraus (fnMixKraus t (.inl (.inl (.inl (.inr (.readH z upd))))))
         (sum_conjTranspose_detClsKraus_mul_self _ _
           fun _ _ h1 h2 ↦ Prod.ext (Prod.mk.inj h2).1 (Prod.mk.inj h1).2)
   | .inl (.inl (.inl (.inr (.readK x upd)))) =>
       show SubInstrument (Unit × ClsReg X Z S M') (Unit × ClsReg X Z S M')
           (Option Z × (Finset S × M')) from
-      SubInstrument.ofKraus (fnMixKraus (m := m) t (.inl (.inl (.inl (.inr (.readK x upd))))))
+      SubInstrument.ofKraus (fnMixKraus t (.inl (.inl (.inl (.inr (.readK x upd))))))
         (sum_conjTranspose_detClsKraus_mul_self _ _
           fun _ _ h1 h2 ↦ Prod.ext (Prod.mk.inj h2).1 (Prod.mk.inj h1).2)
   | .inl (.inl (.inl (.inr (.readK' x upd)))) =>
       show SubInstrument (Unit × ClsReg X Z S M') (Unit × ClsReg X Z S M')
           (Option Z × (Finset S × M')) from
-      SubInstrument.ofKraus (fnMixKraus (m := m) t (.inl (.inl (.inl (.inr (.readK' x upd))))))
+      SubInstrument.ofKraus (fnMixKraus t (.inl (.inl (.inl (.inr (.readK' x upd))))))
         (sum_conjTranspose_detClsKraus_mul_self _ _
           fun _ _ h1 h2 ↦ Prod.ext (Prod.mk.inj h2).1 (Prod.mk.inj h1).2)
   | .inl (.inl (.inr (.programH z v))) =>
       show SubInstrument (Unit × ClsReg X Z S M') (Unit × ClsReg X Z S M')
           (Option X × Option X) from
-      SubInstrument.ofKraus (fnMixKraus (m := m) t (.inl (.inl (.inr (.programH z v)))))
+      SubInstrument.ofKraus (fnMixKraus t (.inl (.inl (.inr (.programH z v)))))
         (sum_conjTranspose_detClsKraus_mul_self _ _ fun b₁ b₂ h1 h2 ↦ by
           obtain ⟨h2', hm⟩ := Prod.mk.inj h2
           obtain ⟨h2a, h2bc⟩ := Prod.mk.inj h2'
@@ -741,7 +740,7 @@ noncomputable def mkFnMixStep (t : (Z → X) × (X → Z) × (X → Z)) :
   | .inl (.inl (.inr (.programK x v))) =>
       show SubInstrument (Unit × ClsReg X Z S M') (Unit × ClsReg X Z S M')
           (Option Z × Option Z) from
-      SubInstrument.ofKraus (fnMixKraus (m := m) t (.inl (.inl (.inr (.programK x v)))))
+      SubInstrument.ofKraus (fnMixKraus t (.inl (.inl (.inr (.programK x v)))))
         (sum_conjTranspose_detClsKraus_mul_self _ _ fun b₁ b₂ h1 h2 ↦ by
           obtain ⟨h2', hm⟩ := Prod.mk.inj h2
           obtain ⟨h2a, h2bc⟩ := Prod.mk.inj h2'
@@ -754,7 +753,7 @@ noncomputable def mkFnMixStep (t : (Z → X) × (X → Z) × (X → Z)) :
   | .inl (.inl (.inr (.programK' x v))) =>
       show SubInstrument (Unit × ClsReg X Z S M') (Unit × ClsReg X Z S M')
           (Option Z × Option Z) from
-      SubInstrument.ofKraus (fnMixKraus (m := m) t (.inl (.inl (.inr (.programK' x v)))))
+      SubInstrument.ofKraus (fnMixKraus t (.inl (.inl (.inr (.programK' x v)))))
         (sum_conjTranspose_detClsKraus_mul_self _ _ fun b₁ b₂ h1 h2 ↦ by
           obtain ⟨h2', hm⟩ := Prod.mk.inj h2
           obtain ⟨h2a, h2bc⟩ := Prod.mk.inj h2'
@@ -766,43 +765,43 @@ noncomputable def mkFnMixStep (t : (Z → X) × (X → Z) × (X → Z)) :
           · simpa [Function.update_of_ne he] using congrFun h2c x')
   | .inl (.inr T) =>
       show SubInstrument (Unit × ClsReg X Z S M') (Unit × ClsReg X Z S M') (Finset S × M') from
-      SubInstrument.ofKraus (fnMixKraus (m := m) t (.inl (.inr T)))
+      SubInstrument.ofKraus (fnMixKraus t (.inl (.inr T)))
         (sum_conjTranspose_detClsKraus_mul_self _ _
           fun _ _ h1 h2 ↦ Prod.ext (Prod.mk.inj h2).1 h1)
   | .inr c =>
-      show SubInstrument (Lane X Z c × ClsReg X Z S M') (Lane X Z c × ClsReg X Z S M') Unit from
+      show SubInstrument (Lane X Z c.2 × ClsReg X Z S M') (Lane X Z c.2 × ClsReg X Z S M') Unit from
       SubInstrument.ofKraus (fun _ : Unit ↦
-        tableOracle (layerRead (fun p (b : ClsReg X Z S M') ↦ funAt (overwrite b.1 t) p) c))
+        tableOracle (layerRead (fun p (b : ClsReg X Z S M') ↦ funAt (overwrite b.1 t) p) c.2))
         (by
           rw [Fintype.sum_unique]
           exact conjTranspose_tableOracle_mul_self
-            (layerRead (fun p (b : ClsReg X Z S M') ↦ funAt (overwrite b.1 t) p) c))
+            (layerRead (fun p (b : ClsReg X Z S M') ↦ funAt (overwrite b.1 t) p) c.2))
 
-/-- The fixed-function runtime on `mixSpec X Z S M' m` with register `ClsReg X Z S M'`. -/
+/-- The fixed-function runtime on `mixSpec X Z S M'` with register `ClsReg X Z S M'`. -/
 @[reducible]
 noncomputable def fnMixR (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M') :
-    QuantumRuntime (mixSpec X Z S M' m) where
+    QuantumRuntime (mixSpec X Z S M') where
   D := QReg.of (ClsReg X Z S M')
   init := SubState.basis (hwEmpty X Z, m₀)
   step := mkFnMixStep t
 
 theorem fnMixR_branch (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M') :
-    ∀ i r, ((fnMixR (m := m) t m₀).step i).branch r = MatrixMap.conj (fnMixKraus t i r) := by
+    ∀ i r, ((fnMixR t m₀).step i).branch r = MatrixMap.conj (fnMixKraus t i r) := by
   intro i r
   rcases i with ((((_ | _ | _) | (_ | _ | _)) | (_ | _ | _)) | T) | c <;>
     (simp only [fnMixR, mkFnMixStep, SubInstrument.ofKraus]; rfl)
 
 /-- Build the purified step over `ConsistentT X Z L` port by port. -/
 noncomputable def mkPurMixStep (L : Hw X Z) :
-    ∀ i : (mixSpec X Z S M' m).Port,
-      SubInstrument ((mixSpec X Z S M' m).In i × QReg.of (ConsistentT X Z L × ClsReg X Z S M'))
-        ((mixSpec X Z S M' m).Out i × QReg.of (ConsistentT X Z L × ClsReg X Z S M'))
-        ((mixSpec X Z S M' m).Result i)
+    ∀ i : (mixSpec X Z S M').Port,
+      SubInstrument ((mixSpec X Z S M').In i × QReg.of (ConsistentT X Z L × ClsReg X Z S M'))
+        ((mixSpec X Z S M').Out i × QReg.of (ConsistentT X Z L × ClsReg X Z S M'))
+        ((mixSpec X Z S M').Result i)
   | .inl (.inl (.inl (.inl .h))) =>
       show SubInstrument ((Z × X) × (ConsistentT X Z L × ClsReg X Z S M'))
           ((Z × X) × (ConsistentT X Z L × ClsReg X Z S M')) Unit from
       SubInstrument.ofKraus
-        (fun r : Unit ↦ diagOverT (fun t : ConsistentT X Z L ↦ fnMixKraus (m := m) t.val (.inl (.inl (.inl (.inl .h)))) r))
+        (fun r : Unit ↦ diagOverT (fun t : ConsistentT X Z L ↦ fnMixKraus t.val (.inl (.inl (.inl (.inl .h)))) r))
         (sum_conjTranspose_diagOverT_mul_self _ fun t ↦ by
           rw [Fintype.sum_unique]
           exact conjTranspose_tableOracle_mul_self (fun b : ClsReg X Z S M' ↦ (overwrite b.1 t.val).1))
@@ -810,7 +809,7 @@ noncomputable def mkPurMixStep (L : Hw X Z) :
       show SubInstrument ((X × Z) × (ConsistentT X Z L × ClsReg X Z S M'))
           ((X × Z) × (ConsistentT X Z L × ClsReg X Z S M')) Unit from
       SubInstrument.ofKraus
-        (fun r : Unit ↦ diagOverT (fun t : ConsistentT X Z L ↦ fnMixKraus (m := m) t.val (.inl (.inl (.inl (.inl .k)))) r))
+        (fun r : Unit ↦ diagOverT (fun t : ConsistentT X Z L ↦ fnMixKraus t.val (.inl (.inl (.inl (.inl .k)))) r))
         (sum_conjTranspose_diagOverT_mul_self _ fun t ↦ by
           rw [Fintype.sum_unique]
           exact conjTranspose_tableOracle_mul_self (fun b : ClsReg X Z S M' ↦ (overwrite b.1 t.val).2.1))
@@ -818,9 +817,9 @@ noncomputable def mkPurMixStep (L : Hw X Z) :
       show SubInstrument ((X × Z) × (ConsistentT X Z L × ClsReg X Z S M'))
           ((X × Z) × (ConsistentT X Z L × ClsReg X Z S M')) Unit from
       SubInstrument.ofKraus
-        (fun r : Unit ↦ diagOverT (fun t : ConsistentT X Z L ↦ fnMixKraus (m := m) t.val (.inl (.inl (.inl (.inl .k')))) r))
+        (fun r : Unit ↦ diagOverT (fun t : ConsistentT X Z L ↦ fnMixKraus t.val (.inl (.inl (.inl (.inl .k')))) r))
         (sum_conjTranspose_diagOverT_mul_self
-          (K := fun (t : ConsistentT X Z L) (r : Unit) ↦ fnMixKraus (m := m) t.val (.inl (.inl (.inl (.inl .k')))) r)
+          (K := fun (t : ConsistentT X Z L) (r : Unit) ↦ fnMixKraus t.val (.inl (.inl (.inl (.inl .k')))) r)
           fun t ↦ by
             rw [Fintype.sum_unique]
             exact conjTranspose_tableOracle_mul_self (fun b : ClsReg X Z S M' ↦ (overwrite b.1 t.val).2.2))
@@ -829,7 +828,7 @@ noncomputable def mkPurMixStep (L : Hw X Z) :
           (Unit × (ConsistentT X Z L × ClsReg X Z S M')) (Option X × (Finset S × M')) from
       SubInstrument.ofKraus
         (fun r ↦ diagOverT (fun t : ConsistentT X Z L ↦
-          fnMixKraus (m := m) t.val (.inl (.inl (.inl (.inr (.readH z upd))))) r))
+          fnMixKraus t.val (.inl (.inl (.inl (.inr (.readH z upd))))) r))
         (sum_conjTranspose_diagOverT_mul_self _ fun _ ↦
           sum_conjTranspose_detClsKraus_mul_self _ _
             fun _ _ h1 h2 ↦ Prod.ext (Prod.mk.inj h2).1 (Prod.mk.inj h1).2)
@@ -838,7 +837,7 @@ noncomputable def mkPurMixStep (L : Hw X Z) :
           (Unit × (ConsistentT X Z L × ClsReg X Z S M')) (Option Z × (Finset S × M')) from
       SubInstrument.ofKraus
         (fun r ↦ diagOverT (fun t : ConsistentT X Z L ↦
-          fnMixKraus (m := m) t.val (.inl (.inl (.inl (.inr (.readK x upd))))) r))
+          fnMixKraus t.val (.inl (.inl (.inl (.inr (.readK x upd))))) r))
         (sum_conjTranspose_diagOverT_mul_self _ fun _ ↦
           sum_conjTranspose_detClsKraus_mul_self _ _
             fun _ _ h1 h2 ↦ Prod.ext (Prod.mk.inj h2).1 (Prod.mk.inj h1).2)
@@ -847,7 +846,7 @@ noncomputable def mkPurMixStep (L : Hw X Z) :
           (Unit × (ConsistentT X Z L × ClsReg X Z S M')) (Option Z × (Finset S × M')) from
       SubInstrument.ofKraus
         (fun r ↦ diagOverT (fun t : ConsistentT X Z L ↦
-          fnMixKraus (m := m) t.val (.inl (.inl (.inl (.inr (.readK' x upd))))) r))
+          fnMixKraus t.val (.inl (.inl (.inl (.inr (.readK' x upd))))) r))
         (sum_conjTranspose_diagOverT_mul_self _ fun _ ↦
           sum_conjTranspose_detClsKraus_mul_self _ _
             fun _ _ h1 h2 ↦ Prod.ext (Prod.mk.inj h2).1 (Prod.mk.inj h1).2)
@@ -856,7 +855,7 @@ noncomputable def mkPurMixStep (L : Hw X Z) :
           (Unit × (ConsistentT X Z L × ClsReg X Z S M')) (Option X × Option X) from
       SubInstrument.ofKraus
         (fun r ↦ diagOverT (fun t : ConsistentT X Z L ↦
-          fnMixKraus (m := m) t.val (.inl (.inl (.inr (.programH z v)))) r))
+          fnMixKraus t.val (.inl (.inl (.inr (.programH z v)))) r))
         (sum_conjTranspose_diagOverT_mul_self _ fun _ ↦
           sum_conjTranspose_detClsKraus_mul_self _ _ fun b₁ b₂ h1 h2 ↦ by
             obtain ⟨h2', hm⟩ := Prod.mk.inj h2
@@ -872,7 +871,7 @@ noncomputable def mkPurMixStep (L : Hw X Z) :
           (Unit × (ConsistentT X Z L × ClsReg X Z S M')) (Option Z × Option Z) from
       SubInstrument.ofKraus
         (fun r ↦ diagOverT (fun t : ConsistentT X Z L ↦
-          fnMixKraus (m := m) t.val (.inl (.inl (.inr (.programK x v)))) r))
+          fnMixKraus t.val (.inl (.inl (.inr (.programK x v)))) r))
         (sum_conjTranspose_diagOverT_mul_self _ fun _ ↦
           sum_conjTranspose_detClsKraus_mul_self _ _ fun b₁ b₂ h1 h2 ↦ by
             obtain ⟨h2', hm⟩ := Prod.mk.inj h2
@@ -888,7 +887,7 @@ noncomputable def mkPurMixStep (L : Hw X Z) :
           (Unit × (ConsistentT X Z L × ClsReg X Z S M')) (Option Z × Option Z) from
       SubInstrument.ofKraus
         (fun r ↦ diagOverT (fun t : ConsistentT X Z L ↦
-          fnMixKraus (m := m) t.val (.inl (.inl (.inr (.programK' x v)))) r))
+          fnMixKraus t.val (.inl (.inl (.inr (.programK' x v)))) r))
         (sum_conjTranspose_diagOverT_mul_self _ fun _ ↦
           sum_conjTranspose_detClsKraus_mul_self _ _ fun b₁ b₂ h1 h2 ↦ by
             obtain ⟨h2', hm⟩ := Prod.mk.inj h2
@@ -903,32 +902,32 @@ noncomputable def mkPurMixStep (L : Hw X Z) :
       show SubInstrument (Unit × (ConsistentT X Z L × ClsReg X Z S M'))
           (Unit × (ConsistentT X Z L × ClsReg X Z S M')) (Finset S × M') from
       SubInstrument.ofKraus
-        (fun r ↦ diagOverT (fun t : ConsistentT X Z L ↦ fnMixKraus (m := m) t.val (.inl (.inr T)) r))
+        (fun r ↦ diagOverT (fun t : ConsistentT X Z L ↦ fnMixKraus t.val (.inl (.inr T)) r))
         (sum_conjTranspose_diagOverT_mul_self _ fun _ ↦
           sum_conjTranspose_detClsKraus_mul_self _ _
             fun _ _ h1 h2 ↦ Prod.ext (Prod.mk.inj h2).1 h1)
   | .inr c =>
-      letI : DecidableEq (Lane X Z c) := inferInstance
-      letI : Fintype (Lane X Z c) := inferInstance
-      show SubInstrument (Lane X Z c × (ConsistentT X Z L × ClsReg X Z S M'))
-          (Lane X Z c × (ConsistentT X Z L × ClsReg X Z S M')) Unit from
+      letI : DecidableEq (Lane X Z c.2) := inferInstance
+      letI : Fintype (Lane X Z c.2) := inferInstance
+      show SubInstrument (Lane X Z c.2 × (ConsistentT X Z L × ClsReg X Z S M'))
+          (Lane X Z c.2 × (ConsistentT X Z L × ClsReg X Z S M')) Unit from
       SubInstrument.ofKraus
-        (fun r : Unit ↦ diagOverT (fun t : ConsistentT X Z L ↦ fnMixKraus (m := m) t.val (.inr c) r))
+        (fun r : Unit ↦ diagOverT (fun t : ConsistentT X Z L ↦ fnMixKraus t.val (.inr c) r))
         (sum_conjTranspose_diagOverT_mul_self _ fun t ↦ by
           rw [Fintype.sum_unique]
           exact conjTranspose_tableOracle_mul_self
-            (layerRead (fun p (b : ClsReg X Z S M') ↦ funAt (overwrite b.1 t.val) p) c))
+            (layerRead (fun p (b : ClsReg X Z S M') ↦ funAt (overwrite b.1 t.val) p) c.2))
 
 /-- The purified runtime over `ConsistentT X Z L × ClsReg X Z S M'`. -/
 @[reducible]
 noncomputable def purMixR (L : Hw X Z) (m₀ : Finset S × M') :
-    QuantumRuntime (mixSpec X Z S M' m) where
+    QuantumRuntime (mixSpec X Z S M') where
   D := QReg.of (ConsistentT X Z L × ClsReg X Z S M')
   init := (uniformConsistentT L).prod (SubState.basis (hwEmpty X Z, m₀))
   step := mkPurMixStep L
 
 theorem purMixR_branch (L : Hw X Z) (m₀ : Finset S × M') :
-    ∀ i r, ((purMixR (m := m) L m₀).step i).branch r =
+    ∀ i r, ((purMixR L m₀).step i).branch r =
       MatrixMap.conj (diagOverT (fun t : ConsistentT X Z L ↦ fnMixKraus t.val i r)) := by
   intro i r
   rcases i with ((((_ | _ | _) | (_ | _ | _)) | (_ | _ | _)) | T) | c <;>
@@ -1074,12 +1073,12 @@ private theorem clsKraus_mul_isoConsistent {R : Type} [DecidableEq R]
 private theorem mixKraus1_readH_mul_isoConsistent (L : Hw X Z) (m₀ : Finset S × M')
     (z : Z) (upd : (Finset S × M') → Option X → (Finset S × M'))
     (r : Option X × (Finset S × M')) :
-    mixKraus1 X Z S M' m L m₀ (.inl (.inl (.inl (.inr (.readH z upd))))) r *
-        ((1 : Matrix ((mixSpec X Z S M' m).In (.inl (.inl (.inl (.inr (.readH z upd))))))
-            ((mixSpec X Z S M' m).In (.inl (.inl (.inl (.inr (.readH z upd)))))) ℂ) ⊗ₖ
+    mixKraus1 X Z S M' L m₀ (.inl (.inl (.inl (.inr (.readH z upd))))) r *
+        ((1 : Matrix ((mixSpec X Z S M').In (.inl (.inl (.inl (.inr (.readH z upd))))))
+            ((mixSpec X Z S M').In (.inl (.inl (.inl (.inr (.readH z upd)))))) ℂ) ⊗ₖ
           isoConsistent (S := S) (M' := M') L) =
-      ((1 : Matrix ((mixSpec X Z S M' m).Out (.inl (.inl (.inl (.inr (.readH z upd))))))
-            ((mixSpec X Z S M' m).Out (.inl (.inl (.inl (.inr (.readH z upd)))))) ℂ) ⊗ₖ
+      ((1 : Matrix ((mixSpec X Z S M').Out (.inl (.inl (.inl (.inr (.readH z upd))))))
+            ((mixSpec X Z S M').Out (.inl (.inl (.inl (.inr (.readH z upd)))))) ℂ) ⊗ₖ
           isoConsistent (S := S) (M' := M') L) *
         diagOverT (fun t : ConsistentT X Z L ↦
           fnMixKraus t.val (.inl (.inl (.inl (.inr (.readH z upd))))) r) := by
@@ -1102,12 +1101,12 @@ private theorem mixKraus1_readH_mul_isoConsistent (L : Hw X Z) (m₀ : Finset S 
 private theorem mixKraus1_readK_mul_isoConsistent (L : Hw X Z) (m₀ : Finset S × M')
     (x : X) (upd : (Finset S × M') → Option Z → (Finset S × M'))
     (r : Option Z × (Finset S × M')) :
-    mixKraus1 X Z S M' m L m₀ (.inl (.inl (.inl (.inr (.readK x upd))))) r *
-        ((1 : Matrix ((mixSpec X Z S M' m).In (.inl (.inl (.inl (.inr (.readK x upd))))))
-            ((mixSpec X Z S M' m).In (.inl (.inl (.inl (.inr (.readK x upd)))))) ℂ) ⊗ₖ
+    mixKraus1 X Z S M' L m₀ (.inl (.inl (.inl (.inr (.readK x upd))))) r *
+        ((1 : Matrix ((mixSpec X Z S M').In (.inl (.inl (.inl (.inr (.readK x upd))))))
+            ((mixSpec X Z S M').In (.inl (.inl (.inl (.inr (.readK x upd)))))) ℂ) ⊗ₖ
           isoConsistent (S := S) (M' := M') L) =
-      ((1 : Matrix ((mixSpec X Z S M' m).Out (.inl (.inl (.inl (.inr (.readK x upd))))))
-            ((mixSpec X Z S M' m).Out (.inl (.inl (.inl (.inr (.readK x upd)))))) ℂ) ⊗ₖ
+      ((1 : Matrix ((mixSpec X Z S M').Out (.inl (.inl (.inl (.inr (.readK x upd))))))
+            ((mixSpec X Z S M').Out (.inl (.inl (.inl (.inr (.readK x upd)))))) ℂ) ⊗ₖ
           isoConsistent (S := S) (M' := M') L) *
         diagOverT (fun t : ConsistentT X Z L ↦
           fnMixKraus t.val (.inl (.inl (.inl (.inr (.readK x upd))))) r) := by
@@ -1131,12 +1130,12 @@ private theorem mixKraus1_readK_mul_isoConsistent (L : Hw X Z) (m₀ : Finset S 
 private theorem mixKraus1_readK'_mul_isoConsistent (L : Hw X Z) (m₀ : Finset S × M')
     (x : X) (upd : (Finset S × M') → Option Z → (Finset S × M'))
     (r : Option Z × (Finset S × M')) :
-    mixKraus1 X Z S M' m L m₀ (.inl (.inl (.inl (.inr (.readK' x upd))))) r *
-        ((1 : Matrix ((mixSpec X Z S M' m).In (.inl (.inl (.inl (.inr (.readK' x upd))))))
-            ((mixSpec X Z S M' m).In (.inl (.inl (.inl (.inr (.readK' x upd)))))) ℂ) ⊗ₖ
+    mixKraus1 X Z S M' L m₀ (.inl (.inl (.inl (.inr (.readK' x upd))))) r *
+        ((1 : Matrix ((mixSpec X Z S M').In (.inl (.inl (.inl (.inr (.readK' x upd))))))
+            ((mixSpec X Z S M').In (.inl (.inl (.inl (.inr (.readK' x upd)))))) ℂ) ⊗ₖ
           isoConsistent (S := S) (M' := M') L) =
-      ((1 : Matrix ((mixSpec X Z S M' m).Out (.inl (.inl (.inl (.inr (.readK' x upd))))))
-            ((mixSpec X Z S M' m).Out (.inl (.inl (.inl (.inr (.readK' x upd)))))) ℂ) ⊗ₖ
+      ((1 : Matrix ((mixSpec X Z S M').Out (.inl (.inl (.inl (.inr (.readK' x upd))))))
+            ((mixSpec X Z S M').Out (.inl (.inl (.inl (.inr (.readK' x upd)))))) ℂ) ⊗ₖ
           isoConsistent (S := S) (M' := M') L) *
         diagOverT (fun t : ConsistentT X Z L ↦
           fnMixKraus t.val (.inl (.inl (.inl (.inr (.readK' x upd))))) r) := by
@@ -1158,14 +1157,14 @@ private theorem mixKraus1_readK'_mul_isoConsistent (L : Hw X Z) (m₀ : Finset S
     simp only [h2, h3, ↓reduceIte, mul_zero]
 
 private theorem mixKraus1_prog_mul_isoConsistent (L : Hw X Z) (m₀ : Finset S × M')
-    (prg : HwProg X Z) (hi : AllowedPort (S := S) (M' := M') (m := m) L (.inl (.inl (.inr prg))))
+    (prg : HwProg X Z) (hi : AllowedPort (S := S) (M' := M') L (.inl (.inl (.inr prg))))
     (r : prg.Result) :
-    mixKraus1 X Z S M' m L m₀ (.inl (.inl (.inr prg))) r *
-        ((1 : Matrix ((mixSpec X Z S M' m).In (.inl (.inl (.inr prg))))
-            ((mixSpec X Z S M' m).In (.inl (.inl (.inr prg)))) ℂ) ⊗ₖ
+    mixKraus1 X Z S M' L m₀ (.inl (.inl (.inr prg))) r *
+        ((1 : Matrix ((mixSpec X Z S M').In (.inl (.inl (.inr prg))))
+            ((mixSpec X Z S M').In (.inl (.inl (.inr prg)))) ℂ) ⊗ₖ
           isoConsistent (S := S) (M' := M') L) =
-      ((1 : Matrix ((mixSpec X Z S M' m).Out (.inl (.inl (.inr prg))))
-            ((mixSpec X Z S M' m).Out (.inl (.inl (.inr prg)))) ℂ) ⊗ₖ
+      ((1 : Matrix ((mixSpec X Z S M').Out (.inl (.inl (.inr prg))))
+            ((mixSpec X Z S M').Out (.inl (.inl (.inr prg)))) ℂ) ⊗ₖ
           isoConsistent (S := S) (M' := M') L) *
         diagOverT (fun t : ConsistentT X Z L ↦ fnMixKraus t.val (.inl (.inl (.inr prg))) r) := by
   cases prg with
@@ -1220,12 +1219,12 @@ private theorem mixKraus1_prog_mul_isoConsistent (L : Hw X Z) (m₀ : Finset S �
 
 /-- Key Kraus intertwining across all allowed ports of `mixSpec`. -/
 theorem mixKraus1_mul_isoConsistent (L : Hw X Z) (m₀ : Finset S × M')
-    (i : (mixSpec X Z S M' m).Port) (hi : AllowedPort L i)
-    (r : (mixSpec X Z S M' m).Result i) :
-    mixKraus1 X Z S M' m L m₀ i r *
-        ((1 : Matrix ((mixSpec X Z S M' m).In i) ((mixSpec X Z S M' m).In i) ℂ) ⊗ₖ
+    (i : (mixSpec X Z S M').Port) (hi : AllowedPort L i)
+    (r : (mixSpec X Z S M').Result i) :
+    mixKraus1 X Z S M' L m₀ i r *
+        ((1 : Matrix ((mixSpec X Z S M').In i) ((mixSpec X Z S M').In i) ℂ) ⊗ₖ
           isoConsistent (S := S) (M' := M') L) =
-      ((1 : Matrix ((mixSpec X Z S M' m).Out i) ((mixSpec X Z S M' m).Out i) ℂ) ⊗ₖ
+      ((1 : Matrix ((mixSpec X Z S M').Out i) ((mixSpec X Z S M').Out i) ℂ) ⊗ₖ
           isoConsistent (S := S) (M' := M') L) *
         diagOverT (fun t : ConsistentT X Z L ↦ fnMixKraus t.val i r) := by
   rcases i with (((p | rad) | prg) | T) | c
@@ -1242,12 +1241,12 @@ theorem mixKraus1_mul_isoConsistent (L : Hw X Z) (m₀ : Finset S × M')
     | readK' x upd => exact mixKraus1_readK'_mul_isoConsistent L m₀ x upd r
   · exact mixKraus1_prog_mul_isoConsistent L m₀ prg hi r
   · have hrec (r' : Finset S × M') :
-        mixKraus1 X Z S M' m L m₀ (.inl (.inr T)) r' *
-            ((1 : Matrix ((mixSpec X Z S M' m).In (.inl (.inr T)))
-                ((mixSpec X Z S M' m).In (.inl (.inr T))) ℂ) ⊗ₖ
+        mixKraus1 X Z S M' L m₀ (.inl (.inr T)) r' *
+            ((1 : Matrix ((mixSpec X Z S M').In (.inl (.inr T)))
+                ((mixSpec X Z S M').In (.inl (.inr T))) ℂ) ⊗ₖ
               isoConsistent (S := S) (M' := M') L) =
-          ((1 : Matrix ((mixSpec X Z S M' m).Out (.inl (.inr T)))
-                ((mixSpec X Z S M' m).Out (.inl (.inr T))) ℂ) ⊗ₖ
+          ((1 : Matrix ((mixSpec X Z S M').Out (.inl (.inr T)))
+                ((mixSpec X Z S M').Out (.inl (.inr T))) ℂ) ⊗ₖ
               isoConsistent (S := S) (M' := M') L) *
             diagOverT (fun t : ConsistentT X Z L ↦ fnMixKraus t.val (.inl (.inr T)) r') := by
       dsimp only [mixSpec, recHwSpec, recSpec, QuantumOracleSpec.sum, mixKraus1, sumKraus,
@@ -1259,29 +1258,29 @@ theorem mixKraus1_mul_isoConsistent (L : Hw X Z) (m₀ : Finset S × M')
     exact hrec r
   · exact hwPort_mul_isoConsistent L _ _ fun D b t hne ↦ by
       funext a j
-      exact congrFun (read1_eq_funAt_overwrite L b.1 b.2 D t hne (c j)) (a j)
+      exact congrFun (read1_eq_funAt_overwrite L b.1 b.2 D t hne (c.2 j)) (a j)
 
 private theorem fail_step_intertwine {A B C D : Type} (f : MatrixMap A B) (g : MatrixMap C D) :
     (0 : MatrixMap B D) ∘ₗ f = g ∘ₗ (0 : MatrixMap A C) := by
   rw [LinearMap.zero_comp, LinearMap.comp_zero]
 
 private theorem mix1R_restrict_step_intertwine (L : Hw X Z) (m₀ : Finset S × M')
-    (i : (mixSpec X Z S M' m).Port) (r : (mixSpec X Z S M' m).Result i) :
-    ((restrictRuntime (AllowedPort L) (mix1R X Z m L m₀)).step i).branch r ∘ₗ
+    (i : (mixSpec X Z S M').Port) (r : (mixSpec X Z S M').Result i) :
+    ((restrictRuntime (AllowedPort L) (mix1R X Z L m₀)).step i).branch r ∘ₗ
       (MatrixMap.conj (isoConsistent (S := S) (M' := M') L)).amplifyLeft
-        ((mixSpec X Z S M' m).In i) =
-    (MatrixMap.conj (isoConsistent L)).amplifyLeft ((mixSpec X Z S M' m).Out i) ∘ₗ
+        ((mixSpec X Z S M').In i) =
+    (MatrixMap.conj (isoConsistent L)).amplifyLeft ((mixSpec X Z S M').Out i) ∘ₗ
       ((restrictRuntime (AllowedPort L) (purMixR L m₀)).step i).branch r := by
   by_cases hi : AllowedPort L i
   · simp only [restrictRuntime, hi, ↓reduceIte]
-    have hm := mix1R_branch (X := X) (Z := Z) (S := S) (M' := M') m L m₀ i r
-    have hp := purMixR_branch (X := X) (Z := Z) (S := S) (M' := M') (m := m) L m₀ i r
+    have hm := mix1R_branch (X := X) (Z := Z) (S := S) (M' := M') L m₀ i r
+    have hp := purMixR_branch (X := X) (Z := Z) (S := S) (M' := M') L m₀ i r
     have hstep' :
-        MatrixMap.conj (mixKraus1 X Z S M' m L m₀ i r) ∘ₗ
+        MatrixMap.conj (mixKraus1 X Z S M' L m₀ i r) ∘ₗ
           (MatrixMap.conj (isoConsistent (S := S) (M' := M') L)).amplifyLeft
-            ((mixSpec X Z S M' m).In i) =
+            ((mixSpec X Z S M').In i) =
         (MatrixMap.conj (isoConsistent (S := S) (M' := M') L)).amplifyLeft
-            ((mixSpec X Z S M' m).Out i) ∘ₗ
+            ((mixSpec X Z S M').Out i) ∘ₗ
           MatrixMap.conj (diagOverT (fun t : ConsistentT X Z L ↦ fnMixKraus t.val i r)) := by
       rw [MatrixMap.amplifyLeft_conj, ← MatrixMap.conj_mul, ← MatrixMap.conj_mul,
         mixKraus1_mul_isoConsistent L m₀ i hi r]
@@ -1292,8 +1291,8 @@ private theorem mix1R_restrict_step_intertwine (L : Hw X Z) (m₀ : Finset S × 
     exact fail_step_intertwine _ _
 
 private theorem mix1R_init_eq_conj_purMixR (L : Hw X Z) (m₀ : Finset S × M') :
-    MatrixMap.conj (isoConsistent (S := S) (M' := M') L) (purMixR (m := m) L m₀).init.matrix =
-      (mix1R X Z m L m₀).init.matrix := by
+    MatrixMap.conj (isoConsistent (S := S) (M' := M') L) (purMixR L m₀).init.matrix =
+      (mix1R X Z L m₀).init.matrix := by
   change MatrixMap.conj (isoConsistent (S := S) (M' := M') L)
       ((uniformConsistentT L).prod (SubState.basis (hwEmpty X Z, m₀))).matrix =
     (initHw X Z m₀).matrix
@@ -1303,41 +1302,41 @@ private theorem mix1R_init_eq_conj_purMixR (L : Hw X Z) (m₀ : Finset S × M') 
   rfl
 
 private theorem evalDistMap_mix1R_eq_purMixR (L : Hw X Z) (m₀ : Finset S × M')
-    {Y : QReg → Type} {A : QReg} (x : QuantumComp LocalSig.instruments (mixSpec X Z S M' m) Y A)
+    {Y : QReg → Type} {A : QReg} (x : QuantumComp LocalSig.instruments (mixSpec X Z S M') Y A)
     (hx : OnlyPorts (AllowedPort L) x) (ρ : SubState A) {γ : Type*} [MeasurableSpace γ]
     (f : (Σ u, Y u) → γ) :
-    (mix1R X Z m L m₀).evalDistMap .instruments x ρ f =
+    (mix1R X Z L m₀).evalDistMap .instruments x ρ f =
       (purMixR L m₀).evalDistMap .instruments x ρ f := by
   have hsim : ∀ p : Σ u, Y u,
-      ((restrictRuntime (AllowedPort (S := S) (M' := M') (m := m) L) (mix1R X Z m L m₀)).jointPost
+      ((restrictRuntime (AllowedPort (S := S) (M' := M') L) (mix1R X Z L m₀)).jointPost
         .instruments x ρ p).matrix.trace =
-      ((restrictRuntime (AllowedPort (S := S) (M' := M') (m := m) L) (purMixR L m₀)).jointPost
+      ((restrictRuntime (AllowedPort (S := S) (M' := M') L) (purMixR L m₀)).jointPost
         .instruments x ρ p).matrix.trace := fun p ↦ by
     have hs := QuantumRuntime.simulation
       (R₁ := restrictRuntime (AllowedPort L) (purMixR L m₀))
-      (R₂ := restrictRuntime (AllowedPort L) (mix1R X Z m L m₀))
+      (R₂ := restrictRuntime (AllowedPort L) (mix1R X Z L m₀))
       (V := MatrixMap.conj (isoConsistent L)) .instruments
       (mix1R_restrict_step_intertwine L m₀) x p
-    have h' := LinearMap.congr_fun hs (ρ.matrix ⊗ₖ (purMixR (m := m) L m₀).init.matrix)
-    have htr : (((restrictRuntime (AllowedPort L) (mix1R X Z m L m₀)).run .instruments x).branch p
-        (ρ.matrix ⊗ₖ (mix1R X Z m L m₀).init.matrix)).trace =
+    have h' := LinearMap.congr_fun hs (ρ.matrix ⊗ₖ (purMixR L m₀).init.matrix)
+    have htr : (((restrictRuntime (AllowedPort L) (mix1R X Z L m₀)).run .instruments x).branch p
+        (ρ.matrix ⊗ₖ (mix1R X Z L m₀).init.matrix)).trace =
       (((MatrixMap.conj (isoConsistent (S := S) (M' := M') L)).amplifyLeft p.1)
         (((restrictRuntime (AllowedPort L) (purMixR L m₀)).run .instruments x).branch p
-          (ρ.matrix ⊗ₖ (purMixR (m := m) L m₀).init.matrix))).trace := by
+          (ρ.matrix ⊗ₖ (purMixR L m₀).init.matrix))).trace := by
       have h1 : (MatrixMap.conj (isoConsistent (S := S) (M' := M') L)).amplifyLeft A
-          (ρ.matrix ⊗ₖ (purMixR (m := m) L m₀).init.matrix) =
-          ρ.matrix ⊗ₖ (mix1R X Z m L m₀).init.matrix := by
+          (ρ.matrix ⊗ₖ (purMixR L m₀).init.matrix) =
+          ρ.matrix ⊗ₖ (mix1R X Z L m₀).init.matrix := by
         rw [MatrixMap.amplifyLeft_kronecker, mix1R_init_eq_conj_purMixR L m₀]; rfl
       exact congrArg Matrix.trace
-        ((congrArg (((restrictRuntime (AllowedPort L) (mix1R X Z m L m₀)).run .instruments x).branch p)
+        ((congrArg (((restrictRuntime (AllowedPort L) (mix1R X Z L m₀)).run .instruments x).branch p)
           h1.symm).trans h')
     rw [QuantumRuntime.matrix_jointPost, QuantumRuntime.matrix_jointPost]
     dsimp only [restrictRuntime]
     rw [htr, MatrixMap.amplifyLeft_conj, MatrixMap.conj_apply, Matrix.trace_mul_cycle,
       conjTranspose_kronecker, conjTranspose_one, ← mul_kronecker_mul, Matrix.one_mul,
       conjTranspose_isoConsistent_mul_self, one_kronecker_one, Matrix.one_mul]
-  rw [← evalDistMap_restrictRuntime (AllowedPort L) (mix1R X Z m L m₀) x hx ρ f]
-  have h12 : (restrictRuntime (AllowedPort L) (mix1R X Z m L m₀)).evalDistMap .instruments x ρ f =
+  rw [← evalDistMap_restrictRuntime (AllowedPort L) (mix1R X Z L m₀) x hx ρ f]
+  have h12 : (restrictRuntime (AllowedPort L) (mix1R X Z L m₀)).evalDistMap .instruments x ρ f =
       (restrictRuntime (AllowedPort L) (purMixR L m₀)).evalDistMap .instruments x ρ f := by
     refine Measure.ext fun E hE ↦ ?_
     simp only [QuantumRuntime.evalDistMap_apply _ _ _ _ _ hE, hsim]
@@ -1358,11 +1357,11 @@ private theorem sum_conjTranspose_rowT_mul_self (L : Hw X Z) :
   by_cases ht : t₁ = t₂ <;> by_cases hb : b₁ = b₂ <;> simp [ht, hb, eq_comm]
 
 private theorem rowT_step_intertwine (L : Hw X Z) (m₀ : Finset S × M')
-    (t : ConsistentT X Z L) (i : (mixSpec X Z S M' m).Port)
-    (r : (mixSpec X Z S M' m).Result i) :
+    (t : ConsistentT X Z L) (i : (mixSpec X Z S M').Port)
+    (r : (mixSpec X Z S M').Result i) :
     ((fnMixR t.val m₀).step i).branch r ∘ₗ
-      (MatrixMap.conj (rowT L t)).amplifyLeft ((mixSpec X Z S M' m).In i) =
-    (MatrixMap.conj (rowT L t)).amplifyLeft ((mixSpec X Z S M' m).Out i) ∘ₗ
+      (MatrixMap.conj (rowT L t)).amplifyLeft ((mixSpec X Z S M').In i) =
+    (MatrixMap.conj (rowT L t)).amplifyLeft ((mixSpec X Z S M').Out i) ∘ₗ
       ((purMixR L m₀).step i).branch r := by
   rw [fnMixR_branch, purMixR_branch, MatrixMap.amplifyLeft_conj,
     ← MatrixMap.conj_mul, ← MatrixMap.conj_mul]
@@ -1386,9 +1385,9 @@ private theorem rowT_step_intertwine (L : Hw X Z) (m₀ : Finset S × M')
   · simp [ht, Ne.symm ht]
 
 private theorem rowT_init (L : Hw X Z) (m₀ : Finset S × M') (t : ConsistentT X Z L) :
-    MatrixMap.conj (rowT L t) (purMixR (m := m) L m₀).init.matrix =
+    MatrixMap.conj (rowT L t) (purMixR L m₀).init.matrix =
       ((((Fintype.card (ConsistentT X Z L) : ℝ≥0)⁻¹ : ℝ≥0) : ℝ) : ℂ) •
-        (fnMixR (m := m) t.val m₀).init.matrix := by
+        (fnMixR t.val m₀).init.matrix := by
   have hdiag : (uniformConsistentT L).matrix t t =
       (((Fintype.card (ConsistentT X Z L) : ℝ≥0)⁻¹ : ℝ≥0) : ℂ) := by
     simp only [uniformConsistentT, SubState.matrix_prod, kroneckerMap_apply,
@@ -1413,13 +1412,13 @@ private theorem rowT_init (L : Hw X Z) (m₀ : Finset S × M') (t : ConsistentT 
     simp [h1, h2]
 
 /-- **Main runtime-1 equivalence**: for any program whose `program` calls only touch cells in
-`dom L`, `mix1R X Z m L m₀` has the exact uniform average law over `ConsistentT X Z L` of
+`dom L`, `mix1R X Z L m₀` has the exact uniform average law over `ConsistentT X Z L` of
 `fnMixR t.val m₀`. -/
 theorem evalDistMap_mix1R_eq_avg_consistent (L : Hw X Z) (m₀ : Finset S × M')
-    {Y : QReg → Type} {A : QReg} (x : QuantumComp LocalSig.instruments (mixSpec X Z S M' m) Y A)
+    {Y : QReg → Type} {A : QReg} (x : QuantumComp LocalSig.instruments (mixSpec X Z S M') Y A)
     (hx : OnlyPorts (AllowedPort L) x) (ρ : SubState A) {γ : Type*} [MeasurableSpace γ]
     (f : (Σ u, Y u) → γ) :
-    (mix1R X Z m L m₀).evalDistMap .instruments x ρ f =
+    (mix1R X Z L m₀).evalDistMap .instruments x ρ f =
       ∑ t : ConsistentT X Z L, (Fintype.card (ConsistentT X Z L) : ℝ≥0∞)⁻¹ •
         (fnMixR t.val m₀).evalDistMap .instruments x ρ f := by
   rw [evalDistMap_mix1R_eq_purMixR L m₀ x hx ρ f]

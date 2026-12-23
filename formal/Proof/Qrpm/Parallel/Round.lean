@@ -10,7 +10,7 @@ public import Proof.Quantum.Parallel.Graded
 A synchronized sublayer of the parallel QRPM simulation queries the three sponge functions at
 once: lane `j` calls port `b j`, with the vector `b : Fin P → SpongePort` mixing `h`, `k` and `k'`
 freely. Its register is the tuple of addresses and the tuple of responses with dependent factors
-(`Lane`). The grouped signature `mixSpec` adds this one quantum port (`layerSpec`, result `Unit`)
+(`Lane`). The grouped signature `mixSpec` adds the variable-width quantum ports (`layerSpec`, result `Unit`)
 to runtime 2 with record ports; the old ports are kept unchanged.
 
 * **Grouped runtimes** (`mixR`, `mix1R`): `runtimeR` and `runtime1R`, extended by the layer port.
@@ -117,12 +117,12 @@ variable [Fintype X] [DecidableEq X] [Fintype Z] [DecidableEq Z]
 /-! ## The grouped signature -/
 
 variable (X Z) in
-/-- **The sublayer port**: one simultaneous call of `P` sponge lanes with ports `b`. -/
+/-- **The sublayer port**: a width and one sponge port per lane. -/
 @[reducible]
-def layerSpec (P : ℕ) : QuantumOracleSpec.{0, 0} where
-  Port := Fin P → SpongePort
-  In b := QReg.of (Lane X Z b)
-  Out b := QReg.of (Lane X Z b)
+def layerSpec : QuantumOracleSpec.{0, 0} where
+  Port := Σ width : ℕ, Fin width → SpongePort
+  In b := QReg.of (Lane X Z b.2)
+  Out b := QReg.of (Lane X Z b.2)
   Result _ := Unit
 
 variable {S : Type} [Fintype S] [DecidableEq S] {M' : Type} [Fintype M'] [DecidableEq M']
@@ -130,8 +130,8 @@ variable {S : Type} [Fintype S] [DecidableEq S] {M' : Type} [Fintype M'] [Decida
 variable (X Z S M') in
 /-- **The grouped signature**: runtime 2's ports with record ports, then the sublayer port. -/
 @[reducible]
-def mixSpec (P : ℕ) : QuantumOracleSpec.{0, 0} :=
-  (recHwSpec X Z S M').sum (layerSpec X Z P)
+def mixSpec : QuantumOracleSpec.{0, 0} :=
+  (recHwSpec X Z S M').sum (layerSpec X Z)
 
 variable [AddCommGroup X] [AddCommGroup Z]
 
@@ -141,40 +141,40 @@ variable {M : Type} [Fintype M] [DecidableEq M]
 
 variable (X Z M) in
 /-- The sublayer operator of runtime 2. -/
-noncomputable def layerKraus2 (P : ℕ) : ∀ b : (layerSpec X Z P).Port, (layerSpec X Z P).Result b →
-    Matrix ((layerSpec X Z P).Out b × QReg.of (HwReg X Z M))
-      ((layerSpec X Z P).In b × QReg.of (HwReg X Z M)) ℂ :=
-  fun b _ ↦ hwPort (layerRead (read2 (X := X) (Z := Z) (M := M)) b)
+noncomputable def layerKraus2 : ∀ b : (layerSpec X Z).Port, (layerSpec X Z).Result b →
+    Matrix ((layerSpec X Z).Out b × QReg.of (HwReg X Z M))
+      ((layerSpec X Z).In b × QReg.of (HwReg X Z M)) ℂ :=
+  fun b _ ↦ hwPort (layerRead (read2 (X := X) (Z := Z) (M := M)) b.2)
 
 variable (X Z M) in
 /-- The sublayer operator of runtime 1. -/
-noncomputable def layerKraus1 (L : Hw X Z) (P : ℕ) :
-    ∀ b : (layerSpec X Z P).Port, (layerSpec X Z P).Result b →
-      Matrix ((layerSpec X Z P).Out b × QReg.of (HwReg X Z M))
-        ((layerSpec X Z P).In b × QReg.of (HwReg X Z M)) ℂ :=
-  fun b _ ↦ hwPort (layerRead (read1 (X := X) (Z := Z) (M := M) L) b)
+noncomputable def layerKraus1 (L : Hw X Z) :
+    ∀ b : (layerSpec X Z).Port, (layerSpec X Z).Result b →
+      Matrix ((layerSpec X Z).Out b × QReg.of (HwReg X Z M))
+        ((layerSpec X Z).In b × QReg.of (HwReg X Z M)) ℂ :=
+  fun b _ ↦ hwPort (layerRead (read1 (X := X) (Z := Z) (M := M) L) b.2)
 
 variable (X Z M) in
 /-- The sublayer step of runtime 2. -/
-noncomputable def layerStep2 (P : ℕ) : ∀ b : (layerSpec X Z P).Port,
-    SubInstrument ((layerSpec X Z P).In b × QReg.of (HwReg X Z M))
-      ((layerSpec X Z P).Out b × QReg.of (HwReg X Z M)) ((layerSpec X Z P).Result b) :=
-  fun b ↦ unitaryStep (hwPort_mem_unitaryGroup (layerRead (read2 (X := X) (Z := Z) (M := M)) b))
+noncomputable def layerStep2 : ∀ b : (layerSpec X Z).Port,
+    SubInstrument ((layerSpec X Z).In b × QReg.of (HwReg X Z M))
+      ((layerSpec X Z).Out b × QReg.of (HwReg X Z M)) ((layerSpec X Z).Result b) :=
+  fun b ↦ unitaryStep (hwPort_mem_unitaryGroup (layerRead (read2 (X := X) (Z := Z) (M := M)) b.2))
 
 variable (X Z M) in
 /-- The sublayer step of runtime 1. -/
-noncomputable def layerStep1 (L : Hw X Z) (P : ℕ) : ∀ b : (layerSpec X Z P).Port,
-    SubInstrument ((layerSpec X Z P).In b × QReg.of (HwReg X Z M))
-      ((layerSpec X Z P).Out b × QReg.of (HwReg X Z M)) ((layerSpec X Z P).Result b) :=
+noncomputable def layerStep1 (L : Hw X Z) : ∀ b : (layerSpec X Z).Port,
+    SubInstrument ((layerSpec X Z).In b × QReg.of (HwReg X Z M))
+      ((layerSpec X Z).Out b × QReg.of (HwReg X Z M)) ((layerSpec X Z).Result b) :=
   fun b ↦ unitaryStep
-    (hwPort_mem_unitaryGroup (layerRead (read1 (X := X) (Z := Z) (M := M) L) b))
+    (hwPort_mem_unitaryGroup (layerRead (read1 (X := X) (Z := Z) (M := M) L) b.2))
 
-theorem layerStep2_branch (P : ℕ) (b : Fin P → SpongePort) (r : Unit) :
-    (layerStep2 X Z M P b).branch r = MatrixMap.conj (layerKraus2 X Z M P b r) :=
+theorem layerStep2_branch (b : (layerSpec X Z).Port) (r : Unit) :
+    (layerStep2 X Z M b).branch r = MatrixMap.conj (layerKraus2 X Z M b r) :=
   rfl
 
-theorem layerStep1_branch (L : Hw X Z) (P : ℕ) (b : Fin P → SpongePort) (r : Unit) :
-    (layerStep1 X Z M L P b).branch r = MatrixMap.conj (layerKraus1 X Z M L P b r) :=
+theorem layerStep1_branch (L : Hw X Z) (b : (layerSpec X Z).Port) (r : Unit) :
+    (layerStep1 X Z M L b).branch r = MatrixMap.conj (layerKraus1 X Z M L b r) :=
   rfl
 
 end kraus
@@ -186,53 +186,53 @@ variable [Nonempty X] [Nonempty Z]
 variable (X Z) in
 /-- **The grouped runtime 2**: `runtimeR` with the sublayer port. -/
 @[reducible]
-noncomputable def mixR (P : ℕ) (m₀ : Finset S × M') : QuantumRuntime (mixSpec X Z S M' P) :=
-  (runtimeR (X := X) (Z := Z) m₀).extend (t := layerSpec X Z P)
-    (layerStep2 X Z (Finset S × M') P)
+noncomputable def mixR (m₀ : Finset S × M') : QuantumRuntime (mixSpec X Z S M') :=
+  (runtimeR (X := X) (Z := Z) m₀).extend (t := layerSpec X Z)
+    (layerStep2 X Z (Finset S × M'))
 
 variable (X Z) in
 /-- **The grouped runtime 1**: `runtime1R` with the sublayer port of the view over `L`. -/
 @[reducible]
-noncomputable def mix1R (P : ℕ) (L : Hw X Z) (m₀ : Finset S × M') :
-    QuantumRuntime (mixSpec X Z S M' P) :=
-  (runtime1R X Z L m₀).extend (t := layerSpec X Z P) (layerStep1 X Z (Finset S × M') L P)
+noncomputable def mix1R (L : Hw X Z) (m₀ : Finset S × M') :
+    QuantumRuntime (mixSpec X Z S M') :=
+  (runtime1R X Z L m₀).extend (t := layerSpec X Z) (layerStep1 X Z (Finset S × M') L)
 
 variable (X Z S M') in
 /-- The Kraus operators of the grouped runtime 2. -/
-noncomputable abbrev mixKraus2 (P : ℕ) (m₀ : Finset S × M') :
-    ∀ i : (mixSpec X Z S M' P).Port, (mixSpec X Z S M' P).Result i →
-      Matrix ((mixSpec X Z S M' P).Out i × QReg.of (HwReg X Z (Finset S × M')))
-        ((mixSpec X Z S M' P).In i × QReg.of (HwReg X Z (Finset S × M'))) ℂ :=
-  sumKraus (s := recHwSpec X Z S M') (t := layerSpec X Z P)
+noncomputable abbrev mixKraus2 (m₀ : Finset S × M') :
+    ∀ i : (mixSpec X Z S M').Port, (mixSpec X Z S M').Result i →
+      Matrix ((mixSpec X Z S M').Out i × QReg.of (HwReg X Z (Finset S × M')))
+        ((mixSpec X Z S M').In i × QReg.of (HwReg X Z (Finset S × M'))) ℂ :=
+  sumKraus (s := recHwSpec X Z S M') (t := layerSpec X Z)
     (sumKraus (s := hwSpec X Z (Finset S × M')) (t := recSpec S M') (kraus2 X Z m₀)
       fun T m ↦ recKraus (X := X) (Z := Z) T m)
-    (layerKraus2 X Z (Finset S × M') P)
+    (layerKraus2 X Z (Finset S × M'))
 
 variable (X Z S M') in
 /-- The Kraus operators of the grouped runtime 1. -/
-noncomputable abbrev mixKraus1 (P : ℕ) (L : Hw X Z) (m₀ : Finset S × M') :
-    ∀ i : (mixSpec X Z S M' P).Port, (mixSpec X Z S M' P).Result i →
-      Matrix ((mixSpec X Z S M' P).Out i × QReg.of (HwReg X Z (Finset S × M')))
-        ((mixSpec X Z S M' P).In i × QReg.of (HwReg X Z (Finset S × M'))) ℂ :=
-  sumKraus (s := recHwSpec X Z S M') (t := layerSpec X Z P)
+noncomputable abbrev mixKraus1 (L : Hw X Z) (m₀ : Finset S × M') :
+    ∀ i : (mixSpec X Z S M').Port, (mixSpec X Z S M').Result i →
+      Matrix ((mixSpec X Z S M').Out i × QReg.of (HwReg X Z (Finset S × M')))
+        ((mixSpec X Z S M').In i × QReg.of (HwReg X Z (Finset S × M'))) ℂ :=
+  sumKraus (s := recHwSpec X Z S M') (t := layerSpec X Z)
     (sumKraus (s := hwSpec X Z (Finset S × M')) (t := recSpec S M') (kraus1 X Z L m₀)
       fun T m ↦ recKraus (X := X) (Z := Z) T m)
-    (layerKraus1 X Z (Finset S × M') L P)
+    (layerKraus1 X Z (Finset S × M') L)
 
-theorem mixR_branch (P : ℕ) (m₀ : Finset S × M') :
-    ∀ i r, ((mixR X Z P m₀).step i).branch r = MatrixMap.conj (mixKraus2 X Z S M' P m₀ i r) :=
+theorem mixR_branch (m₀ : Finset S × M') :
+    ∀ i r, ((mixR X Z m₀).step i).branch r = MatrixMap.conj (mixKraus2 X Z S M' m₀ i r) :=
   extend_branch_eq_conj _ _
     (extend_branch_eq_conj (t := recSpec S M') (runtime2 X Z m₀) recStep (runtime2_branch m₀)
       fun T r ↦ recStep_branch T r)
-    (layerStep2_branch P)
+    layerStep2_branch
 
-theorem mix1R_branch (P : ℕ) (L : Hw X Z) (m₀ : Finset S × M') :
-    ∀ i r, ((mix1R X Z P L m₀).step i).branch r =
-      MatrixMap.conj (mixKraus1 X Z S M' P L m₀ i r) :=
+theorem mix1R_branch (L : Hw X Z) (m₀ : Finset S × M') :
+    ∀ i r, ((mix1R X Z L m₀).step i).branch r =
+      MatrixMap.conj (mixKraus1 X Z S M' L m₀ i r) :=
   extend_branch_eq_conj _ _
     (extend_branch_eq_conj (t := recSpec S M') (runtime1 X Z L m₀) recStep (runtime1_branch L m₀)
       fun T r ↦ recStep_branch T r)
-    (layerStep1_branch L P)
+    (layerStep1_branch L)
 
 end runtimes
 
@@ -240,63 +240,63 @@ end runtimes
 
 variable (X Z S M') in
 /-- The classical ports of the grouped runtime: those of `extCls`; the sublayer is quantum. -/
-def mixCls (P : ℕ) : (mixSpec X Z S M' P).Port → Bool
+def mixCls : (mixSpec X Z S M').Port → Bool
   | .inl i => extCls X Z (Finset S × M') (recSpec S M') i
   | .inr _ => false
 
 variable (S M') in
 /-- The label map: `hwLabMap` on the old ports; the sublayer keeps the hardwired cells. -/
-def mixLabMap (P : ℕ) :
-    ∀ i : (mixSpec X Z S M' P).Port, (mixSpec X Z S M' P).Result i → Hw X Z → Hw X Z
+def mixLabMap :
+    ∀ i : (mixSpec X Z S M').Port, (mixSpec X Z S M').Result i → Hw X Z → Hw X Z
   | .inl i, r => hwLabMap i r
   | .inr _, _ => id
 
 variable (S M') in
 /-- The classical difference sets: `readHidSet` on the old ports, empty on the sublayer. -/
-def mixHidSet (P : ℕ) (Hh : Set Z) (Hk Hk' : Set X) : (mixSpec X Z S M' P).Port → Set (Hw X Z)
+def mixHidSet (Hh : Set Z) (Hk Hk' : Set X) : (mixSpec X Z S M').Port → Set (Hw X Z)
   | .inl i => readHidSet Hh Hk Hk' i
   | .inr _ => ∅
 
-theorem hwLab_mixKraus2 (P : ℕ) (m₀ : Finset S × M') (i : (mixSpec X Z S M' P).Port)
-    (r : (mixSpec X Z S M' P).Result i) (o : (mixSpec X Z S M' P).Out i)
-    (d' : HwReg X Z (Finset S × M')) (j : (mixSpec X Z S M' P).In i)
-    (d : HwReg X Z (Finset S × M')) (h : mixKraus2 X Z S M' P m₀ i r (o, d') (j, d) ≠ 0) :
-    hwLab d' = mixLabMap S M' P i r (hwLab d) := by
+theorem hwLab_mixKraus2 (m₀ : Finset S × M') (i : (mixSpec X Z S M').Port)
+    (r : (mixSpec X Z S M').Result i) (o : (mixSpec X Z S M').Out i)
+    (d' : HwReg X Z (Finset S × M')) (j : (mixSpec X Z S M').In i)
+    (d : HwReg X Z (Finset S × M')) (h : mixKraus2 X Z S M' m₀ i r (o, d') (j, d) ≠ 0) :
+    hwLab d' = mixLabMap S M' i r (hwLab d) := by
   rcases i with i | b
   · exact hwLab_sumKraus2 m₀ i r o d' j d h
   · exact congrArg Prod.fst (hwPort_ne_zero_snd _ h)
 
-theorem hwLab_mixKraus1 (P : ℕ) (L : Hw X Z) (m₀ : Finset S × M')
-    (i : (mixSpec X Z S M' P).Port) (r : (mixSpec X Z S M' P).Result i)
-    (o : (mixSpec X Z S M' P).Out i) (d' : HwReg X Z (Finset S × M'))
-    (j : (mixSpec X Z S M' P).In i) (d : HwReg X Z (Finset S × M'))
-    (h : mixKraus1 X Z S M' P L m₀ i r (o, d') (j, d) ≠ 0) :
-    hwLab d' = mixLabMap S M' P i r (hwLab d) := by
+theorem hwLab_mixKraus1 (L : Hw X Z) (m₀ : Finset S × M')
+    (i : (mixSpec X Z S M').Port) (r : (mixSpec X Z S M').Result i)
+    (o : (mixSpec X Z S M').Out i) (d' : HwReg X Z (Finset S × M'))
+    (j : (mixSpec X Z S M').In i) (d : HwReg X Z (Finset S × M'))
+    (h : mixKraus1 X Z S M' L m₀ i r (o, d') (j, d) ≠ 0) :
+    hwLab d' = mixLabMap S M' i r (hwLab d) := by
   rcases i with i | b
   · exact hwLab_sumKraus1 L m₀ i r o d' j d h
   · exact congrArg Prod.fst (hwPort_ne_zero_snd _ h)
 
 /-- At a classical port, the grouped runtimes agree outside the difference sets. -/
-theorem mixKraus_eq_of_not_mem_mixHidSet {Hh : Set Z} {Hk Hk' : Set X} (P : ℕ) (L : Hw X Z)
-    (m₀ : Finset S × M') (hL : Covers L Hh Hk Hk') (i : (mixSpec X Z S M' P).Port)
-    (hi : mixCls X Z S M' P i = true) (r : (mixSpec X Z S M' P).Result i)
-    (o : (mixSpec X Z S M' P).Out i) (d' : HwReg X Z (Finset S × M'))
-    (j : (mixSpec X Z S M' P).In i) (d : HwReg X Z (Finset S × M'))
-    (hd : hwLab d ∉ mixHidSet S M' P Hh Hk Hk' i) :
-    mixKraus2 X Z S M' P m₀ i r (o, d') (j, d) = mixKraus1 X Z S M' P L m₀ i r (o, d') (j, d) := by
+theorem mixKraus_eq_of_not_mem_mixHidSet {Hh : Set Z} {Hk Hk' : Set X} (L : Hw X Z)
+    (m₀ : Finset S × M') (hL : Covers L Hh Hk Hk') (i : (mixSpec X Z S M').Port)
+    (hi : mixCls X Z S M' i = true) (r : (mixSpec X Z S M').Result i)
+    (o : (mixSpec X Z S M').Out i) (d' : HwReg X Z (Finset S × M'))
+    (j : (mixSpec X Z S M').In i) (d : HwReg X Z (Finset S × M'))
+    (hd : hwLab d ∉ mixHidSet S M' Hh Hk Hk' i) :
+    mixKraus2 X Z S M' m₀ i r (o, d') (j, d) = mixKraus1 X Z S M' L m₀ i r (o, d') (j, d) := by
   rcases i with i | b
   · exact sumKraus_eq_of_not_mem_readHidSet L m₀ hL i hi r o d' j d hd
   · exact absurd hi (by simp [mixCls])
 
 /-- The read mass, extended by `0` on the sublayer. -/
-noncomputable def mixReadMass (P : ℕ) (Hh : Set Z) (Hk Hk' : Set X) :=
-  sumWeight (t := layerSpec X Z P) (D := QReg.of (HwReg X Z (Finset S × M')))
+noncomputable def mixReadMass (Hh : Set Z) (Hk Hk' : Set X) :=
+  sumWeight (t := layerSpec X Z) (D := QReg.of (HwReg X Z (Finset S × M')))
     (readMass (S := S) (M' := M') Hh Hk Hk') fun _ _ ↦ 0
 
 /-- **The classical mass of the grouped labels** is the read mass, extended by `0`. -/
-theorem clsMass_mixHidSet (P : ℕ) (Hh : Set Z) (Hk Hk' : Set X) :
-    clsMass (D := QReg.of (HwReg X Z (Finset S × M'))) (mixCls X Z S M' P) hwLab
-      (mixHidSet S M' P Hh Hk Hk') = mixReadMass (S := S) (M' := M') P Hh Hk Hk' := by
+theorem clsMass_mixHidSet (Hh : Set Z) (Hk Hk' : Set X) :
+    clsMass (D := QReg.of (HwReg X Z (Finset S × M'))) (mixCls X Z S M') hwLab
+      (mixHidSet S M' Hh Hk Hk') = mixReadMass (S := S) (M' := M') Hh Hk Hk' := by
   funext i σ
   rcases i with i | b
   · exact congrFun (congrFun (clsMass_readHidSet (S := S) (M' := M') Hh Hk Hk') i) σ
@@ -339,32 +339,38 @@ end lanes
 variable (S M') in
 /-- **The lane masses of the quantum calls**: the hidden mass at the scalar sponge ports, the sum
 of the lane masses at a sublayer, `0` at the classical ports. -/
-noncomputable def mixLaneMass (P : ℕ) (Hh : Set Z) (Hk Hk' : Set X) :=
-  sumWeight (s := recHwSpec X Z S M') (t := layerSpec X Z P)
+noncomputable def mixLaneMass (Hh : Set Z) (Hk Hk' : Set X) :=
+  sumWeight (s := recHwSpec X Z S M') (t := layerSpec X Z)
     (D := QReg.of (HwReg X Z (Finset S × M')))
-    (spongeMass (S := S) (M' := M') Hh Hk Hk') fun b σ ↦ ∑ j, laneMass Hh Hk Hk' b j σ
+    (spongeMass (S := S) (M' := M') Hh Hk Hk') fun b σ ↦ ∑ j, laneMass Hh Hk Hk' b.2 j σ
 
 variable (S M') in
 /-- The weights of the grouped hybrid: the hidden mass at the ports of runtime 2 and the layer
 mass at a sublayer. -/
-noncomputable def mixWeight (P : ℕ) (Hh : Set Z) (Hk Hk' : Set X) :=
-  sumWeight (s := recHwSpec X Z S M') (t := layerSpec X Z P)
+noncomputable def mixWeight (Hh : Set Z) (Hk Hk' : Set X) :=
+  sumWeight (s := recHwSpec X Z S M') (t := layerSpec X Z)
     (D := QReg.of (HwReg X Z (Finset S × M')))
-    (extWeight (t := recSpec S M') (hiddenMass Hh Hk Hk')) fun b ↦ layerMass Hh Hk Hk' b
+    (extWeight (t := recSpec S M') (hiddenMass Hh Hk Hk')) fun b ↦ layerMass Hh Hk Hk' b.2
 
 variable (S M') in
 /-- The weights of the quantum calls: the hidden mass at the scalar sponge ports, the layer mass
 at a sublayer, `0` at the classical ports. -/
-noncomputable def mixQMass (P : ℕ) (Hh : Set Z) (Hk Hk' : Set X) :=
-  sumWeight (s := recHwSpec X Z S M') (t := layerSpec X Z P)
+noncomputable def mixQMass (Hh : Set Z) (Hk Hk' : Set X) :=
+  sumWeight (s := recHwSpec X Z S M') (t := layerSpec X Z)
     (D := QReg.of (HwReg X Z (Finset S × M')))
-    (spongeMass (S := S) (M' := M') Hh Hk Hk') fun b ↦ layerMass Hh Hk Hk' b
+    (spongeMass (S := S) (M' := M') Hh Hk Hk') fun b ↦ layerMass Hh Hk Hk' b.2
 
 variable (X Z S M') in
 /-- The clock of the grouped program: one unit per scalar sponge call and per sublayer, nothing for
 the classical and record ports. -/
-def mixClock (P : ℕ) (i : (mixSpec X Z S M' P).Port) : ℕ :=
-  if mixCls X Z S M' P i then 0 else 1
+def mixClock (i : (mixSpec X Z S M').Port) : ℕ :=
+  if mixCls X Z S M' i then 0 else 1
+
+variable (X Z S M') in
+/-- Count all lanes of each sublayer. The compiler emits no scalar sponge calls. -/
+def mixSlots : (mixSpec X Z S M').Port → ℕ
+  | .inl _ => 0
+  | .inr b => b.1
 
 end leanXMSS.QuantumGame.Parallel.Qrpm.Round
 
