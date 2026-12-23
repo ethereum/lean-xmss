@@ -9,9 +9,8 @@ public import Proof.Spec.CountKeygen
 
 The signer under a well-formed secret key makes at most `signFixed = 272,556` calls of `π` plus one
 per attempt of its search, whatever `π` answers: `R0`, the secrets, the chain steps up to the digits
-(which sum to `T`), and the path's `2^c` one-time public keys and subtree, `c = min CACHED b`
-(exactly that many when `b ≥ CACHED`). `signTries` is the signer with the number of attempts of its
-search.
+(which sum to `T`), and the path's `2^c` one-time public keys and subtree, `c = min CACHED b`.
+`signTries` is the signer with the number of attempts of its search.
 -/
 
 open OracleComp OracleSpec

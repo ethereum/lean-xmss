@@ -9,12 +9,16 @@ The scheme of `Scheme/Spec.lean`, run over Keccak-f[1600], on vectors of the Pyt
 `235` stops after 85 attempts (the fewest over the leaf indices `0..=1023`). `xmss.py` signs with
 pruned keys (`keygen_range`), keys over a range of leaf indices whose `P` and randomizer's secret
 bind the range and whose tree holds surrogate nodes outside it; the specification's verifier takes
-them as any other key. Its keys over the leaf indices `0..=2^b - 1` are the specification's keys of
-`keygen seed b`. The vectors derive several keys from one seed, for testing only: an application
-must never generate two keys from one seed. The vectors: signatures of pruned keys over the leaf indices `0..=1023`,
-`2^32 - 3..=2^32 - 1` and `0x04030200..=0x04030202`, signatures that only the sum check or only the root comparison rejects, parts
-of the specification's key generation, a signature of `sign` with the key of `b = 10`, and the keys of
-`b = 0, 1, 2` with a signature of the last, whose path is rebuilt below level `b < CACHED`.
+them as any other key. `xmss.py`'s keys over the leaf indices `0..=2^b - 1` are the
+specification's keys of `keygen seed b`. Over other ranges they are not leanXMSS keys: they serve
+here to test the verifier at leaf indices that a key of `keygen` reaches only by hashing at least
+`2^27` one-time keys, far more than a test can. The vectors derive several keys from one seed, for
+testing only: an application must never generate two keys from one seed. The vectors: signatures
+of pruned keys over the leaf indices `0..=1023`, `2^32 - 3..=2^32 - 1` and
+`0x04030200..=0x04030202`, signatures that only the sum check or only the root comparison
+rejects, parts of the specification's key generation, a signature of `sign` with the key of
+`b = 10`, and the keys of `b = 0, 1, 2` with a signature of the last, whose path is rebuilt below
+level `b < CACHED`.
 
 `#guard` evaluates the interpreted code of the scheme: one Keccak-f[1600] call costs about 1.6 ms,
 and the one evaluation of `sign` (`2^10` one-time keys rebuilt and 85 attempts, about 273,000
@@ -39,8 +43,8 @@ def seed : Bytes := (ramp 32).map (· + 0x80)
 
 def message : Bytes := (ramp 40).map (· + 0x21)
 
-/-- The SHAKE256 call of a key over the leaf indices `first..=last`: its `P ‖ SK.prf`. The
-specification's key is the one over every leaf index, `0..=2^32 - 1`. -/
+/-- The SHAKE256 call of a key over the leaf indices `first..=last`: its `P ‖ SK.prf`. Over
+`0..=2^b - 1` it is the call of the specification's `keygen seed b`. -/
 def keys (first last : ℕ) : Perm Bytes :=
   shake256 (TAG ++ List.replicate 4 0 ++ be 4 first ++ be 4 last ++ adrs KEYS ++ seed) (N + 32)
 
@@ -105,7 +109,7 @@ def lowPrf : Bytes := hex "dea44d72c73a816bb5083bc19d6691181afdc11f53b8c887f837f
 
 #guard SIG = 2264 ∧ lowSignature.length = SIG ∧ lowPublicKey.length = 2 * N
 
--- The pruned key's `P ‖ SK.prf` binds its range: the specification's SHAKE256 call with `1023` for `2^32 - 1`.
+-- The pruned key's `P ‖ SK.prf` binds its range: the SHAKE256 call of `keygen seed 10`.
 #guard run (keys 0 1023) = lowP ++ lowPrf
 
 #guard toNat (lowSignature.take 4) = 235
@@ -506,7 +510,7 @@ def wotsPk1 : Bytes := hex "8a949a8cf259114c0c1bb12270fe9c70a0b751b0"
 def level10 : Bytes := hex "9069281bf4a3ba838c951ea1360cb8f9e77f1f41"
 
 /-- The pruned key's surrogates at index `1` of the levels 10 to 31: SHAKE256 of the seed under the
-address type `SURROGATE`, which the specification does not use. -/
+address type `SURROGATE`. -/
 def surrogates : List Bytes := run ((List.range (H - CACHED)).mapM fun k ↦ do
   pure ((← secrets lowP seed 1 (adrs SURROGATE 0 (CACHED + k) 1)).getD 0 []))
 

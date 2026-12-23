@@ -1,7 +1,7 @@
 """leanXMSS in Python, reference signer used to produce the EVM test vectors. It is not the specification: that is
 formal/Scheme/Spec.lean, which this file follows definition by definition. `keygen_range` makes a pruned
-key, over a range of leaf indices, the subtrees outside it replaced by surrogate nodes; it is outside the
-specification, whose key, over every leaf index, hashes 2^32 one-time keys. A seed makes one key: never call
+key, over a range of leaf indices, the subtrees outside it replaced by surrogate nodes: over 0..2^b - 1 it is
+the specification's key pruned at b, and other ranges are outside the specification. A seed makes one key: never call
 `keygen_range` twice with one seed, not even with another range. `python3 evm/xmss.py` signs and verifies one
 message with a key over 2^10 leaf indices, in a few minutes."""
 
@@ -104,7 +104,7 @@ def chunks(x, size):
 
 def keys(S, first=0, last=2**H - 1):
     """P and SK.prf, from one SHAKE256 call: the tag, four zero bytes and the key's first and last leaf index in P's
-    place (every leaf index for the specification's key), the address of type KEYS, the seed."""
+    place (0 and 2^b - 1 for the specification's key pruned at b), the address of type KEYS, the seed."""
     o = shake256(TAG + bytes(4) + be32(first) + be32(last) + adrs(KEYS) + S, N + 32)
     return o[:N], o[N:]
 
@@ -156,7 +156,7 @@ def climb(P, value, e, path):
 
 def merkle(P, first, leaves, height, other=None):
     """The levels 0 to height above `leaves`, the leaves from index `first` on. A node whose subtree holds none
-    of them is `other(z, j)` (a pruned key's surrogate); the specification's tree has none."""
+    of them is `other(z, j)` (a pruned key's surrogate)."""
     levels = [leaves]
     for z in range(1, height + 1):
         low, base = levels[-1], first >> (z - 1)
@@ -170,7 +170,7 @@ def merkle(P, first, leaves, height, other=None):
 
 def keygen_range(S, first, last):
     """A key over the leaf indices first..last: the subtrees outside are surrogates, read from SHAKE256 of the seed,
-    and P binds the range. Over every leaf index it is the specification's key, which hashes 2^32 one-time keys.
+    and P binds the range. Over 0..2^b - 1 it is the specification's key pruned at b.
     S must be fresh: one seed, one key, whatever the range."""
     assert len(S) == 32 and 0 <= first <= last < 2**H
     P, prf = keys(S, first, last)
@@ -215,10 +215,10 @@ def verify(pk, m, sig):
 if __name__ == "__main__":
     assert keccak256(b"").hex() == "c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470"
     assert shake256(b"", 4).hex() == "46b9dd2b"
-    pk, sk = keygen_range(bytes(32), 1024, 2047)
+    pk, sk = keygen_range(bytes(32), 0, 1023)
     m = bytes(range(MSG_LEN))
-    sig = sign(sk, 1500, m)
-    assert len(sig) == SIG == 2264 and verify(pk, m, sig) and sig[:4] == (1500).to_bytes(4, "big")
-    assert not verify(pk, m, (1501).to_bytes(4, "big") + sig[4:])
+    sig = sign(sk, 500, m)
+    assert len(sig) == SIG == 2264 and verify(pk, m, sig) and sig[:4] == (500).to_bytes(4, "big")
+    assert not verify(pk, m, (501).to_bytes(4, "big") + sig[4:])
     assert not verify(pk, m[::-1], sig) and not verify(pk, m, sig[:-1] + bytes([sig[-1] ^ 1]))
     print("ok: public key", pk.hex())

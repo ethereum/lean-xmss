@@ -1,6 +1,6 @@
 module
 
-public import Proof.Chains.TreeCaches
+public import Proof.Scheme.Encoding
 import all Init.Data.Sum.Basic
 
 section

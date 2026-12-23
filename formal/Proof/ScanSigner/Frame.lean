@@ -1,6 +1,6 @@
 module
 
-public import Proof.Reduction.MemoLog
+public import Proof.Base.ExpectedCount
 
 section
 
@@ -15,8 +15,7 @@ the final state. A potential that each query raises in expectation by at most (a
 on states satisfying an invariant, ends at most (at least) `f s` plus the expected cost
 (`expectedFinal_le`, `expectedFinal_ge`). `const_mul_probEvent_le_expectedFinal` bounds the
 probability of a final event by the potential, and `expectedSimulatedCost_indicator` reads an
-indicator cost as an expected query count. The adversary phase's potentials
-(`Proof/Own/SecondLane.lean`) go through these.
+indicator cost as an expected query count.
 -/
 
 open OracleSpec OracleComp ENNReal
