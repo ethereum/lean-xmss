@@ -20,7 +20,7 @@ Pass `GEAS=geas` if pinned `geas v0.3.3` is already on your `PATH`.
 | [asm/main.eas](asm/main.eas) | Standalone verifier runtime (`.selector(...)` Solidity ABI) |
 | [asm/ctor.eas](asm/ctor.eas) | Minimal 18-byte non-payable constructor (`#bytes code: .assemble("main.eas")`) |
 | [bytecode/leanxmss.hex](bytecode/leanxmss.hex) | Deployed runtime bytecode (`780` bytes, plain hex) |
-| [bytecode/leanxmss_initcode.hex](bytecode/leanxmss_initcode.hex) | Creation bytecode (`923` bytes = constructor + runtime, for `CREATE` / `CREATE2`) |
+| [bytecode/leanxmss_initcode.hex](bytecode/leanxmss_initcode.hex) | Creation bytecode (`798` bytes = constructor + runtime, for `CREATE` / `CREATE2`) |
 | [src/ILeanXmss.sol](src/ILeanXmss.sol) | Pure external Solidity interface (`STATICCALL`) matching `bytecode/leanxmss.hex` |
 | [src/LeanXmss.sol](src/LeanXmss.sol) | Constants and codehash validation helpers pinning `RUNTIME_CODEHASH` (`isValidVerifier`, `requireValidVerifier`) |
 | [test/LeanXmss.t.sol](test/LeanXmss.t.sol) | Core Foundry suite testing KAT vectors, bit flips, ABI edge cases, constructor/`CREATE2`, library helpers, and digit summation |
