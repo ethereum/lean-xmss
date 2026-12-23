@@ -11,7 +11,7 @@ public import Proof.Quantum.Sponge.Assembly.Prep
 
 Connects compiled parallel programs on `mixSpec` (with classical prefix, classical signing blocks,
 and classical verification suffix) to fixed-permutation execution against
-`runtimeOf (unitaryOracle (rpmPAct m σ)) sign` where `spongeView σ = spongePerm t π`:
+`runtimeOf (unitaryOracle (rpmPAct σ)) sign` where `spongeView σ = spongePerm t π`:
 
 1. **Framing semantics (`run_frameComp_branch_apply`, `run_frameBlock_branch_apply`)**:
    running `frameComp E x` on any runtime `R` acts independently on every `(e₁, e₂)`-block of the
@@ -291,12 +291,12 @@ variable {X Z : Type} [Fintype X] [DecidableEq X] [AddCommGroup X]
   {S M' : Type} {m : ℕ}
 
 theorem onlyPorts_layerCore (L : Hw X Z) (π : Equiv.Perm (X × Z)) (d : Fin m → Bool) :
-    OnlyPorts (AllowedPort (S := S) (M' := M') (m := m) L) (layerCore S M' π d) := by
+    OnlyPorts (AllowedPort (S := S) (M' := M') L) (layerCore S M' π d) := by
   have hv (c : Fin m → SpongePort) :
-      OnlyPorts (AllowedPort (S := S) (M' := M') (m := m) L) (vecCall S M' d c) :=
+      OnlyPorts (AllowedPort (S := S) (M' := M') L) (vecCall S M' d c) :=
     onlyPorts_bind ⟨trivial, fun _ ↦ trivial⟩ fun _ ⟨hEq, _⟩ ↦ by subst hEq; exact onlyPorts_act _
   have hb : ∀ {A B C : QReg} {α β : Type}
-      {x : QComp (mixSpec X Z S M' m) A B α} {k : α → QComp (mixSpec X Z S M' m) B C β},
+      {x : QComp (mixSpec X Z S M') A B α} {k : α → QComp (mixSpec X Z S M') B C β},
       OnlyPorts (AllowedPort L) x → (∀ a, OnlyPorts (AllowedPort L) (k a)) →
       OnlyPorts (AllowedPort L) (x.bind k) := fun hx hk ↦
     onlyPorts_bind hx fun _ ⟨hEq, a⟩ ↦ by subst hEq; exact hk a
@@ -324,16 +324,16 @@ section OnlyPortsCompile
 
 open QuantumBridge
 
-variable {S M' : Type} {m n : ℕ}
+variable {S M' : Type} {n : ℕ}
 
 theorem onlyPorts_compileMixAux (L : Hw X Z) (π : Equiv.Perm (X × Z))
-    (signBlock : Fin n → Req → QComp (mixSpec X Z S M' m) U U QuantumGame.Resp)
+    (signBlock : Fin n → Req → QComp (mixSpec X Z S M') U U QuantumGame.Resp)
     (hs : ∀ u r, OnlyPorts (AllowedPort L) (signBlock u r)) {Y : QReg → Type} :
-    ∀ {C : QReg} (x : IFreeM (Cmds (spec (Rpm m) n)) Y C),
+    ∀ {C : QReg} (x : IFreeM (Cmds (spec Rpm n)) Y C),
       OnlyPorts (AllowedPort L) (compileMixAux (S := S) (M' := M') π signBlock x)
   | _, .pure _ => trivial
   | _, .liftBind (.prim _) next => fun b ↦ onlyPorts_compileMixAux L π signBlock hs (next b)
-  | _, .liftBind (.query (.direct d) E ℓ) next =>
+  | _, .liftBind (.query (.direct ⟨m, d⟩) E ℓ) next =>
       onlyPorts_bind (onlyPorts_frameBlock (onlyPorts_layerCore L π d) E ℓ) fun _ ⟨hEq, _⟩ ↦ by
         subst hEq; exact onlyPorts_compileMixAux L π signBlock hs (next ⟨()⟩)
   | _, .liftBind (.query (.sign u r) E ℓ) next =>
@@ -341,9 +341,9 @@ theorem onlyPorts_compileMixAux (L : Hw X Z) (π : Equiv.Perm (X × Z))
         subst hEq; exact onlyPorts_compileMixAux L π signBlock hs (next ⟨ans⟩)
 
 theorem onlyPorts_compileMix (L : Hw X Z) (π : Equiv.Perm (X × Z))
-    (signBlock : Fin n → Req → QComp (mixSpec X Z S M' m) U U QuantumGame.Resp)
+    (signBlock : Fin n → Req → QComp (mixSpec X Z S M') U U QuantumGame.Resp)
     (hs : ∀ u r, OnlyPorts (AllowedPort L) (signBlock u r)) {α : Type}
-    (x : QComp (spec (Rpm m) n) U U α) :
+    (x : QComp (spec Rpm n) U U α) :
     OnlyPorts (AllowedPort L) (compileMix (S := S) (M' := M') π signBlock x) :=
   onlyPorts_compileMixAux L π signBlock hs x
 
@@ -362,16 +362,16 @@ variable {X Z : Type} [Fintype X] [DecidableEq X] [AddCommGroup X]
 basis state `b` with `Consistent b.1 t`, it transitions deterministically to a basis state `b'`
 with `Consistent b'.1 t` and emits outcome `ans`. -/
 def DetOn (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M') {α : Type}
-    (blk : QComp (mixSpec X Z S M' m) U U α) (ans : α) : Prop :=
+    (blk : QComp (mixSpec X Z S M') U U α) (ans : α) : Prop :=
   ∀ b : ClsReg X Z S M', Consistent b.1 t →
     ∃ b' : ClsReg X Z S M', Consistent b'.1 t ∧
       ∀ a : α,
-        ((fnMixR (m := m) t m₀).run .instruments blk).branch ⟨U, ⟨rfl, a⟩⟩
+        ((fnMixR t m₀).run .instruments blk).branch ⟨U, ⟨rfl, a⟩⟩
           (Matrix.single ((), b) ((), b) 1) =
         if a = ans then Matrix.single ((), b') ((), b') 1 else 0
 
 theorem detOn_pure (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M') {α : Type} (a : α) :
-    DetOn (m := m) t m₀ (IFreeM.pure ⟨rfl, a⟩) a := fun b hb ↦ ⟨b, hb, fun a' ↦ by
+    DetOn t m₀ (IFreeM.pure ⟨rfl, a⟩) a := fun b hb ↦ ⟨b, hb, fun a' ↦ by
   erw [QuantumRuntime.run_pure]
   by_cases h : a' = a
   · subst h; simp [DSubInstrument.branch_ret_self]
@@ -381,8 +381,8 @@ theorem detOn_pure (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S ×
     simp [h]⟩
 
 theorem detOn_bind {t : (Z → X) × (X → Z) × (X → Z)} {m₀ : Finset S × M'}
-    {α β : Type} {x : QComp (mixSpec X Z S M' m) U U α}
-    {k : α → QComp (mixSpec X Z S M' m) U U β} {a : α} {c : β}
+    {α β : Type} {x : QComp (mixSpec X Z S M') U U α}
+    {k : α → QComp (mixSpec X Z S M') U U β} {a : α} {c : β}
     (hx : DetOn t m₀ x a) (hk : DetOn t m₀ (k a) c) :
     DetOn t m₀ (x.bind k) c := fun b hb ↦ by
   obtain ⟨b₁, hb₁, hxb⟩ := hx b hb
@@ -399,7 +399,7 @@ theorem detOn_bind {t : (Z → X) × (X → Z) × (X → Z)} {m₀ : Finset S ×
 
 /-- Direct classical `readH` call returning `Option X`. -/
 noncomputable def mixReadH (z : Z) (upd : (Finset S × M') → Option X → (Finset S × M')) :
-    QComp (mixSpec X Z S M' m) U U (Option X) :=
+    QComp (mixSpec X Z S M') U U (Option X) :=
   IFreeM.liftBind (.query (.inl (.inl (.inl (.inr (.readH z upd))))) U (Equiv.prodPUnit Unit).symm)
     fun r ↦ QuantumComp.bind
       (QComp.act (B := U) (SubInstrument.relabel (Equiv.prodPUnit Unit)))
@@ -407,7 +407,7 @@ noncomputable def mixReadH (z : Z) (upd : (Finset S × M') → Option X → (Fin
 
 /-- Direct classical `readK` call returning `Option Z`. -/
 noncomputable def mixReadK (x : X) (upd : (Finset S × M') → Option Z → (Finset S × M')) :
-    QComp (mixSpec X Z S M' m) U U (Option Z) :=
+    QComp (mixSpec X Z S M') U U (Option Z) :=
   IFreeM.liftBind (.query (.inl (.inl (.inl (.inr (.readK x upd))))) U (Equiv.prodPUnit Unit).symm)
     fun r ↦ QuantumComp.bind
       (QComp.act (B := U) (SubInstrument.relabel (Equiv.prodPUnit Unit)))
@@ -415,42 +415,42 @@ noncomputable def mixReadK (x : X) (upd : (Finset S × M') → Option Z → (Fin
 
 /-- Direct classical `readK'` call returning `Option Z`. -/
 noncomputable def mixReadK' (x : X) (upd : (Finset S × M') → Option Z → (Finset S × M')) :
-    QComp (mixSpec X Z S M' m) U U (Option Z) :=
+    QComp (mixSpec X Z S M') U U (Option Z) :=
   IFreeM.liftBind (.query (.inl (.inl (.inl (.inr (.readK' x upd))))) U (Equiv.prodPUnit Unit).symm)
     fun r ↦ QuantumComp.bind
       (QComp.act (B := U) (SubInstrument.relabel (Equiv.prodPUnit Unit)))
       fun _ l ↦ by obtain ⟨hEq, _⟩ := l; subst hEq; exact IFreeM.pure ⟨rfl, r.down.1⟩
 
 /-- Direct classical `programH` call returning `Unit`. -/
-noncomputable def mixProgH (z : Z) (v : X) : QComp (mixSpec X Z S M' m) U U Unit :=
+noncomputable def mixProgH (z : Z) (v : X) : QComp (mixSpec X Z S M') U U Unit :=
   IFreeM.liftBind (.query (.inl (.inl (.inr (.programH z v)))) U (Equiv.prodPUnit Unit).symm)
     fun _ ↦ QuantumComp.bind
       (QComp.act (B := U) (SubInstrument.relabel (Equiv.prodPUnit Unit)))
       fun _ l ↦ by obtain ⟨hEq, _⟩ := l; subst hEq; exact IFreeM.pure ⟨rfl, ()⟩
 
 /-- Direct classical `programK` call returning `Unit`. -/
-noncomputable def mixProgK (x : X) (v : Z) : QComp (mixSpec X Z S M' m) U U Unit :=
+noncomputable def mixProgK (x : X) (v : Z) : QComp (mixSpec X Z S M') U U Unit :=
   IFreeM.liftBind (.query (.inl (.inl (.inr (.programK x v)))) U (Equiv.prodPUnit Unit).symm)
     fun _ ↦ QuantumComp.bind
       (QComp.act (B := U) (SubInstrument.relabel (Equiv.prodPUnit Unit)))
       fun _ l ↦ by obtain ⟨hEq, _⟩ := l; subst hEq; exact IFreeM.pure ⟨rfl, ()⟩
 
 /-- Direct classical `programK'` call returning `Unit`. -/
-noncomputable def mixProgK' (x : X) (v : Z) : QComp (mixSpec X Z S M' m) U U Unit :=
+noncomputable def mixProgK' (x : X) (v : Z) : QComp (mixSpec X Z S M') U U Unit :=
   IFreeM.liftBind (.query (.inl (.inl (.inr (.programK' x v)))) U (Equiv.prodPUnit Unit).symm)
     fun _ ↦ QuantumComp.bind
       (QComp.act (B := U) (SubInstrument.relabel (Equiv.prodPUnit Unit)))
       fun _ l ↦ by obtain ⟨hEq, _⟩ := l; subst hEq; exact IFreeM.pure ⟨rfl, ()⟩
 
 /-- Direct classical `rec` call recording `T : Finset S` and returning `Unit`. -/
-noncomputable def mixRec (T : Finset S) : QComp (mixSpec X Z S M' m) U U Unit :=
+noncomputable def mixRec (T : Finset S) : QComp (mixSpec X Z S M') U U Unit :=
   IFreeM.liftBind (.query (.inl (.inr T)) U (Equiv.prodPUnit Unit).symm)
     fun _ ↦ QuantumComp.bind
       (QComp.act (B := U) (SubInstrument.relabel (Equiv.prodPUnit Unit)))
       fun _ l ↦ by obtain ⟨hEq, _⟩ := l; subst hEq; exact IFreeM.pure ⟨rfl, ()⟩
 
 /-- Direct classical `rec ∅` call returning the recorded coordinate set `Finset S`. -/
-noncomputable def mixReadRec : QComp (mixSpec X Z S M' m) U U (Finset S) :=
+noncomputable def mixReadRec : QComp (mixSpec X Z S M') U U (Finset S) :=
   IFreeM.liftBind (.query (.inl (.inr (∅ : Finset S))) U (Equiv.prodPUnit Unit).symm)
     fun r ↦ QuantumComp.bind
       (QComp.act (B := U) (SubInstrument.relabel (Equiv.prodPUnit Unit)))
@@ -458,21 +458,21 @@ noncomputable def mixReadRec : QComp (mixSpec X Z S M' m) U U (Finset S) :=
 
 /-- Label-tracking strengthening of `DetOn`: additionally asserts `b'.2.1 = b.2.1 ∪ Δ`. -/
 def DetOnLabel (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M') {α : Type}
-    (blk : QComp (mixSpec X Z S M' m) U U α) (ans : α) (Δ : Finset S) : Prop :=
+    (blk : QComp (mixSpec X Z S M') U U α) (ans : α) (Δ : Finset S) : Prop :=
   ∀ b : ClsReg X Z S M', Consistent b.1 t →
     ∃ b' : ClsReg X Z S M', Consistent b'.1 t ∧ b'.2.1 = b.2.1 ∪ Δ ∧
       ∀ a : α,
-        ((fnMixR (m := m) t m₀).run .instruments blk).branch ⟨U, ⟨rfl, a⟩⟩
+        ((fnMixR t m₀).run .instruments blk).branch ⟨U, ⟨rfl, a⟩⟩
           (Matrix.single ((), b) ((), b) 1) =
         if a = ans then Matrix.single ((), b') ((), b') 1 else 0
 
 theorem DetOnLabel.toDetOn {t : (Z → X) × (X → Z) × (X → Z)} {m₀ : Finset S × M'} {α : Type}
-    {blk : QComp (mixSpec X Z S M' m) U U α} {ans : α} {Δ : Finset S}
+    {blk : QComp (mixSpec X Z S M') U U α} {ans : α} {Δ : Finset S}
     (h : DetOnLabel t m₀ blk ans Δ) : DetOn t m₀ blk ans :=
   fun b hb ↦ let ⟨b', hb', _, hdet⟩ := h b hb; ⟨b', hb', hdet⟩
 
 theorem detOnLabel_pure (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M') {α : Type} (a : α) :
-    DetOnLabel (m := m) t m₀ (IFreeM.pure ⟨rfl, a⟩) a ∅ := fun b hb ↦ by
+    DetOnLabel t m₀ (IFreeM.pure ⟨rfl, a⟩) a ∅ := fun b hb ↦ by
   refine ⟨b, hb, by simp, fun a' ↦ ?_⟩
   erw [QuantumRuntime.run_pure]
   by_cases ha : a' = a
@@ -482,8 +482,8 @@ theorem detOnLabel_pure (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset
     rw [DSubInstrument.branch_ret_of_ne _ hne]; simp [ha]
 
 theorem detOnLabel_bind {t : (Z → X) × (X → Z) × (X → Z)} {m₀ : Finset S × M'}
-    {α β : Type} {x : QComp (mixSpec X Z S M' m) U U α}
-    {k : α → QComp (mixSpec X Z S M' m) U U β} {a : α} {c : β} {Δ₁ Δ₂ : Finset S}
+    {α β : Type} {x : QComp (mixSpec X Z S M') U U α}
+    {k : α → QComp (mixSpec X Z S M') U U β} {a : α} {c : β} {Δ₁ Δ₂ : Finset S}
     (hx : DetOnLabel t m₀ x a Δ₁) (hk : DetOnLabel t m₀ (k a) c Δ₂) :
     DetOnLabel t m₀ (x.bind k) c (Δ₁ ∪ Δ₂) := fun b hb ↦ by
   obtain ⟨b₁, hb₁, hlab₁, hxb⟩ := hx b hb
@@ -512,8 +512,8 @@ private theorem detOn_cls_aux {R α : Type} (t : (Z → X) × (X → Z) × (X �
     (out : R → α) (ans : α)
     (hout : ∀ b, Consistent b.1 t → out (res b) = ans)
     (hnext : ∀ b, Consistent b.1 t → Consistent (next b).1 t)
-    (blk : QComp (mixSpec X Z S M' m) U U α)
-    (hrun : (fnMixR (m := m) t m₀).run .instruments blk =
+    (blk : QComp (mixSpec X Z S M') U U α)
+    (hrun : (fnMixR t m₀).run .instruments blk =
       DSubInstrument.bind qs fun r ↦ DSubInstrument.bind
         ((SubInstrument.relabel (Equiv.prodPUnit Unit)).frame (ClsReg X Z S M'))
         fun _ ↦ DSubInstrument.ret
@@ -521,7 +521,7 @@ private theorem detOn_cls_aux {R α : Type} (t : (Z → X) × (X → Z) × (X �
     ∀ b : ClsReg X Z S M', Consistent b.1 t →
       Consistent (next b).1 t ∧
       ∀ a : α,
-        ((fnMixR (m := m) t m₀).run .instruments blk).branch ⟨U, ⟨rfl, a⟩⟩
+        ((fnMixR t m₀).run .instruments blk).branch ⟨U, ⟨rfl, a⟩⟩
           (Matrix.single ((), b) ((), b) 1) =
         if a = ans then Matrix.single ((), next b) ((), next b) 1 else 0 := fun b hb ↦ by
   refine ⟨hnext b hb, fun a ↦ ?_⟩
@@ -583,12 +583,12 @@ private theorem detOn_cls_aux {R α : Type} (t : (Z → X) × (X → Z) × (X �
     rw [hqs r, ite_eq_right (fun h ↦ hr h.symm), map_zero]
 
 private theorem queryStep_cls_branch (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
-    (i : (mixSpec X Z S M' m).Port)
-    (hiIn : (mixSpec X Z S M' m).In i = U)
-    (r : (mixSpec X Z S M' m).Result i) :
-    ((fnMixR (m := m) t m₀).queryStep (A := U) i U (by rw [hiIn]; exact (Equiv.prodPUnit Unit).symm)).branch r =
-      (SubInstrument.relabel (queryEquivOut ((mixSpec X Z S M' m).Out i) (ClsReg X Z S M') U)).branch () ∘ₗ
-        ((((fnMixR (m := m) t m₀).step i).frame U).branch r) ∘ₗ
+    (i : (mixSpec X Z S M').Port)
+    (hiIn : (mixSpec X Z S M').In i = U)
+    (r : (mixSpec X Z S M').Result i) :
+    ((fnMixR t m₀).queryStep (A := U) i U (by rw [hiIn]; exact (Equiv.prodPUnit Unit).symm)).branch r =
+      (SubInstrument.relabel (queryEquivOut ((mixSpec X Z S M').Out i) (ClsReg X Z S M') U)).branch () ∘ₗ
+        ((((fnMixR t m₀).step i).frame U).branch r) ∘ₗ
           (SubInstrument.relabel (queryEquivIn (by rw [hiIn]; exact (Equiv.prodPUnit Unit).symm)
             (ClsReg X Z S M'))).branch () := by
   rw [QuantumRuntime.queryStep, SubInstrument.bind, DSubInstrument.branch_bind_unit,
@@ -596,27 +596,27 @@ private theorem queryStep_cls_branch (t : (Z → X) × (X → Z) × (X → Z)) (
 
 private theorem run_relabel_pure {α : Type} (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (v : α) :
-    (fnMixR (m := m) t m₀).run .instruments
+    (fnMixR t m₀).run .instruments
       (QuantumComp.bind (Y := QuantumComp₂.Leaf U α)
         (QComp.act (A := QReg.of (Unit × Unit)) (B := U) (SubInstrument.relabel (Equiv.prodPUnit Unit)))
         fun _ l ↦ by obtain ⟨hEq, _⟩ := l; subst hEq; exact IFreeM.pure ⟨rfl, v⟩) =
     DSubInstrument.bind ((SubInstrument.relabel (Equiv.prodPUnit Unit)).frame (ClsReg X Z S M'))
       fun _ ↦ DSubInstrument.ret
         (fun p : Σ u, QuantumComp₂.Leaf U α u ↦ p.1 × ClsReg X Z S M') ⟨U, ⟨rfl, v⟩⟩ :=
-  (run_act_bind (fnMixR (m := m) t m₀) (A := QReg.of (Unit × Unit)) (B := U)
+  (run_act_bind (fnMixR t m₀) (A := QReg.of (Unit × Unit)) (B := U)
     (SubInstrument.relabel (Equiv.prodPUnit Unit)) _).trans
-    (congrArg _ (funext fun _ ↦ QuantumRuntime.run_pure (fnMixR (m := m) t m₀) .instruments _))
+    (congrArg _ (funext fun _ ↦ QuantumRuntime.run_pure (fnMixR t m₀) .instruments _))
 
 private theorem run_query_cls (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
-    (i : (mixSpec X Z S M' m).Port)
-    (ℓ : U.carrier ≃ ((mixSpec X Z S M' m).In i).carrier × U.carrier)
+    (i : (mixSpec X Z S M').Port)
+    (ℓ : U.carrier ≃ ((mixSpec X Z S M').In i).carrier × U.carrier)
     {Y : QReg → Type}
-    (k : ULift ((mixSpec X Z S M' m).Result i) →
-      QuantumComp LocalSig.instruments (mixSpec X Z S M' m) Y (QReg.of ((mixSpec X Z S M' m).Out i × U))) :
-    (fnMixR (m := m) t m₀).run .instruments (IFreeM.liftBind (.query i U ℓ) k) =
-      DSubInstrument.bind ((fnMixR (m := m) t m₀).queryStep i U ℓ)
-        fun r ↦ (fnMixR (m := m) t m₀).run .instruments (k ⟨r⟩) :=
-  QuantumRuntime.run_queryBind (fnMixR (m := m) t m₀) .instruments i U ℓ (fun r ↦ k ⟨r⟩)
+    (k : ULift ((mixSpec X Z S M').Result i) →
+      QuantumComp LocalSig.instruments (mixSpec X Z S M') Y (QReg.of ((mixSpec X Z S M').Out i × U))) :
+    (fnMixR t m₀).run .instruments (IFreeM.liftBind (.query i U ℓ) k) =
+      DSubInstrument.bind ((fnMixR t m₀).queryStep i U ℓ)
+        fun r ↦ (fnMixR t m₀).run .instruments (k ⟨r⟩) :=
+  QuantumRuntime.run_queryBind (fnMixR t m₀) .instruments i U ℓ (fun r ↦ k ⟨r⟩)
 
 private theorem detClsKraus_apply_ite {B R : Type} {dB : DecidableEq B} {dR : DecidableEq R}
     (res : B → R) (next : B → B) (r : R) (b' b : B) [Decidable (res b = r ∧ b' = next b)] :
@@ -627,17 +627,17 @@ private theorem detClsKraus_apply_ite {B R : Type} {dB : DecidableEq B} {dR : De
 
 theorem run_mixReadRec_on_single (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (b : ClsReg X Z S M') (a : Finset S) :
-    ((fnMixR (m := m) t m₀).run .instruments mixReadRec).branch ⟨U, ⟨rfl, a⟩⟩
+    ((fnMixR t m₀).run .instruments mixReadRec).branch ⟨U, ⟨rfl, a⟩⟩
         (Matrix.single ((), b) ((), b) 1) =
       if a = b.2.1 then Matrix.single ((), b) ((), b) 1 else 0 := by
-  let i : (mixSpec X Z S M' m).Port := .inl (.inr (∅ : Finset S))
+  let i : (mixSpec X Z S M').Port := .inl (.inr (∅ : Finset S))
   let st : SubInstrument (U × ClsReg X Z S M') (U × ClsReg X Z S M') (Finset S × M') :=
-    (fnMixR (m := m) t m₀).step i
+    (fnMixR t m₀).step i
   let qs : SubInstrument (U × ClsReg X Z S M') ((U × U) × ClsReg X Z S M') (Finset S × M') :=
-    (fnMixR (m := m) t m₀).queryStep (A := U) i U (Equiv.prodPUnit Unit).symm
+    (fnMixR t m₀).queryStep (A := U) i U (Equiv.prodPUnit Unit).symm
   let K : (Finset S × M') → Matrix (U × ClsReg X Z S M') (U × ClsReg X Z S M') ℂ :=
     fnMixKraus t i
-  have hrun : (fnMixR (m := m) t m₀).run .instruments mixReadRec =
+  have hrun : (fnMixR t m₀).run .instruments mixReadRec =
       DSubInstrument.bind qs
         fun r ↦ DSubInstrument.bind ((SubInstrument.relabel (Equiv.prodPUnit Unit)).frame (ClsReg X Z S M'))
           fun _ ↦ DSubInstrument.ret (fun p : Σ u, QuantumComp₂.Leaf U (Finset S) u ↦ p.1 × ClsReg X Z S M')
@@ -715,10 +715,10 @@ theorem run_mixReadRec_on_single (t : (Z → X) × (X → Z) × (X → Z)) (m₀
 theorem detOnLabel_mixReadH (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (z : Z) (upd : (Finset S × M') → Option X → (Finset S × M'))
     (hupd : ∀ m' o, (upd m' o).1 = m'.1) :
-    DetOnLabel (m := m) t m₀ (mixReadH z upd) (some (t.1 z)) ∅ := fun b hb ↦ by
-  let i : (mixSpec X Z S M' m).Port := .inl (.inl (.inl (.inr (.readH z upd))))
-  have h := detOn_cls_aux t m₀ ((fnMixR (m := m) t m₀).step i)
-    ((fnMixR (m := m) t m₀).queryStep i U (Equiv.prodPUnit Unit).symm)
+    DetOnLabel t m₀ (mixReadH z upd) (some (t.1 z)) ∅ := fun b hb ↦ by
+  let i : (mixSpec X Z S M').Port := .inl (.inl (.inl (.inr (.readH z upd))))
+  have h := detOn_cls_aux t m₀ ((fnMixR t m₀).step i)
+    ((fnMixR t m₀).queryStep i U (Equiv.prodPUnit Unit).symm)
     (fnMixKraus t i)
     (fun b' ↦ (some ((overwrite b'.1 t).1 z), b'.2))
     (fun b' ↦ (b'.1, upd b'.2 (some ((overwrite b'.1 t).1 z))))
@@ -733,10 +733,10 @@ theorem detOnLabel_mixReadH (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Fi
 
 theorem detOn_mixReadH (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (z : Z) (upd : (Finset S × M') → Option X → (Finset S × M')) :
-    DetOn (m := m) t m₀ (mixReadH z upd) (some (t.1 z)) := fun b hb ↦ by
-  let i : (mixSpec X Z S M' m).Port := .inl (.inl (.inl (.inr (.readH z upd))))
-  have h := detOn_cls_aux t m₀ ((fnMixR (m := m) t m₀).step i)
-    ((fnMixR (m := m) t m₀).queryStep i U (Equiv.prodPUnit Unit).symm)
+    DetOn t m₀ (mixReadH z upd) (some (t.1 z)) := fun b hb ↦ by
+  let i : (mixSpec X Z S M').Port := .inl (.inl (.inl (.inr (.readH z upd))))
+  have h := detOn_cls_aux t m₀ ((fnMixR t m₀).step i)
+    ((fnMixR t m₀).queryStep i U (Equiv.prodPUnit Unit).symm)
     (fnMixKraus t i)
     (fun b' ↦ (some ((overwrite b'.1 t).1 z), b'.2))
     (fun b' ↦ (b'.1, upd b'.2 (some ((overwrite b'.1 t).1 z))))
@@ -752,10 +752,10 @@ theorem detOn_mixReadH (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset 
 theorem detOnLabel_mixReadK (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (x : X) (upd : (Finset S × M') → Option Z → (Finset S × M'))
     (hupd : ∀ m' o, (upd m' o).1 = m'.1) :
-    DetOnLabel (m := m) t m₀ (mixReadK x upd) (some (t.2.1 x)) ∅ := fun b hb ↦ by
-  let i : (mixSpec X Z S M' m).Port := .inl (.inl (.inl (.inr (.readK x upd))))
-  have h := detOn_cls_aux t m₀ ((fnMixR (m := m) t m₀).step i)
-    ((fnMixR (m := m) t m₀).queryStep i U (Equiv.prodPUnit Unit).symm)
+    DetOnLabel t m₀ (mixReadK x upd) (some (t.2.1 x)) ∅ := fun b hb ↦ by
+  let i : (mixSpec X Z S M').Port := .inl (.inl (.inl (.inr (.readK x upd))))
+  have h := detOn_cls_aux t m₀ ((fnMixR t m₀).step i)
+    ((fnMixR t m₀).queryStep i U (Equiv.prodPUnit Unit).symm)
     (fnMixKraus t i)
     (fun b' ↦ (some ((overwrite b'.1 t).2.1 x), b'.2))
     (fun b' ↦ (b'.1, upd b'.2 (some ((overwrite b'.1 t).2.1 x))))
@@ -770,10 +770,10 @@ theorem detOnLabel_mixReadK (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Fi
 
 theorem detOn_mixReadK (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (x : X) (upd : (Finset S × M') → Option Z → (Finset S × M')) :
-    DetOn (m := m) t m₀ (mixReadK x upd) (some (t.2.1 x)) := fun b hb ↦ by
-  let i : (mixSpec X Z S M' m).Port := .inl (.inl (.inl (.inr (.readK x upd))))
-  have h := detOn_cls_aux t m₀ ((fnMixR (m := m) t m₀).step i)
-    ((fnMixR (m := m) t m₀).queryStep i U (Equiv.prodPUnit Unit).symm)
+    DetOn t m₀ (mixReadK x upd) (some (t.2.1 x)) := fun b hb ↦ by
+  let i : (mixSpec X Z S M').Port := .inl (.inl (.inl (.inr (.readK x upd))))
+  have h := detOn_cls_aux t m₀ ((fnMixR t m₀).step i)
+    ((fnMixR t m₀).queryStep i U (Equiv.prodPUnit Unit).symm)
     (fnMixKraus t i)
     (fun b' ↦ (some ((overwrite b'.1 t).2.1 x), b'.2))
     (fun b' ↦ (b'.1, upd b'.2 (some ((overwrite b'.1 t).2.1 x))))
@@ -789,10 +789,10 @@ theorem detOn_mixReadK (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset 
 theorem detOnLabel_mixReadK' (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (x : X) (upd : (Finset S × M') → Option Z → (Finset S × M'))
     (hupd : ∀ m' o, (upd m' o).1 = m'.1) :
-    DetOnLabel (m := m) t m₀ (mixReadK' x upd) (some (t.2.2 x)) ∅ := fun b hb ↦ by
-  let i : (mixSpec X Z S M' m).Port := .inl (.inl (.inl (.inr (.readK' x upd))))
-  have h := detOn_cls_aux t m₀ ((fnMixR (m := m) t m₀).step i)
-    ((fnMixR (m := m) t m₀).queryStep i U (Equiv.prodPUnit Unit).symm)
+    DetOnLabel t m₀ (mixReadK' x upd) (some (t.2.2 x)) ∅ := fun b hb ↦ by
+  let i : (mixSpec X Z S M').Port := .inl (.inl (.inl (.inr (.readK' x upd))))
+  have h := detOn_cls_aux t m₀ ((fnMixR t m₀).step i)
+    ((fnMixR t m₀).queryStep i U (Equiv.prodPUnit Unit).symm)
     (fnMixKraus t i)
     (fun b' ↦ (some ((overwrite b'.1 t).2.2 x), b'.2))
     (fun b' ↦ (b'.1, upd b'.2 (some ((overwrite b'.1 t).2.2 x))))
@@ -807,10 +807,10 @@ theorem detOnLabel_mixReadK' (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : F
 
 theorem detOn_mixReadK' (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (x : X) (upd : (Finset S × M') → Option Z → (Finset S × M')) :
-    DetOn (m := m) t m₀ (mixReadK' x upd) (some (t.2.2 x)) := fun b hb ↦ by
-  let i : (mixSpec X Z S M' m).Port := .inl (.inl (.inl (.inr (.readK' x upd))))
-  have h := detOn_cls_aux t m₀ ((fnMixR (m := m) t m₀).step i)
-    ((fnMixR (m := m) t m₀).queryStep i U (Equiv.prodPUnit Unit).symm)
+    DetOn t m₀ (mixReadK' x upd) (some (t.2.2 x)) := fun b hb ↦ by
+  let i : (mixSpec X Z S M').Port := .inl (.inl (.inl (.inr (.readK' x upd))))
+  have h := detOn_cls_aux t m₀ ((fnMixR t m₀).step i)
+    ((fnMixR t m₀).queryStep i U (Equiv.prodPUnit Unit).symm)
     (fnMixKraus t i)
     (fun b' ↦ (some ((overwrite b'.1 t).2.2 x), b'.2))
     (fun b' ↦ (b'.1, upd b'.2 (some ((overwrite b'.1 t).2.2 x))))
@@ -825,10 +825,10 @@ theorem detOn_mixReadK' (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset
 
 theorem detOnLabel_mixProgH (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (z : Z) (v : X) (hv : t.1 z = v) :
-    DetOnLabel (m := m) t m₀ (mixProgH z v) () ∅ := fun b hb ↦ by
-  let i : (mixSpec X Z S M' m).Port := .inl (.inl (.inr (.programH z v)))
-  have h := detOn_cls_aux t m₀ ((fnMixR (m := m) t m₀).step i)
-    ((fnMixR (m := m) t m₀).queryStep i U (Equiv.prodPUnit Unit).symm)
+    DetOnLabel t m₀ (mixProgH z v) () ∅ := fun b hb ↦ by
+  let i : (mixSpec X Z S M').Port := .inl (.inl (.inr (.programH z v)))
+  have h := detOn_cls_aux t m₀ ((fnMixR t m₀).step i)
+    ((fnMixR t m₀).queryStep i U (Equiv.prodPUnit Unit).symm)
     (fnMixKraus t i)
     (fun b' ↦ ((none : Option X), b'.1.1 z))
     (fun b' ↦ ((Function.update b'.1.1 z (some v), b'.1.2.1, b'.1.2.2), b'.2))
@@ -851,15 +851,15 @@ theorem detOnLabel_mixProgH (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Fi
 
 theorem detOn_mixProgH (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (z : Z) (v : X) (hv : t.1 z = v) :
-    DetOn (m := m) t m₀ (mixProgH z v) () :=
+    DetOn t m₀ (mixProgH z v) () :=
   (detOnLabel_mixProgH t m₀ z v hv).toDetOn
 
 theorem detOnLabel_mixProgK (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (x : X) (v : Z) (hv : t.2.1 x = v) :
-    DetOnLabel (m := m) t m₀ (mixProgK x v) () ∅ := fun b hb ↦ by
-  let i : (mixSpec X Z S M' m).Port := .inl (.inl (.inr (.programK x v)))
-  have h := detOn_cls_aux t m₀ ((fnMixR (m := m) t m₀).step i)
-    ((fnMixR (m := m) t m₀).queryStep i U (Equiv.prodPUnit Unit).symm)
+    DetOnLabel t m₀ (mixProgK x v) () ∅ := fun b hb ↦ by
+  let i : (mixSpec X Z S M').Port := .inl (.inl (.inr (.programK x v)))
+  have h := detOn_cls_aux t m₀ ((fnMixR t m₀).step i)
+    ((fnMixR t m₀).queryStep i U (Equiv.prodPUnit Unit).symm)
     (fnMixKraus t i)
     (fun b' ↦ ((none : Option Z), b'.1.2.1 x))
     (fun b' ↦ ((b'.1.1, Function.update b'.1.2.1 x (some v), b'.1.2.2), b'.2))
@@ -882,15 +882,15 @@ theorem detOnLabel_mixProgK (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Fi
 
 theorem detOn_mixProgK (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (x : X) (v : Z) (hv : t.2.1 x = v) :
-    DetOn (m := m) t m₀ (mixProgK x v) () :=
+    DetOn t m₀ (mixProgK x v) () :=
   (detOnLabel_mixProgK t m₀ x v hv).toDetOn
 
 theorem detOnLabel_mixProgK' (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (x : X) (v : Z) (hv : t.2.2 x = v) :
-    DetOnLabel (m := m) t m₀ (mixProgK' x v) () ∅ := fun b hb ↦ by
-  let i : (mixSpec X Z S M' m).Port := .inl (.inl (.inr (.programK' x v)))
-  have h := detOn_cls_aux t m₀ ((fnMixR (m := m) t m₀).step i)
-    ((fnMixR (m := m) t m₀).queryStep i U (Equiv.prodPUnit Unit).symm)
+    DetOnLabel t m₀ (mixProgK' x v) () ∅ := fun b hb ↦ by
+  let i : (mixSpec X Z S M').Port := .inl (.inl (.inr (.programK' x v)))
+  have h := detOn_cls_aux t m₀ ((fnMixR t m₀).step i)
+    ((fnMixR t m₀).queryStep i U (Equiv.prodPUnit Unit).symm)
     (fnMixKraus t i)
     (fun b' ↦ ((none : Option Z), b'.1.2.2 x))
     (fun b' ↦ ((b'.1.1, b'.1.2.1, Function.update b'.1.2.2 x (some v)), b'.2))
@@ -913,14 +913,14 @@ theorem detOnLabel_mixProgK' (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : F
 
 theorem detOn_mixProgK' (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (x : X) (v : Z) (hv : t.2.2 x = v) :
-    DetOn (m := m) t m₀ (mixProgK' x v) () :=
+    DetOn t m₀ (mixProgK' x v) () :=
   (detOnLabel_mixProgK' t m₀ x v hv).toDetOn
 
 theorem detOnLabel_mixRec (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M') (T : Finset S) :
-    DetOnLabel (m := m) t m₀ (mixRec T) () T := fun b hb ↦ by
-  let i : (mixSpec X Z S M' m).Port := .inl (.inr T)
-  have h := detOn_cls_aux t m₀ ((fnMixR (m := m) t m₀).step i)
-    ((fnMixR (m := m) t m₀).queryStep i U (Equiv.prodPUnit Unit).symm)
+    DetOnLabel t m₀ (mixRec T) () T := fun b hb ↦ by
+  let i : (mixSpec X Z S M').Port := .inl (.inr T)
+  have h := detOn_cls_aux t m₀ ((fnMixR t m₀).step i)
+    ((fnMixR t m₀).queryStep i U (Equiv.prodPUnit Unit).symm)
     (fnMixKraus t i)
     (fun b' ↦ b'.2) (fun b' ↦ (b'.1, (b'.2.1 ∪ T, b'.2.2)))
     (fun r ↦ queryStep_cls_branch t m₀ i rfl r)
@@ -932,7 +932,7 @@ theorem detOnLabel_mixRec (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Fins
   exact ⟨_, h.1, rfl, h.2⟩
 
 theorem detOn_mixRec (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M') (T : Finset S) :
-    DetOn (m := m) t m₀ (mixRec T) () :=
+    DetOn t m₀ (mixRec T) () :=
   (detOnLabel_mixRec t m₀ T).toDetOn
 
 /-! ### Hardwiring lists and classical sponge evaluation -/
@@ -955,12 +955,12 @@ def HwEntry.InDom (e : HwEntry X Z) (L : Hw X Z) : Prop :=
   | .k x _ => L.2.1 x ≠ none
   | .k' x _ => L.2.2 x ≠ none
 
-noncomputable def mixProgEntry : HwEntry X Z → QComp (mixSpec X Z S M' m) U U Unit
+noncomputable def mixProgEntry : HwEntry X Z → QComp (mixSpec X Z S M') U U Unit
   | .h z v => mixProgH z v
   | .k x v => mixProgK x v
   | .k' x v => mixProgK' x v
 
-noncomputable def mixProgList : List (HwEntry X Z) → QComp (mixSpec X Z S M' m) U U Unit
+noncomputable def mixProgList : List (HwEntry X Z) → QComp (mixSpec X Z S M') U U Unit
   | [] => IFreeM.pure ⟨rfl, ()⟩
   | e :: es => (mixProgEntry e).bind fun _ ↦ mixProgList es
 
@@ -968,7 +968,7 @@ omit [AddCommGroup X] [AddCommGroup Z] [Fintype S] [DecidableEq S]
   [Fintype M'] [DecidableEq M'] in
 theorem onlyPorts_mixProgList (L : Hw X Z) :
     ∀ es : List (HwEntry X Z), (∀ e ∈ es, e.InDom L) →
-      OnlyPorts (AllowedPort (S := S) (M' := M') (m := m) L) (mixProgList es)
+      OnlyPorts (AllowedPort (S := S) (M' := M') L) (mixProgList es)
   | [], _ => trivial
   | e :: es, h => by
       refine onlyPorts_bind ?_ fun _ ⟨hEq, _⟩ ↦ by
@@ -981,7 +981,7 @@ theorem onlyPorts_mixProgList (L : Hw X Z) :
 
 theorem detOn_mixProgList (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M') :
     ∀ es : List (HwEntry X Z), (∀ e ∈ es, e.Matches t) →
-      DetOn (m := m) t m₀ (mixProgList es) ()
+      DetOn t m₀ (mixProgList es) ()
   | [], _ => detOn_pure t m₀ ()
   | e :: es, h => by
       refine detOn_bind (a := ()) ?_
@@ -994,12 +994,12 @@ theorem detOn_mixProgList (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Fins
 
 omit [AddCommGroup X] [AddCommGroup Z] [Fintype S] [DecidableEq S]
   [Fintype M'] [DecidableEq M'] in
-theorem isChargeBound_mixProgList (κ : (mixSpec X Z S M' m).Port → ℕ)
+theorem isChargeBound_mixProgList (κ : (mixSpec X Z S M').Port → ℕ)
     (hκ : ∀ p : HwProg X Z, κ (.inl (.inl (.inr p))) = 0) :
     ∀ es : List (HwEntry X Z), IFreeM.IsChargeBound (mixProgList es) (portCharge κ) 0
   | [] => IFreeM.isChargeBound_pure _ _
   | e :: es => by
-      have he : IFreeM.IsChargeBound (mixProgEntry (S := S) (M' := M') (m := m) e)
+      have he : IFreeM.IsChargeBound (mixProgEntry (S := S) (M' := M') e)
           (portCharge κ) 0 := by
         cases e with
         | h z v =>
@@ -1021,7 +1021,7 @@ theorem isChargeBound_mixProgList (κ : (mixSpec X Z S M' m).Port → ℕ)
 
 /-- One classical sponge absorption step using `readK`, `readK'`, `readH` (no metadata change). -/
 noncomputable def mixReadStep (π : Equiv.Perm (X × Z)) (s : X × Z) (b : X) :
-    QComp (mixSpec X Z S M' m) U U (X × Z) :=
+    QComp (mixSpec X Z S M') U U (X × Z) :=
   (mixReadK (s.1 + b) (fun m' _ ↦ m')).bind fun ok ↦
     let p := π (s.1 + b, s.2 + ok.getD 0)
     (mixReadK' p.1 (fun m' _ ↦ m')).bind fun ok' ↦
@@ -1030,18 +1030,18 @@ noncomputable def mixReadStep (π : Equiv.Perm (X × Z)) (s : X × Z) (b : X) :
 
 /-- Classical sponge absorption of a list of rate blocks via `readK`/`readK'`/`readH`. -/
 noncomputable def mixReadAbsorb (π : Equiv.Perm (X × Z)) :
-    X × Z → List X → QComp (mixSpec X Z S M' m) U U (X × Z)
+    X × Z → List X → QComp (mixSpec X Z S M') U U (X × Z)
   | s, [] => IFreeM.pure ⟨rfl, s⟩
   | s, b :: bs => (mixReadStep π s b).bind fun s' ↦ mixReadAbsorb π s' bs
 
 /-- Classical sponge hash evaluation via `mixReadAbsorb`. -/
 noncomputable def mixSpongeHash (π : Equiv.Perm (X × Z)) (bs : List X) :
-    QComp (mixSpec X Z S M' m) U U X :=
+    QComp (mixSpec X Z S M') U U X :=
   (mixReadAbsorb π (0, 0) bs).bind fun s ↦ IFreeM.pure ⟨rfl, s.1⟩
 
 omit [Fintype S] [DecidableEq S] [Fintype M'] [DecidableEq M'] in
 theorem onlyPorts_mixReadStep (L : Hw X Z) (π : Equiv.Perm (X × Z)) (s : X × Z) (b : X) :
-    OnlyPorts (AllowedPort (S := S) (M' := M') (m := m) L) (mixReadStep π s b) := by
+    OnlyPorts (AllowedPort (S := S) (M' := M') L) (mixReadStep π s b) := by
   refine onlyPorts_bind ⟨trivial, fun _ ↦ onlyPorts_bind (onlyPorts_act _) fun _ ⟨hEq, _⟩ ↦ by subst hEq; trivial⟩
     fun _ ⟨hEq, ok⟩ ↦ by
       subst hEq
@@ -1053,23 +1053,23 @@ theorem onlyPorts_mixReadStep (L : Hw X Z) (π : Equiv.Perm (X × Z)) (s : X × 
 
 omit [Fintype S] [DecidableEq S] [Fintype M'] [DecidableEq M'] in
 theorem onlyPorts_mixReadAbsorb (L : Hw X Z) (π : Equiv.Perm (X × Z)) :
-    ∀ s bs, OnlyPorts (AllowedPort (S := S) (M' := M') (m := m) L) (mixReadAbsorb π s bs)
+    ∀ s bs, OnlyPorts (AllowedPort (S := S) (M' := M') L) (mixReadAbsorb π s bs)
   | _, [] => trivial
   | s, b :: bs => onlyPorts_bind (onlyPorts_mixReadStep L π s b) fun _ ⟨hEq, s'⟩ ↦ by
       subst hEq; exact onlyPorts_mixReadAbsorb L π s' bs
 
 omit [Fintype S] [DecidableEq S] [Fintype M'] [DecidableEq M'] in
 theorem onlyPorts_mixSpongeHash (L : Hw X Z) (π : Equiv.Perm (X × Z)) (bs : List X) :
-    OnlyPorts (AllowedPort (S := S) (M' := M') (m := m) L) (mixSpongeHash π bs) :=
+    OnlyPorts (AllowedPort (S := S) (M' := M') L) (mixSpongeHash π bs) :=
   onlyPorts_bind (onlyPorts_mixReadAbsorb L π (0, 0) bs) fun _ ⟨hEq, _⟩ ↦ by subst hEq; trivial
 
 theorem detOnLabel_mixProgList (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (entries : List (HwEntry X Z)) (h : ∀ e ∈ entries, e.Matches t) :
-    DetOnLabel (m := m) t m₀ (mixProgList entries) () ∅ := by
+    DetOnLabel t m₀ (mixProgList entries) () ∅ := by
   induction entries with
   | nil => exact detOnLabel_pure t m₀ ()
   | cons e es ih =>
-      have he : DetOnLabel (m := m) t m₀ (mixProgEntry e) () ∅ := by
+      have he : DetOnLabel t m₀ (mixProgEntry e) () ∅ := by
         cases e with
         | h z v => exact detOnLabel_mixProgH t m₀ z v (h _ (List.mem_cons_self ..))
         | k x v => exact detOnLabel_mixProgK t m₀ x v (h _ (List.mem_cons_self ..))
@@ -1079,7 +1079,7 @@ theorem detOnLabel_mixProgList (t : (Z → X) × (X → Z) × (X → Z)) (m₀ :
 
 theorem detOnLabel_mixReadStep (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (π : Equiv.Perm (X × Z)) (s : X × Z) (b : X) :
-    DetOnLabel (m := m) t m₀ (mixReadStep π s b) (absorbStep (spongePerm t π) s b) ∅ := by
+    DetOnLabel t m₀ (mixReadStep π s b) (absorbStep (spongePerm t π) s b) ∅ := by
   rcases t with ⟨h, k, k'⟩
   unfold mixReadStep
   rw [show (∅ : Finset S) = ∅ ∪ (∅ ∪ (∅ ∪ ∅)) from rfl]
@@ -1087,11 +1087,11 @@ theorem detOnLabel_mixReadStep (t : (Z → X) × (X → Z) × (X → Z)) (m₀ :
   refine detOnLabel_bind (detOnLabel_mixReadK' (h, k, k') m₀ _ _ (fun _ _ ↦ rfl)) ?_
   refine detOnLabel_bind (detOnLabel_mixReadH (h, k, k') m₀ _ _ (fun _ _ ↦ rfl)) ?_
   simpa only [Option.getD_some, absorbStep, spongePerm_apply] using
-    detOnLabel_pure (m := m) (h, k, k') m₀ (absorbStep (spongePerm (h, k, k') π) s b)
+    detOnLabel_pure (h, k, k') m₀ (absorbStep (spongePerm (h, k, k') π) s b)
 
 theorem detOnLabel_mixReadAbsorb (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (π : Equiv.Perm (X × Z)) :
-    ∀ s bs, DetOnLabel (m := m) t m₀ (mixReadAbsorb π s bs) (bs.foldl (absorbStep (spongePerm t π)) s) ∅
+    ∀ s bs, DetOnLabel t m₀ (mixReadAbsorb π s bs) (bs.foldl (absorbStep (spongePerm t π)) s) ∅
   | s, [] => detOnLabel_pure t m₀ s
   | s, b :: bs => by
       rw [show (∅ : Finset S) = ∅ ∪ ∅ from rfl]
@@ -1100,40 +1100,40 @@ theorem detOnLabel_mixReadAbsorb (t : (Z → X) × (X → Z) × (X → Z)) (m₀
 
 theorem detOnLabel_mixSpongeHash (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (π : Equiv.Perm (X × Z)) (bs : List X) :
-    DetOnLabel (m := m) t m₀ (mixSpongeHash π bs) (spongeHash (spongePerm t π) bs) ∅ := by
+    DetOnLabel t m₀ (mixSpongeHash π bs) (spongeHash (spongePerm t π) bs) ∅ := by
   unfold mixSpongeHash spongeHash absorb
   rw [show (∅ : Finset S) = ∅ ∪ ∅ from rfl]
   exact detOnLabel_bind (detOnLabel_mixReadAbsorb t m₀ π (0, 0) bs) (detOnLabel_pure t m₀ _)
 
 theorem detOn_mixReadStep (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (π : Equiv.Perm (X × Z)) (s : X × Z) (b : X) :
-    DetOn (m := m) t m₀ (mixReadStep π s b) (absorbStep (spongePerm t π) s b) := by
+    DetOn t m₀ (mixReadStep π s b) (absorbStep (spongePerm t π) s b) := by
   rcases t with ⟨h, k, k'⟩
   unfold mixReadStep
   refine detOn_bind (detOn_mixReadK (h, k, k') m₀ (s.1 + b) _) ?_
   refine detOn_bind (detOn_mixReadK' (h, k, k') m₀ _ _) ?_
   refine detOn_bind (detOn_mixReadH (h, k, k') m₀ _ _) ?_
   simpa only [Option.getD_some, absorbStep, spongePerm_apply] using
-    detOn_pure (m := m) (h, k, k') m₀ (absorbStep (spongePerm (h, k, k') π) s b)
+    detOn_pure (h, k, k') m₀ (absorbStep (spongePerm (h, k, k') π) s b)
 
 theorem detOn_mixReadAbsorb (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (π : Equiv.Perm (X × Z)) :
-    ∀ s bs, DetOn (m := m) t m₀ (mixReadAbsorb π s bs) (bs.foldl (absorbStep (spongePerm t π)) s)
+    ∀ s bs, DetOn t m₀ (mixReadAbsorb π s bs) (bs.foldl (absorbStep (spongePerm t π)) s)
   | s, [] => detOn_pure t m₀ s
   | s, b :: bs => detOn_bind (detOn_mixReadStep t m₀ π s b)
       (detOn_mixReadAbsorb t m₀ π (absorbStep (spongePerm t π) s b) bs)
 
 theorem detOn_mixSpongeHash (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (π : Equiv.Perm (X × Z)) (bs : List X) :
-    DetOn (m := m) t m₀ (mixSpongeHash π bs) (spongeHash (spongePerm t π) bs) :=
+    DetOn t m₀ (mixSpongeHash π bs) (spongeHash (spongePerm t π) bs) :=
   detOn_bind (detOn_mixReadAbsorb t m₀ π (0, 0) bs) (detOn_pure t m₀ _)
 
 omit [AddCommGroup X] [AddCommGroup Z] [Fintype S] [DecidableEq S]
   [Fintype M'] [DecidableEq M'] in
-theorem isChargeBound_mixReadK (κ : (mixSpec X Z S M' m).Port → ℕ) {c : ℕ}
+theorem isChargeBound_mixReadK (κ : (mixSpec X Z S M').Port → ℕ) {c : ℕ}
     (x : X) (upd : (Finset S × M') → Option Z → (Finset S × M'))
     (hκ : κ (.inl (.inl (.inl (.inr (.readK x upd))))) ≤ c) :
-    IFreeM.IsChargeBound (mixReadK (S := S) (M' := M') (m := m) x upd) (portCharge κ) c := by
+    IFreeM.IsChargeBound (mixReadK (S := S) (M' := M') x upd) (portCharge κ) c := by
   refine (IFreeM.isChargeBound_liftBind_iff _ _ _).2 ⟨hκ, fun _ ↦ ?_⟩
   refine (IFreeM.isChargeBound_bind (n₁ := 0) (n₂ := 0)
     ((isChargeBound_portCharge_primBind_iff κ _ _ 0).2 fun _ ↦ IFreeM.isChargeBound_pure _ 0)
@@ -1141,10 +1141,10 @@ theorem isChargeBound_mixReadK (κ : (mixSpec X Z S M' m).Port → ℕ) {c : ℕ
 
 omit [AddCommGroup X] [AddCommGroup Z] [Fintype S] [DecidableEq S]
   [Fintype M'] [DecidableEq M'] in
-theorem isChargeBound_mixReadK' (κ : (mixSpec X Z S M' m).Port → ℕ) {c : ℕ}
+theorem isChargeBound_mixReadK' (κ : (mixSpec X Z S M').Port → ℕ) {c : ℕ}
     (x : X) (upd : (Finset S × M') → Option Z → (Finset S × M'))
     (hκ : κ (.inl (.inl (.inl (.inr (.readK' x upd))))) ≤ c) :
-    IFreeM.IsChargeBound (mixReadK' (S := S) (M' := M') (m := m) x upd) (portCharge κ) c := by
+    IFreeM.IsChargeBound (mixReadK' (S := S) (M' := M') x upd) (portCharge κ) c := by
   refine (IFreeM.isChargeBound_liftBind_iff _ _ _).2 ⟨hκ, fun _ ↦ ?_⟩
   refine (IFreeM.isChargeBound_bind (n₁ := 0) (n₂ := 0)
     ((isChargeBound_portCharge_primBind_iff κ _ _ 0).2 fun _ ↦ IFreeM.isChargeBound_pure _ 0)
@@ -1152,20 +1152,20 @@ theorem isChargeBound_mixReadK' (κ : (mixSpec X Z S M' m).Port → ℕ) {c : �
 
 omit [AddCommGroup X] [AddCommGroup Z] [Fintype S] [DecidableEq S]
   [Fintype M'] [DecidableEq M'] in
-theorem isChargeBound_mixReadH (κ : (mixSpec X Z S M' m).Port → ℕ) {c : ℕ}
+theorem isChargeBound_mixReadH (κ : (mixSpec X Z S M').Port → ℕ) {c : ℕ}
     (z : Z) (upd : (Finset S × M') → Option X → (Finset S × M'))
     (hκ : κ (.inl (.inl (.inl (.inr (.readH z upd))))) ≤ c) :
-    IFreeM.IsChargeBound (mixReadH (S := S) (M' := M') (m := m) z upd) (portCharge κ) c := by
+    IFreeM.IsChargeBound (mixReadH (S := S) (M' := M') z upd) (portCharge κ) c := by
   refine (IFreeM.isChargeBound_liftBind_iff _ _ _).2 ⟨hκ, fun _ ↦ ?_⟩
   refine (IFreeM.isChargeBound_bind (n₁ := 0) (n₂ := 0)
     ((isChargeBound_portCharge_primBind_iff κ _ _ 0).2 fun _ ↦ IFreeM.isChargeBound_pure _ 0)
     fun _ ⟨hEq, _⟩ ↦ by subst hEq; exact IFreeM.isChargeBound_pure _ 0).mono (Nat.zero_le _)
 
 omit [Fintype S] [DecidableEq S] [Fintype M'] [DecidableEq M'] in
-theorem isChargeBound_mixReadStep (κ : (mixSpec X Z S M' m).Port → ℕ) {c : ℕ}
+theorem isChargeBound_mixReadStep (κ : (mixSpec X Z S M').Port → ℕ) {c : ℕ}
     (hκ : ∀ r : HwRead X Z (Finset S × M'), κ (.inl (.inl (.inl (.inr r)))) ≤ c)
     (π : Equiv.Perm (X × Z)) (s : X × Z) (b : X) :
-    IFreeM.IsChargeBound (mixReadStep (S := S) (M' := M') (m := m) π s b) (portCharge κ) (3 * c) := by
+    IFreeM.IsChargeBound (mixReadStep (S := S) (M' := M') π s b) (portCharge κ) (3 * c) := by
   unfold mixReadStep
   refine (FreeM₂.isChargeBound_bind (isChargeBound_mixReadK κ _ _ (hκ _)) fun _ ↦
     FreeM₂.isChargeBound_bind (isChargeBound_mixReadK' κ _ _ (hκ _)) fun _ ↦
@@ -1173,10 +1173,10 @@ theorem isChargeBound_mixReadStep (κ : (mixSpec X Z S M' m).Port → ℕ) {c : 
       IFreeM.isChargeBound_pure _ 0).mono (by omega)
 
 omit [Fintype S] [DecidableEq S] [Fintype M'] [DecidableEq M'] in
-theorem isChargeBound_mixReadAbsorb (κ : (mixSpec X Z S M' m).Port → ℕ) {c : ℕ}
+theorem isChargeBound_mixReadAbsorb (κ : (mixSpec X Z S M').Port → ℕ) {c : ℕ}
     (hκ : ∀ r : HwRead X Z (Finset S × M'), κ (.inl (.inl (.inl (.inr r)))) ≤ c)
     (π : Equiv.Perm (X × Z)) :
-    ∀ s bs, IFreeM.IsChargeBound (mixReadAbsorb (S := S) (M' := M') (m := m) π s bs)
+    ∀ s bs, IFreeM.IsChargeBound (mixReadAbsorb (S := S) (M' := M') π s bs)
       (portCharge κ) (3 * c * bs.length)
   | _, [] => IFreeM.isChargeBound_pure _ _
   | s, b :: bs =>
@@ -1184,10 +1184,10 @@ theorem isChargeBound_mixReadAbsorb (κ : (mixSpec X Z S M' m).Port → ℕ) {c 
         isChargeBound_mixReadAbsorb κ hκ π s' bs).mono (by simp [Nat.mul_add]; omega)
 
 omit [Fintype S] [DecidableEq S] [Fintype M'] [DecidableEq M'] in
-theorem isChargeBound_mixSpongeHash (κ : (mixSpec X Z S M' m).Port → ℕ) {c : ℕ}
+theorem isChargeBound_mixSpongeHash (κ : (mixSpec X Z S M').Port → ℕ) {c : ℕ}
     (hκ : ∀ r : HwRead X Z (Finset S × M'), κ (.inl (.inl (.inl (.inr r)))) ≤ c)
     (π : Equiv.Perm (X × Z)) (bs : List X) :
-    IFreeM.IsChargeBound (mixSpongeHash (S := S) (M' := M') (m := m) π bs)
+    IFreeM.IsChargeBound (mixSpongeHash (S := S) (M' := M') π bs)
       (portCharge κ) (3 * c * bs.length) := by
   unfold mixSpongeHash
   exact (FreeM₂.isChargeBound_bind (isChargeBound_mixReadAbsorb κ hκ π (0, 0) bs) fun _ ↦
@@ -1471,7 +1471,7 @@ variable {X Z : Type} [Fintype X] [DecidableEq X] [AddCommGroup X]
 
 private theorem fnMixR_layer_step (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (c : Fin m → SpongePort) :
-    ((fnMixR (m := m) t m₀).step (.inr c)).branch () =
+    ((fnMixR t m₀).step (.inr ⟨m, c⟩)).branch () =
       MatrixMap.conj (basisMatrix (tableOracleEquiv
         (layerRead (fun p (b : ClsReg X Z S M') ↦ funAt (overwrite b.1 t) p) c))) := by
   erw [fnMixR_branch]
@@ -1481,18 +1481,18 @@ private theorem layerBlock_on_single_poly (t : (Z → X) × (X → Z) × (X → 
     (π : Equiv.Perm (X × Z)) (d : Fin m → Bool) (E : QReg) {A : QReg}
     (ℓ : A ≃ reg m (rpmReg (X × Z)) d × E) (M : Matrix A A ℂ) (b : ClsReg X Z S M') :
     let rd := fun p (b' : ClsReg X Z S M') ↦ funAt (overwrite b'.1 t) p
-    ((fnMixR (m := m) t m₀).run .instruments (layerBlock S M' π d E ℓ)).branch
+    ((fnMixR t m₀).run .instruments (layerBlock S M' π d E ℓ)).branch
         ⟨QReg.of (reg m (rpmReg (X × Z)) d × E), ⟨rfl, ()⟩⟩ (M ⊗ₖ Matrix.single b b 1) =
       (Matrix.of fun p q : reg m (rpmReg (X × Z)) d × E ↦
         M (ℓ.symm ((act m (rpmAct (phiOf rd π b)) d).symm p.1, p.2))
           (ℓ.symm ((act m (rpmAct (phiOf rd π b)) d).symm q.1, q.2))) ⊗ₖ Matrix.single b b 1 := by
   intro rd
-  have hcore : ((fnMixR (m := m) t m₀).run .instruments (layerCore S M' π d)).branch
+  have hcore : ((fnMixR t m₀).run .instruments (layerCore S M' π d)).branch
         ⟨reg m (rpmReg (X × Z)) d, ⟨rfl, ()⟩⟩ =
       MatrixMap.conj (basisMatrix
         fun q : reg m (rpmReg (X × Z)) d × ClsReg X Z S M' ↦
           (act m (rpmAct (phiOf rd π q.2)) d q.1, q.2)) :=
-    runsAs_layerCore (S := S) (M' := M') (Q := fnMixR (m := m) t m₀) rd
+    runsAs_layerCore (S := S) (M' := M') (Q := fnMixR t m₀) rd
       (fnMixR_layer_step t m₀) π d
   let e : reg m (rpmReg (X × Z)) d × ClsReg X Z S M' ≃
       reg m (rpmReg (X × Z)) d × ClsReg X Z S M' :=
@@ -1500,7 +1500,7 @@ private theorem layerBlock_on_single_poly (t : (Z → X) × (X → Z) × (X → 
       invFun := fun q ↦ ((act m (rpmAct (phiOf rd π q.2)) d).symm q.1, q.2)
       left_inv := fun ⟨x, c⟩ ↦ by simp
       right_inv := fun ⟨x, c⟩ ↦ by simp }
-  have hcore_e : ((fnMixR (m := m) t m₀).run .instruments (layerCore S M' π d)).branch
+  have hcore_e : ((fnMixR t m₀).run .instruments (layerCore S M' π d)).branch
         ⟨reg m (rpmReg (X × Z)) d, ⟨rfl, ()⟩⟩ =
       MatrixMap.conj (basisMatrix (e : _ → _)) :=
     hcore
@@ -1553,16 +1553,16 @@ private theorem phiOf_fnMixR_eq (t : (Z → X) × (X → Z) × (X → Z)) (π : 
 
 private theorem layerBlock_on_single (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (π : Equiv.Perm (X × Z)) (d : Fin m → Bool) (E : QReg) {A : QReg}
-    (ℓ : A ≃ Rpm m d × E) (M : Matrix A A ℂ) (b : ClsReg X Z S M') (hb : Consistent b.1 t) :
-    ((fnMixR (m := m) t m₀).run .instruments (layerBlock S M' π d E ℓ)).branch
-        ⟨QReg.of (Rpm m d × E), ⟨rfl, ()⟩⟩ (M ⊗ₖ Matrix.single b b 1) =
-      ((((unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π)))).queryStep d E ℓ).branch ()
+    (ℓ : A ≃ Rpm ⟨m, d⟩ × E) (M : Matrix A A ℂ) (b : ClsReg X Z S M') (hb : Consistent b.1 t) :
+    ((fnMixR t m₀).run .instruments (layerBlock S M' π d E ℓ)).branch
+        ⟨QReg.of (Rpm ⟨m, d⟩ × E), ⟨rfl, ()⟩⟩ (M ⊗ₖ Matrix.single b b 1) =
+      ((((unitaryOracle (rpmPAct (spongeViewInv (spongePerm t π)))).queryStep ⟨m, d⟩ E ℓ).branch ()
         (M ⊗ₖ Matrix.single () () 1)).submatrix (·, ()) (·, ())) ⊗ₖ Matrix.single b b 1 := by
   rw [layerBlock_on_single_poly t m₀ π d E ℓ M b]
   congr 1
   set σ : Equiv.Perm Model.KeccakState := spongeViewInv (spongePerm t π)
   have hact_eq : act m (rpmAct (phiOf (fun p (b' : ClsReg X Z S M') ↦ funAt (overwrite b'.1 t) p) π b)) d =
-      rpmPAct m σ d := by
+      rpmPAct σ ⟨m, d⟩ := by
     simp only [rpmPAct, rpmAction, σ, spongeView_spongeViewInv]
     rw [phiOf_fnMixR_eq t π b hb]
   ext ⟨o₁, e₁⟩ ⟨o₂, e₂⟩
@@ -1577,12 +1577,12 @@ private theorem layerBlock_on_single (t : (Z → X) × (X → Z) × (X → Z)) (
   simp
 
 private theorem frameBlock_detOn_on_single (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
-    {α : Type} {blk : QComp (mixSpec X Z S M' m) U U α} {ans : α}
+    {α : Type} {blk : QComp (mixSpec X Z S M') U U α} {ans : α}
     (hblk : DetOn t m₀ blk ans) (E : QReg) {A : QReg} (ℓ : A ≃ U × E)
     (M : Matrix A A ℂ) (b : ClsReg X Z S M') (hb : Consistent b.1 t) :
     ∃ b' : ClsReg X Z S M', Consistent b'.1 t ∧
       ∀ a : α,
-        ((fnMixR (m := m) t m₀).run .instruments (frameBlock blk E ℓ)).branch
+        ((fnMixR t m₀).run .instruments (frameBlock blk E ℓ)).branch
             ⟨QReg.of (U × E), ⟨rfl, a⟩⟩ (M ⊗ₖ Matrix.single b b 1) =
         if a = ans then
           ((SubInstrument.relabel ℓ).branch () M) ⊗ₖ Matrix.single b' b' 1
@@ -1610,14 +1610,14 @@ private theorem frameBlock_detOn_on_single (t : (Z → X) × (X → Z) × (X →
 private theorem signQueryStep_apply {σ : Equiv.Perm Model.KeccakState}
     (sign : Fin n → Req → QuantumGame.Resp) (u : Fin n) (r : Req) (E : QReg) {A : QReg}
     (ℓ : A ≃ U × E) (a : QuantumGame.Resp) (ρ : Matrix (A × Unit) (A × Unit) ℂ) :
-    ((runtimeOf (unitaryOracle (rpmPAct m σ)) sign).queryStep (.sign u r) E ℓ).branch a ρ =
+    ((runtimeOf (unitaryOracle (rpmPAct σ)) sign).queryStep (.sign u r) E ℓ).branch a ρ =
       if a = sign u r then
         ((SubInstrument.relabel ℓ).branch () (ρ.submatrix (·, ()) (·, ()))) ⊗ₖ Matrix.single () () 1
       else 0 := by
   ext ⟨⟨u₁, e₁⟩, v₁⟩ ⟨⟨u₂, e₂⟩, v₂⟩
   have hu₁ : u₁ = () := Subsingleton.elim _ _; subst hu₁
   have hu₂ : u₂ = () := Subsingleton.elim _ _; subst hu₂
-  change (((runtimeOf (unitaryOracle (rpmPAct m σ)) sign).queryStep (.sign u r) E ℓ).branch a ρ)
+  change (((runtimeOf (unitaryOracle (rpmPAct σ)) sign).queryStep (.sign u r) E ℓ).branch a ρ)
       (((), e₁), v₁) (((), e₂), v₂) = _
   have hv₁ : v₁ = () := by cases v₁; rfl
   have hv₂ : v₂ = () := by cases v₂; rfl
@@ -1636,18 +1636,18 @@ private theorem signQueryStep_apply {σ : Equiv.Perm Model.KeccakState}
 
 private theorem direct_step_diagCls (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (π : Equiv.Perm (X × Z)) (d : Fin m → Bool) (E : QReg) {C : QReg}
-    (ℓ : C ≃ Rpm m d × E) (ρ : Matrix (C × ClsReg X Z S M') (C × ClsReg X Z S M') ℂ)
+    (ℓ : C ≃ Rpm ⟨m, d⟩ × E) (ρ : Matrix (C × ClsReg X Z S M') (C × ClsReg X Z S M') ℂ)
     (hρ : DiagConsistent t ρ) :
-    DiagConsistent t (((fnMixR (m := m) t m₀).run .instruments
-        (layerBlock S M' π d E ℓ)).branch ⟨QReg.of (Rpm m d × E), ⟨rfl, ()⟩⟩ ρ) ∧
-    ptraceCls (((fnMixR (m := m) t m₀).run .instruments
-        (layerBlock S M' π d E ℓ)).branch ⟨QReg.of (Rpm m d × E), ⟨rfl, ()⟩⟩ ρ) =
-      ((unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π)))).queryStep d E ℓ).branch ()
+    DiagConsistent t (((fnMixR t m₀).run .instruments
+        (layerBlock S M' π d E ℓ)).branch ⟨QReg.of (Rpm ⟨m, d⟩ × E), ⟨rfl, ()⟩⟩ ρ) ∧
+    ptraceCls (((fnMixR t m₀).run .instruments
+        (layerBlock S M' π d E ℓ)).branch ⟨QReg.of (Rpm ⟨m, d⟩ × E), ⟨rfl, ()⟩⟩ ρ) =
+      ((unitaryOracle (rpmPAct (spongeViewInv (spongePerm t π)))).queryStep ⟨m, d⟩ E ℓ).branch ()
         (ptraceCls ρ) :=
   lift_diagConsistent_step
-    (((fnMixR (m := m) t m₀).run .instruments (layerBlock S M' π d E ℓ)).branch
-      ⟨QReg.of (Rpm m d × E), ⟨rfl, ()⟩⟩)
-    (((unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π)))).queryStep d E ℓ).branch ())
+    (((fnMixR t m₀).run .instruments (layerBlock S M' π d E ℓ)).branch
+      ⟨QReg.of (Rpm ⟨m, d⟩ × E), ⟨rfl, ()⟩⟩)
+    (((unitaryOracle (rpmPAct (spongeViewInv (spongePerm t π)))).queryStep ⟨m, d⟩ E ℓ).branch ())
     (fun M b hb ↦ by
       rw [layerBlock_on_single t m₀ π d E ℓ M b hb]
       refine ⟨diagConsistent_kronecker_single t _ b hb, ?_⟩
@@ -1661,24 +1661,24 @@ private theorem direct_step_diagCls (t : (Z → X) × (X → Z) × (X → Z)) (m
 
 private theorem sign_step_diagCls (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (π : Equiv.Perm (X × Z)) (sign : Fin n → Req → QuantumGame.Resp)
-    (signBlock : Fin n → Req → QComp (mixSpec X Z S M' m) U U QuantumGame.Resp)
-    (hsign : ∀ u r, DetOn (m := m) t m₀ (signBlock u r) (sign u r))
+    (signBlock : Fin n → Req → QComp (mixSpec X Z S M') U U QuantumGame.Resp)
+    (hsign : ∀ u r, DetOn t m₀ (signBlock u r) (sign u r))
     (u : Fin n) (r : Req) (E : QReg) {C : QReg} (ℓ : C ≃ U × E)
     (ρ : Matrix (C × ClsReg X Z S M') (C × ClsReg X Z S M') ℂ)
     (hρ : DiagConsistent t ρ) (a : QuantumGame.Resp) :
-    DiagConsistent t (((fnMixR (m := m) t m₀).run .instruments
+    DiagConsistent t (((fnMixR t m₀).run .instruments
         (frameBlock (signBlock u r) E ℓ)).branch ⟨QReg.of (U × E), ⟨rfl, a⟩⟩ ρ) ∧
-    ptraceCls (((fnMixR (m := m) t m₀).run .instruments
+    ptraceCls (((fnMixR t m₀).run .instruments
         (frameBlock (signBlock u r) E ℓ)).branch ⟨QReg.of (U × E), ⟨rfl, a⟩⟩ ρ) =
-      ((runtimeOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π)))) sign).queryStep
+      ((runtimeOf (unitaryOracle (rpmPAct (spongeViewInv (spongePerm t π)))) sign).queryStep
         (.sign u r) E ℓ).branch a (ptraceCls ρ) ∧
     (a ≠ sign u r →
-      ((fnMixR (m := m) t m₀).run .instruments
+      ((fnMixR t m₀).run .instruments
         (frameBlock (signBlock u r) E ℓ)).branch ⟨QReg.of (U × E), ⟨rfl, a⟩⟩ ρ = 0) := by
   have hmain := lift_diagConsistent_step
-    (((fnMixR (m := m) t m₀).run .instruments (frameBlock (signBlock u r) E ℓ)).branch
+    (((fnMixR t m₀).run .instruments (frameBlock (signBlock u r) E ℓ)).branch
       ⟨QReg.of (U × E), ⟨rfl, a⟩⟩)
-    (((runtimeOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π)))) sign).queryStep
+    (((runtimeOf (unitaryOracle (rpmPAct (spongeViewInv (spongePerm t π)))) sign).queryStep
       (.sign u r) E ℓ).branch a)
     (fun M b hb ↦ by
       obtain ⟨b', hb', hfb⟩ := frameBlock_detOn_on_single t m₀ (hsign u r) E ℓ M b hb
@@ -1697,7 +1697,7 @@ private theorem sign_step_diagCls (t : (Z → X) × (X → Z) × (X → Z)) (m�
     ρ hρ
   refine ⟨hmain.1, hmain.2, fun hne ↦
     lift_diagConsistent_zero
-      (((fnMixR (m := m) t m₀).run .instruments (frameBlock (signBlock u r) E ℓ)).branch
+      (((fnMixR t m₀).run .instruments (frameBlock (signBlock u r) E ℓ)).branch
         ⟨QReg.of (U × E), ⟨rfl, a⟩⟩)
       (fun M b hb ↦ by
         obtain ⟨_, _, hfb⟩ := frameBlock_detOn_on_single t m₀ (hsign u r) E ℓ M b hb
@@ -1706,23 +1706,23 @@ private theorem sign_step_diagCls (t : (Z → X) × (X → Z) × (X → Z)) (m�
 
 private theorem run_compileMixAux_fnMixR (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (π : Equiv.Perm (X × Z)) (sign : Fin n → Req → QuantumGame.Resp)
-    (signBlock : Fin n → Req → QComp (mixSpec X Z S M' m) U U QuantumGame.Resp)
-    (hsign : ∀ u r, DetOn (m := m) t m₀ (signBlock u r) (sign u r)) {Y : QReg → Type}
-    {C : QReg} (x : QuantumComp LocalSig.instruments (spec (Rpm m) n) Y C)
+    (signBlock : Fin n → Req → QComp (mixSpec X Z S M') U U QuantumGame.Resp)
+    (hsign : ∀ u r, DetOn t m₀ (signBlock u r) (sign u r)) {Y : QReg → Type}
+    {C : QReg} (x : QuantumComp LocalSig.instruments (spec Rpm n) Y C)
     (ρ : Matrix (C × ClsReg X Z S M') (C × ClsReg X Z S M') ℂ)
     (hρ : DiagConsistent t ρ) (p : Σ u, Y u) :
-    DiagConsistent t (((fnMixR (m := m) t m₀).run .instruments
+    DiagConsistent t (((fnMixR t m₀).run .instruments
         (compileMixAux (S := S) (M' := M') π signBlock x)).branch p ρ) ∧
-    ptraceCls (((fnMixR (m := m) t m₀).run .instruments
+    ptraceCls (((fnMixR t m₀).run .instruments
         (compileMixAux (S := S) (M' := M') π signBlock x)).branch p ρ) =
-      ((runtimeOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π)))) sign).run
+      ((runtimeOf (unitaryOracle (rpmPAct (spongeViewInv (spongePerm t π)))) sign).run
         .instruments x).branch p (ptraceCls ρ) := by
-  set Rorig := runtimeOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π)))) sign
+  set Rorig := runtimeOf (unitaryOracle (rpmPAct (spongeViewInv (spongePerm t π)))) sign
   induction x using QuantumComp.inductionOn with
   | pure C y =>
       have hcma : compileMixAux (S := S) (M' := M') π signBlock
-          (QuantumComp.pure (spec := spec (Rpm m) n) y) =
-          QuantumComp.pure (spec := mixSpec X Z S M' m) y := rfl
+          (QuantumComp.pure (spec := spec Rpm n) y) =
+          QuantumComp.pure (spec := mixSpec X Z S M') y := rfl
       rw [hcma, QuantumRuntime.run_pure, QuantumRuntime.run_pure]
       by_cases hp : p = ⟨C, y⟩
       · subst hp
@@ -1738,8 +1738,8 @@ private theorem run_compileMixAux_fnMixR (t : (Z → X) × (X → Z) × (X → Z
   | primBind C o next ih =>
       rcases o with ⟨Ω, nextO, ins⟩
       have hcma : compileMixAux (S := S) (M' := M') π signBlock
-          (QuantumComp.primBind (L := LocalSig.instruments) (spec := spec (Rpm m) n) ⟨Ω, nextO, ins⟩ next) =
-          QuantumComp.primBind (L := LocalSig.instruments) (spec := mixSpec X Z S M' m) ⟨Ω, nextO, ins⟩
+          (QuantumComp.primBind (L := LocalSig.instruments) (spec := spec Rpm n) ⟨Ω, nextO, ins⟩ next) =
+          QuantumComp.primBind (L := LocalSig.instruments) (spec := mixSpec X Z S M') ⟨Ω, nextO, ins⟩
             fun ω ↦ compileMixAux (S := S) (M' := M') π signBlock (next ω) := rfl
       rw [hcma, QuantumRuntime.run_primBind]
       erw [QuantumRuntime.run_primBind]
@@ -1747,7 +1747,7 @@ private theorem run_compileMixAux_fnMixR (t : (Z → X) × (X → Z) × (X → Z
       let P1 := ins.frame (ClsReg X Z S M')
       let K1 : ∀ ω : Ω, DSubInstrument (nextO ω × ClsReg X Z S M') (Σ u, Y u)
           (fun q ↦ q.1 × ClsReg X Z S M') := fun ω ↦
-        (fnMixR (m := m) t m₀).run .instruments (compileMixAux π signBlock (next ω))
+        (fnMixR t m₀).run .instruments (compileMixAux π signBlock (next ω))
       let P2 := ins.frame Rorig.D.carrier
       let K2 : ∀ ω : Ω, DSubInstrument (nextO ω × Rorig.D.carrier) (Σ u, Y u)
           (fun q ↦ q.1 × Rorig.D.carrier) := fun ω ↦
@@ -1773,17 +1773,18 @@ private theorem run_compileMixAux_fnMixR (t : (Z → X) × (X → Z) × (X → Z
       exact tsum_congr hcongr
   | queryBind C port E ℓ next ih =>
       cases port with
-      | direct d =>
-          have hrunL : (fnMixR (m := m) t m₀).run .instruments
+      | direct batch =>
+          obtain ⟨m, d⟩ := batch
+          have hrunL : (fnMixR t m₀).run .instruments
               (compileMixAux (S := S) (M' := M') π signBlock
-                (QuantumComp.queryBind (spec := spec (Rpm m) n) (.direct d) E ℓ next)) =
-              ((fnMixR (m := m) t m₀).run .instruments (layerBlock S M' π d E ℓ)).bind fun q ↦
+                (QuantumComp.queryBind (spec := spec Rpm n) (.direct ⟨m, d⟩) E ℓ next)) =
+              ((fnMixR t m₀).run .instruments (layerBlock S M' π d E ℓ)).bind fun q ↦
                 match q with
                 | ⟨_, ⟨hEq, _⟩⟩ => by
                     subst hEq
-                    exact (fnMixR (m := m) t m₀).run .instruments
+                    exact (fnMixR t m₀).run .instruments
                       (compileMixAux (S := S) (M' := M') π signBlock (next ())) :=
-            (QuantumRuntime.run_bind (fnMixR (m := m) t m₀) .instruments
+            (QuantumRuntime.run_bind (fnMixR t m₀) .instruments
               (layerBlock S M' π d E ℓ) _).trans
               (congrArg _ (funext fun ⟨_, ⟨hEq, _⟩⟩ ↦ by subst hEq; rfl))
           rw [hrunL, QuantumRuntime.run_queryBind, DSubInstrument.branch_bind_apply]
@@ -1799,16 +1800,16 @@ private theorem run_compileMixAux_fnMixR (t : (Z → X) × (X → Z) × (X → Z
           rw [hnext.2, hmid.2]
           rfl
       | sign u r =>
-          have hrunL : (fnMixR (m := m) t m₀).run .instruments
+          have hrunL : (fnMixR t m₀).run .instruments
               (compileMixAux (S := S) (M' := M') π signBlock
-                (QuantumComp.queryBind (spec := spec (Rpm m) n) (.sign u r) E ℓ next)) =
-              ((fnMixR (m := m) t m₀).run .instruments (frameBlock (signBlock u r) E ℓ)).bind fun q ↦
+                (QuantumComp.queryBind (spec := spec Rpm n) (.sign u r) E ℓ next)) =
+              ((fnMixR t m₀).run .instruments (frameBlock (signBlock u r) E ℓ)).bind fun q ↦
                 match q with
                 | ⟨_, ⟨hEq, ans⟩⟩ => by
                     subst hEq
-                    exact (fnMixR (m := m) t m₀).run .instruments
+                    exact (fnMixR t m₀).run .instruments
                       (compileMixAux (S := S) (M' := M') π signBlock (next ans)) :=
-            (QuantumRuntime.run_bind (fnMixR (m := m) t m₀) .instruments
+            (QuantumRuntime.run_bind (fnMixR t m₀) .instruments
               (frameBlock (signBlock u r) E ℓ) _).trans
               (congrArg _ (funext fun ⟨_, ⟨hEq, _⟩⟩ ↦ by subst hEq; rfl))
           rw [hrunL, QuantumRuntime.run_queryBind, DSubInstrument.branch_bind_apply]
@@ -1834,41 +1835,41 @@ private theorem run_compileMixAux_fnMixR (t : (Z → X) × (X → Z) × (X → Z
 `spongeViewInv (spongePerm t π)` and signing oracle `sign`. -/
 theorem evalDistMap_compileMix_fnMixR (t : (Z → X) × (X → Z) × (X → Z)) (m₀ : Finset S × M')
     (π : Equiv.Perm (X × Z)) (sign : Fin n → Req → QuantumGame.Resp)
-    (signBlock : Fin n → Req → QComp (mixSpec X Z S M' m) U U QuantumGame.Resp)
-    (hsign : ∀ u r, DetOn (m := m) t m₀ (signBlock u r) (sign u r))
-    {α : Type} (x : QComp (spec (Rpm m) n) U U α) (ρ : SubState U)
+    (signBlock : Fin n → Req → QComp (mixSpec X Z S M') U U QuantumGame.Resp)
+    (hsign : ∀ u r, DetOn t m₀ (signBlock u r) (sign u r))
+    {α : Type} (x : QComp (spec Rpm n) U U α) (ρ : SubState U)
     {γ : Type*} [MeasurableSpace γ] (f : (Σ u, QuantumComp₂.Leaf U α u) → γ) :
-    (fnMixR (m := m) t m₀).evalDistMap .instruments (compileMix π signBlock x) ρ f =
-      (runtimeOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π)))) sign).evalDistMap
+    (fnMixR t m₀).evalDistMap .instruments (compileMix π signBlock x) ρ f =
+      (runtimeOf (unitaryOracle (rpmPAct (spongeViewInv (spongePerm t π)))) sign).evalDistMap
         .instruments x ρ f := by
-  have hinit : DiagConsistent t (ρ.matrix ⊗ₖ (fnMixR (m := m) t m₀).init.matrix) := by
+  have hinit : DiagConsistent t (ρ.matrix ⊗ₖ (fnMixR t m₀).init.matrix) := by
     dsimp only [fnMixR]
     rw [SubState.matrix_basis]
     exact diagConsistent_kronecker_single t ρ.matrix (hwEmpty X Z, m₀)
       (by simp [Consistent, overwrite, hwEmpty])
-  have hptr : ptraceCls (ρ.matrix ⊗ₖ (fnMixR (m := m) t m₀).init.matrix) =
-      ρ.matrix ⊗ₖ (runtimeOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π)))) sign).init.matrix := by
+  have hptr : ptraceCls (ρ.matrix ⊗ₖ (fnMixR t m₀).init.matrix) =
+      ρ.matrix ⊗ₖ (runtimeOf (unitaryOracle (rpmPAct (spongeViewInv (spongePerm t π)))) sign).init.matrix := by
     dsimp only [fnMixR, runtimeOf, unitaryOracle]
     rw [SubState.matrix_basis, SubState.matrix_basis]
     exact ptraceCls_kronecker_single ρ.matrix (hwEmpty X Z, m₀)
   refine Measure.ext fun E hE ↦ ?_
-  rw [QuantumRuntime.evalDistMap_apply (fnMixR (m := m) t m₀) .instruments
+  rw [QuantumRuntime.evalDistMap_apply (fnMixR t m₀) .instruments
       (compileMix π signBlock x) ρ f hE,
     QuantumRuntime.evalDistMap_apply
-      (runtimeOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π)))) sign) .instruments
+      (runtimeOf (unitaryOracle (rpmPAct (spongeViewInv (spongePerm t π)))) sign) .instruments
       x ρ f hE]
   refine tsum_congr fun p ↦ ?_
   have htr := congrArg Matrix.trace
     (run_compileMixAux_fnMixR t m₀ π sign signBlock hsign x _ hinit p).2
   rw [trace_ptraceCls, hptr] at htr
-  have hjp1 : ((fnMixR (m := m) t m₀).jointPost .instruments
+  have hjp1 : ((fnMixR t m₀).jointPost .instruments
       (compileMix π signBlock x) ρ p).matrix =
-      ((fnMixR (m := m) t m₀).run .instruments (compileMixAux π signBlock x)).branch p
-        (ρ.matrix ⊗ₖ (fnMixR (m := m) t m₀).init.matrix) := rfl
-  have hjp2 : ((runtimeOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π)))) sign).jointPost
+      ((fnMixR t m₀).run .instruments (compileMixAux π signBlock x)).branch p
+        (ρ.matrix ⊗ₖ (fnMixR t m₀).init.matrix) := rfl
+  have hjp2 : ((runtimeOf (unitaryOracle (rpmPAct (spongeViewInv (spongePerm t π)))) sign).jointPost
       .instruments x ρ p).matrix =
-      ((runtimeOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π)))) sign).run .instruments x).branch p
-        (ρ.matrix ⊗ₖ (runtimeOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π)))) sign).init.matrix) := rfl
+      ((runtimeOf (unitaryOracle (rpmPAct (spongeViewInv (spongePerm t π)))) sign).run .instruments x).branch p
+        (ρ.matrix ⊗ₖ (runtimeOf (unitaryOracle (rpmPAct (spongeViewInv (spongePerm t π)))) sign).init.matrix) := rfl
   rw [hjp1, hjp2, htr]
   rfl
 
@@ -1877,24 +1878,24 @@ deterministic classical post-processor `post` (returning `g a`) on `fnMixR t m�
 same law as running `x` against `spongePerm t π` and `sign` and mapping outputs through `g`. -/
 theorem evalDistMap_pre_compileMix_post_fnMixR (t : (Z → X) × (X → Z) × (X → Z))
     (m₀ : Finset S × M') (π : Equiv.Perm (X × Z)) (sign : Fin n → Req → QuantumGame.Resp)
-    (signBlock : Fin n → Req → QComp (mixSpec X Z S M' m) U U QuantumGame.Resp)
-    (hsign : ∀ u r, DetOn (m := m) t m₀ (signBlock u r) (sign u r))
-    (pre : QComp (mixSpec X Z S M' m) U U Unit) (hpre : DetOn (m := m) t m₀ pre ())
-    {α β : Type} (x : QComp (spec (Rpm m) n) U U α)
-    (post : α → QComp (mixSpec X Z S M' m) U U β) (g : α → β)
-    (hpost : ∀ a, DetOn (m := m) t m₀ (post a) (g a))
+    (signBlock : Fin n → Req → QComp (mixSpec X Z S M') U U QuantumGame.Resp)
+    (hsign : ∀ u r, DetOn t m₀ (signBlock u r) (sign u r))
+    (pre : QComp (mixSpec X Z S M') U U Unit) (hpre : DetOn t m₀ pre ())
+    {α β : Type} (x : QComp (spec Rpm n) U U α)
+    (post : α → QComp (mixSpec X Z S M') U U β) (g : α → β)
+    (hpost : ∀ a, DetOn t m₀ (post a) (g a))
     (ρ : SubState U) {γ : Type*} [MeasurableSpace γ] (f : β → γ) :
-    (fnMixR (m := m) t m₀).evalDistMap .instruments
+    (fnMixR t m₀).evalDistMap .instruments
         (pre.bind fun _ ↦ (compileMix π signBlock x).bind post) ρ
         (fun p ↦ f p.2.2) =
-      (runtimeOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π)))) sign).evalDistMap
+      (runtimeOf (unitaryOracle (rpmPAct (spongeViewInv (spongePerm t π)))) sign).evalDistMap
         .instruments x ρ (fun p ↦ f (g p.2.2)) := by
   have hρ_eq : ρ.matrix = ρ.matrix () () • Matrix.single () () 1 := by
     ext ⟨⟩ ⟨⟩
     simp only [Matrix.smul_apply, Matrix.single_apply, smul_eq_mul, and_self, ↓reduceIte, mul_one]
   have hpre' : ∃ b₁ : ClsReg X Z S M', Consistent b₁.1 t ∧
-      ((fnMixR (m := m) t m₀).run .instruments pre).branch ⟨U, ⟨rfl, ()⟩⟩
-        (ρ.matrix ⊗ₖ (fnMixR (m := m) t m₀).init.matrix) =
+      ((fnMixR t m₀).run .instruments pre).branch ⟨U, ⟨rfl, ()⟩⟩
+        (ρ.matrix ⊗ₖ (fnMixR t m₀).init.matrix) =
       ρ.matrix ⊗ₖ Matrix.single b₁ b₁ 1 := by
     obtain ⟨b₁, hb₁, hdet⟩ := hpre (hwEmpty X Z, m₀) (by simp [Consistent, overwrite, hwEmpty])
     refine ⟨b₁, hb₁, ?_⟩
@@ -1909,11 +1910,11 @@ theorem evalDistMap_pre_compileMix_post_fnMixR (t : (Z → X) × (X → Z) × (X
     rw [h1, hdet ()]
     simp only [↓reduceIte, ← h2, ← smul_kronecker]
   obtain ⟨b₁, hb₁, hpre_b⟩ := hpre'
-  set Rorig := runtimeOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π)))) sign
+  set Rorig := runtimeOf (unitaryOracle (rpmPAct (spongeViewInv (spongePerm t π)))) sign
   have hmid (a : α) :
-      DiagConsistent t (((fnMixR (m := m) t m₀).run .instruments (compileMix π signBlock x)).branch
+      DiagConsistent t (((fnMixR t m₀).run .instruments (compileMix π signBlock x)).branch
         ⟨U, ⟨rfl, a⟩⟩ (ρ.matrix ⊗ₖ Matrix.single b₁ b₁ 1)) ∧
-      ptraceCls (((fnMixR (m := m) t m₀).run .instruments (compileMix π signBlock x)).branch
+      ptraceCls (((fnMixR t m₀).run .instruments (compileMix π signBlock x)).branch
         ⟨U, ⟨rfl, a⟩⟩ (ρ.matrix ⊗ₖ Matrix.single b₁ b₁ 1)) =
       (Rorig.run .instruments x).branch ⟨U, ⟨rfl, a⟩⟩ (ρ.matrix ⊗ₖ Rorig.init.matrix) := by
     have h := run_compileMixAux_fnMixR t m₀ π sign signBlock hsign x
@@ -1923,10 +1924,10 @@ theorem evalDistMap_pre_compileMix_post_fnMixR (t : (Z → X) × (X → Z) × (X
     exact h
   have hpost_tr (a : α) (M : Matrix (U × ClsReg X Z S M') (U × ClsReg X Z S M') ℂ)
       (hM : DiagConsistent t M) (b : β) :
-      (((fnMixR (m := m) t m₀).run .instruments (post a)).branch ⟨U, ⟨rfl, b⟩⟩ M).trace =
+      (((fnMixR t m₀).run .instruments (post a)).branch ⟨U, ⟨rfl, b⟩⟩ M).trace =
         if b = g a then M.trace else 0 :=
     trace_diagConsistent_of_single
-      (((fnMixR (m := m) t m₀).run .instruments (post a)).branch ⟨U, ⟨rfl, b⟩⟩)
+      (((fnMixR t m₀).run .instruments (post a)).branch ⟨U, ⟨rfl, b⟩⟩)
       (fun c hc ↦ by
         obtain ⟨c', _, hdet⟩ := hpost a c hc
         exact ⟨c', hdet b⟩)
@@ -1942,7 +1943,7 @@ theorem evalDistMap_pre_compileMix_post_fnMixR (t : (Z → X) × (X → Z) × (X
       left_inv := fun _ ↦ rfl
       right_inv := fun ⟨_, ⟨hEq, _⟩⟩ ↦ by subst hEq; rfl }
   have htr_all (b : β) :
-      ENNReal.ofReal (((fnMixR (m := m) t m₀).jointPost .instruments
+      ENNReal.ofReal (((fnMixR t m₀).jointPost .instruments
         (pre.bind fun _ ↦ (compileMix π signBlock x).bind post) ρ ⟨U, ⟨rfl, b⟩⟩).matrix.trace).re =
       ∑' a : α, if b = g a then
         ENNReal.ofReal ((Rorig.jointPost .instruments x ρ ⟨U, ⟨rfl, a⟩⟩).matrix.trace).re
@@ -1956,12 +1957,12 @@ theorem evalDistMap_pre_compileMix_post_fnMixR (t : (Z → X) × (X → Z) × (X
     dsimp only
     erw [run_qcomp_bind]
     rw [DSubInstrument.branch_bind_apply]
-    let Pmid := (fnMixR (m := m) t m₀).run .instruments (compileMix π signBlock x)
+    let Pmid := (fnMixR t m₀).run .instruments (compileMix π signBlock x)
     let Kpost : ∀ p : Σ u, QuantumComp₂.Leaf U α u,
         DSubInstrument (p.1 × ClsReg X Z S M') (Σ u, QuantumComp₂.Leaf U β u)
           (fun q ↦ q.1 × ClsReg X Z S M') :=
       fun p ↦ match p with
-        | ⟨_, ⟨hEq, a⟩⟩ => by subst hEq; exact (fnMixR (m := m) t m₀).run .instruments (post a)
+        | ⟨_, ⟨hEq, a⟩⟩ => by subst hEq; exact (fnMixR t m₀).run .instruments (post a)
     have hρb1_pos : (ρ.matrix ⊗ₖ Matrix.single b₁ b₁ (1 : ℂ)).PosSemidef := by
       have h := (ρ.prod (SubState.basis b₁)).posSemidef
       simpa only [SubState.matrix_prod, SubState.matrix_basis] using h
@@ -1985,18 +1986,18 @@ theorem evalDistMap_pre_compileMix_post_fnMixR (t : (Z → X) × (X → Z) × (X
       rw [h]; rfl
     · simp [hbg]
   refine Measure.ext fun E hE ↦ ?_
-  rw [QuantumRuntime.evalDistMap_apply (fnMixR (m := m) t m₀) .instruments
+  rw [QuantumRuntime.evalDistMap_apply (fnMixR t m₀) .instruments
       (pre.bind fun _ ↦ (compileMix π signBlock x).bind post) ρ (fun p ↦ f p.2.2) hE,
     QuantumRuntime.evalDistMap_apply Rorig .instruments x ρ (fun p ↦ f (g p.2.2)) hE]
   rw [← eβ.tsum_eq, ← eα.tsum_eq]
-  have hL : (∑' b : β, ENNReal.ofReal (((fnMixR (m := m) t m₀).jointPost .instruments
+  have hL : (∑' b : β, ENNReal.ofReal (((fnMixR t m₀).jointPost .instruments
         (pre.bind fun _ ↦ (compileMix π signBlock x).bind post) ρ (eβ b)).matrix.trace).re *
         E.indicator 1 (f (eβ b).2.2)) =
       ∑' b : β, ∑' a : α, (if b = g a then
         ENNReal.ofReal ((Rorig.jointPost .instruments x ρ ⟨U, ⟨rfl, a⟩⟩).matrix.trace).re else 0) *
         E.indicator 1 (f b) := by
     refine tsum_congr fun b ↦ ?_
-    change ENNReal.ofReal (((fnMixR (m := m) t m₀).jointPost .instruments
+    change ENNReal.ofReal (((fnMixR t m₀).jointPost .instruments
         (pre.bind fun _ ↦ (compileMix π signBlock x).bind post) ρ ⟨U, ⟨rfl, b⟩⟩).matrix.trace).re *
         E.indicator 1 (f b) = _
     rw [htr_all b, ENNReal.tsum_mul_right]
@@ -2084,22 +2085,22 @@ private theorem lift_diagConsistentLabel {A B : Type} [Fintype A] [DecidableEq A
 private theorem label_compileMixAux_logSigns_fnMixR (t : (Z → X) × (X → Z) × (X → Z))
     (m₀ : Finset S × M') (π : Equiv.Perm (X × Z)) (sign : Fin n → Req → QuantumGame.Resp)
     (Δ : Fin n → Req → QuantumGame.Resp → Finset S)
-    (signBlock : Fin n → Req → QComp (mixSpec X Z S M' m) U U QuantumGame.Resp)
-    (hsign : ∀ u r, DetOnLabel (m := m) t m₀ (signBlock u r) (sign u r) (Δ u r (sign u r)))
-    {B : QReg} {α : Type} {C : QReg} (x : QComp (spec (Rpm m) n) C B α) (T₀ : Finset S)
+    (signBlock : Fin n → Req → QComp (mixSpec X Z S M') U U QuantumGame.Resp)
+    (hsign : ∀ u r, DetOnLabel t m₀ (signBlock u r) (sign u r) (Δ u r (sign u r)))
+    {B : QReg} {α : Type} {C : QReg} (x : QComp (spec Rpm n) C B α) (T₀ : Finset S)
     (log : Log n) (ρ : Matrix (C × ClsReg X Z S M') (C × ClsReg X Z S M') ℂ)
     (hρ : DiagConsistentLabel t (T₀ ∪ labelOfLog Δ log) ρ)
     (o : α × Log n) :
     DiagConsistentLabel t (T₀ ∪ labelOfLog Δ o.2)
-      (((fnMixR (m := m) t m₀).run .instruments
+      (((fnMixR t m₀).run .instruments
         (compileMixAux (S := S) (M' := M') π signBlock (logSigns logLeaf x log))).branch
           ⟨B, ⟨rfl, o⟩⟩ ρ) := by
   induction x using QuantumComp.inductionOn generalizing log with
   | pure C l =>
       rcases l with ⟨hEq, a⟩; subst hEq
       have hc : compileMixAux (S := S) (M' := M') π signBlock
-          (logSigns logLeaf (QuantumComp.pure (spec := spec (Rpm m) n) ⟨rfl, a⟩) log) =
-          QuantumComp.pure (spec := mixSpec X Z S M' m) (⟨rfl, (a, log)⟩ : QuantumComp₂.Leaf C (α × Log n) C) := rfl
+          (logSigns logLeaf (QuantumComp.pure (spec := spec Rpm n) ⟨rfl, a⟩) log) =
+          QuantumComp.pure (spec := mixSpec X Z S M') (⟨rfl, (a, log)⟩ : QuantumComp₂.Leaf C (α × Log n) C) := rfl
       rw [hc, QuantumRuntime.run_pure]
       by_cases hp : (⟨C, ⟨rfl, o⟩⟩ : Σ u, QuantumComp₂.Leaf C (α × Log n) u) = ⟨C, ⟨rfl, (a, log)⟩⟩
       · have ho : o = (a, log) := by cases hp; rfl
@@ -2111,19 +2112,19 @@ private theorem label_compileMixAux_logSigns_fnMixR (t : (Z → X) × (X → Z) 
   | primBind C o' next ih =>
       rcases o' with ⟨Ω, nextO, ins⟩
       have hc : compileMixAux (S := S) (M' := M') π signBlock
-          (logSigns logLeaf (QuantumComp.primBind (L := LocalSig.instruments) (spec := spec (Rpm m) n)
+          (logSigns logLeaf (QuantumComp.primBind (L := LocalSig.instruments) (spec := spec Rpm n)
             ⟨Ω, nextO, ins⟩ next) log) =
-          QuantumComp.primBind (L := LocalSig.instruments) (spec := mixSpec X Z S M' m) ⟨Ω, nextO, ins⟩
+          QuantumComp.primBind (L := LocalSig.instruments) (spec := mixSpec X Z S M') ⟨Ω, nextO, ins⟩
             fun ω ↦ compileMixAux (S := S) (M' := M') π signBlock (logSigns logLeaf (next ω) log) := rfl
       rw [hc]
       erw [QuantumRuntime.run_primBind, DSubInstrument.branch_bind_apply]
       dsimp only [LocalSig.Interp.instruments]
       have hsum : Summable fun ω : Ω ↦
-          (((fnMixR (m := m) t m₀).run .instruments
+          (((fnMixR t m₀).run .instruments
             (compileMixAux π signBlock (logSigns logLeaf (next ω) log))).branch ⟨B, ⟨rfl, o⟩⟩)
             ((ins.frame (ClsReg X Z S M')).branch ω ρ) :=
         ((ins.frame (ClsReg X Z S M')).isCPTNIFamily.comp_eval
-          (fun ω ↦ ((fnMixR (m := m) t m₀).run .instruments
+          (fun ω ↦ ((fnMixR t m₀).run .instruments
             (compileMixAux π signBlock (logSigns logLeaf (next ω) log))).isCPTNIFamily) _).summable_apply ρ
       refine diagConsistentLabel_tsum t _ _ hsum fun ω ↦ ih ω log _ ?_
       exact lift_diagConsistentLabel ((ins.frame (ClsReg X Z S M')).branch ω)
@@ -2154,17 +2155,18 @@ private theorem label_compileMixAux_logSigns_fnMixR (t : (Z → X) × (X → Z) 
         ρ hρ
   | queryBind C port E ℓ next ih =>
       cases port with
-      | direct d =>
-          have hrun : (fnMixR (m := m) t m₀).run .instruments
+      | direct batch =>
+          obtain ⟨m, d⟩ := batch
+          have hrun : (fnMixR t m₀).run .instruments
               (compileMixAux (S := S) (M' := M') π signBlock
-                (logSigns logLeaf (QuantumComp.queryBind (spec := spec (Rpm m) n) (.direct d) E ℓ next) log)) =
-              ((fnMixR (m := m) t m₀).run .instruments (layerBlock S M' π d E ℓ)).bind fun q ↦
+                (logSigns logLeaf (QuantumComp.queryBind (spec := spec Rpm n) (.direct ⟨m, d⟩) E ℓ next) log)) =
+              ((fnMixR t m₀).run .instruments (layerBlock S M' π d E ℓ)).bind fun q ↦
                 match q with
                 | ⟨_, ⟨hEq, _⟩⟩ => by
                     subst hEq
-                    exact (fnMixR (m := m) t m₀).run .instruments
+                    exact (fnMixR t m₀).run .instruments
                       (compileMixAux π signBlock (logSigns logLeaf (next ()) log)) :=
-            (QuantumRuntime.run_bind (fnMixR (m := m) t m₀) .instruments
+            (QuantumRuntime.run_bind (fnMixR t m₀) .instruments
               (layerBlock S M' π d E ℓ) _).trans
               (congrArg _ (funext fun ⟨_, ⟨hEq, _⟩⟩ ↦ by subst hEq; rfl))
           rw [hrun, DSubInstrument.branch_bind_apply]
@@ -2175,31 +2177,31 @@ private theorem label_compileMixAux_logSigns_fnMixR (t : (Z → X) × (X → Z) 
             fun q hq ↦ absurd (huniq q) hq]
           refine ih () log _ ?_
           exact lift_diagConsistentLabel
-            (((fnMixR (m := m) t m₀).run .instruments (layerBlock S M' π d E ℓ)).branch
+            (((fnMixR t m₀).run .instruments (layerBlock S M' π d E ℓ)).branch
               ⟨QReg.of (reg m (rpmReg (X × Z)) d × E), ⟨rfl, ()⟩⟩)
             (fun M b hb hlab ↦ by
               rw [layerBlock_on_single t m₀ π d E ℓ M b hb, ← hlab]
               exact diagConsistentLabel_kronecker_single t _ b hb)
             ρ hρ
       | sign u r =>
-          have hrun : (fnMixR (m := m) t m₀).run .instruments
+          have hrun : (fnMixR t m₀).run .instruments
               (compileMixAux (S := S) (M' := M') π signBlock
-                (logSigns logLeaf (QuantumComp.queryBind (spec := spec (Rpm m) n) (.sign u r) E ℓ next) log)) =
-              ((fnMixR (m := m) t m₀).run .instruments (frameBlock (signBlock u r) E ℓ)).bind fun q ↦
+                (logSigns logLeaf (QuantumComp.queryBind (spec := spec Rpm n) (.sign u r) E ℓ next) log)) =
+              ((fnMixR t m₀).run .instruments (frameBlock (signBlock u r) E ℓ)).bind fun q ↦
                 match q with
                 | ⟨_, ⟨hEq, a⟩⟩ => by
                     subst hEq
-                    exact (fnMixR (m := m) t m₀).run .instruments
+                    exact (fnMixR t m₀).run .instruments
                       (compileMixAux π signBlock (logSigns logLeaf (next a) (log ++ [((u, r), a)]))) :=
-            (QuantumRuntime.run_bind (fnMixR (m := m) t m₀) .instruments
+            (QuantumRuntime.run_bind (fnMixR t m₀) .instruments
               (frameBlock (signBlock u r) E ℓ) _).trans
               (congrArg _ (funext fun ⟨_, ⟨hEq, _⟩⟩ ↦ by subst hEq; rfl))
           rw [hrun, DSubInstrument.branch_bind_apply]
           have hmid_zero (a : QuantumGame.Resp) (hne : a ≠ sign u r) :
-              (((fnMixR (m := m) t m₀).run .instruments (frameBlock (signBlock u r) E ℓ)).branch
+              (((fnMixR t m₀).run .instruments (frameBlock (signBlock u r) E ℓ)).branch
                 ⟨QReg.of (U × E), ⟨rfl, a⟩⟩) ρ = 0 :=
             lift_diagConsistent_zero
-              (((fnMixR (m := m) t m₀).run .instruments (frameBlock (signBlock u r) E ℓ)).branch
+              (((fnMixR t m₀).run .instruments (frameBlock (signBlock u r) E ℓ)).branch
                 ⟨QReg.of (U × E), ⟨rfl, a⟩⟩)
               (fun M b hb ↦ by
                 obtain ⟨_, _, hfb⟩ := frameBlock_detOn_on_single t m₀ (hsign u r).toDetOn E ℓ M b hb
@@ -2209,11 +2211,11 @@ private theorem label_compileMixAux_logSigns_fnMixR (t : (Z → X) × (X → Z) 
           · refine ih (sign u r) (log ++ [((u, r), sign u r)]) _ ?_
             rw [labelOfLog_append, ← Finset.union_assoc]
             exact lift_diagConsistentLabel
-              (((fnMixR (m := m) t m₀).run .instruments (frameBlock (signBlock u r) E ℓ)).branch
+              (((fnMixR t m₀).run .instruments (frameBlock (signBlock u r) E ℓ)).branch
                 ⟨QReg.of (U × E), ⟨rfl, sign u r⟩⟩)
               (fun M b hb hlab ↦ by
                 obtain ⟨b', hb', hlab', hdet⟩ := hsign u r b hb
-                have hfb : ((fnMixR (m := m) t m₀).run .instruments (frameBlock (signBlock u r) E ℓ)).branch
+                have hfb : ((fnMixR t m₀).run .instruments (frameBlock (signBlock u r) E ℓ)).branch
                     ⟨QReg.of (U × E), ⟨rfl, sign u r⟩⟩ (M ⊗ₖ Matrix.single b b 1) =
                     ((SubInstrument.relabel ℓ).branch () M) ⊗ₖ Matrix.single b' b' 1 := by
                   ext ⟨⟨u₁, e₁⟩, b₁⟩ ⟨⟨u₂, e₂⟩, b₂⟩
@@ -2247,20 +2249,20 @@ on `fnMixR t m₀` yields the exact law of `(o, m₀.1 ∪ labelOfLog Δ o.2)` u
 theorem evalDistMap_pre_compileMix_logged_readRec_fnMixR (t : (Z → X) × (X → Z) × (X → Z))
     (m₀ : Finset S × M') (π : Equiv.Perm (X × Z)) (sign : Fin n → Req → QuantumGame.Resp)
     (Δ : Fin n → Req → QuantumGame.Resp → Finset S)
-    (signBlock : Fin n → Req → QComp (mixSpec X Z S M' m) U U QuantumGame.Resp)
-    (hsign : ∀ u r, DetOnLabel (m := m) t m₀ (signBlock u r) (sign u r) (Δ u r (sign u r)))
-    (pre : QComp (mixSpec X Z S M' m) U U Unit) (hpre : DetOnLabel (m := m) t m₀ pre () ∅)
-    {α : Type} (x : QComp (spec (Rpm m) n) U U α) (ρ : SubState U)
+    (signBlock : Fin n → Req → QComp (mixSpec X Z S M') U U QuantumGame.Resp)
+    (hsign : ∀ u r, DetOnLabel t m₀ (signBlock u r) (sign u r) (Δ u r (sign u r)))
+    (pre : QComp (mixSpec X Z S M') U U Unit) (hpre : DetOnLabel t m₀ pre () ∅)
+    {α : Type} (x : QComp (spec Rpm n) U U α) (ρ : SubState U)
     {γ : Type*} [MeasurableSpace γ] (f : (α × Log n) × Finset S → γ) :
-    (fnMixR (m := m) t m₀).evalDistMap .instruments
+    (fnMixR t m₀).evalDistMap .instruments
         (pre.bind fun _ ↦ (compileMix (S := S) (M' := M') π signBlock (logged x)).bind fun o ↦
           mixReadRec.bind fun opened ↦ IFreeM.pure ⟨rfl, (o, opened)⟩)
         ρ (fun p ↦ f p.2.2) =
-      (runtimeOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π)))) sign).evalDistMap
+      (runtimeOf (unitaryOracle (rpmPAct (spongeViewInv (spongePerm t π)))) sign).evalDistMap
         .instruments (logged x) ρ (fun p ↦ f (p.2.2, m₀.1 ∪ labelOfLog Δ p.2.2.2)) := by
   have hpre' : ∃ b₁ : ClsReg X Z S M', Consistent b₁.1 t ∧ b₁.2.1 = m₀.1 ∧
-      ((fnMixR (m := m) t m₀).run .instruments pre).branch ⟨U, ⟨rfl, ()⟩⟩
-        (ρ.matrix ⊗ₖ (fnMixR (m := m) t m₀).init.matrix) =
+      ((fnMixR t m₀).run .instruments pre).branch ⟨U, ⟨rfl, ()⟩⟩
+        (ρ.matrix ⊗ₖ (fnMixR t m₀).init.matrix) =
       ρ.matrix ⊗ₖ Matrix.single b₁ b₁ 1 := by
     obtain ⟨b₁, hb₁, hlab₁, hdet⟩ := hpre (hwEmpty X Z, m₀) (by simp [Consistent, overwrite, hwEmpty])
     refine ⟨b₁, hb₁, by simpa using hlab₁, ?_⟩
@@ -2281,14 +2283,14 @@ theorem evalDistMap_pre_compileMix_logged_readRec_fnMixR (t : (Z → X) × (X �
     rw [h1, hdet ()]
     simp only [↓reduceIte, ← h2, ← smul_kronecker]
   obtain ⟨b₁, hb₁, hlab₁, hpre_b⟩ := hpre'
-  set Rorig := runtimeOf (unitaryOracle (rpmPAct m (spongeViewInv (spongePerm t π)))) sign
-  let post : (α × Log n) → QComp (mixSpec X Z S M' m) U U ((α × Log n) × Finset S) :=
+  set Rorig := runtimeOf (unitaryOracle (rpmPAct (spongeViewInv (spongePerm t π)))) sign
+  let post : (α × Log n) → QComp (mixSpec X Z S M') U U ((α × Log n) × Finset S) :=
     fun o ↦ mixReadRec.bind fun opened ↦ IFreeM.pure ⟨rfl, (o, opened)⟩
   have hmid (o : α × Log n) :
       DiagConsistentLabel t (m₀.1 ∪ labelOfLog Δ o.2)
-        (((fnMixR (m := m) t m₀).run .instruments (compileMix π signBlock (logged x))).branch
+        (((fnMixR t m₀).run .instruments (compileMix π signBlock (logged x))).branch
           ⟨U, ⟨rfl, o⟩⟩ (ρ.matrix ⊗ₖ Matrix.single b₁ b₁ 1)) ∧
-      ptraceCls (((fnMixR (m := m) t m₀).run .instruments (compileMix π signBlock (logged x))).branch
+      ptraceCls (((fnMixR t m₀).run .instruments (compileMix π signBlock (logged x))).branch
         ⟨U, ⟨rfl, o⟩⟩ (ρ.matrix ⊗ₖ Matrix.single b₁ b₁ 1)) =
       (Rorig.run .instruments (logged x)).branch ⟨U, ⟨rfl, o⟩⟩ (ρ.matrix ⊗ₖ Rorig.init.matrix) := by
     have h1 := label_compileMixAux_logSigns_fnMixR t m₀ π sign Δ signBlock hsign x m₀.1 []
@@ -2303,7 +2305,7 @@ theorem evalDistMap_pre_compileMix_logged_readRec_fnMixR (t : (Z → X) × (X �
     exact ⟨h1, h2.2⟩
   have hpost_tr (o : α × Log n) (M : Matrix (U × ClsReg X Z S M') (U × ClsReg X Z S M') ℂ)
       (hM : DiagConsistentLabel t (m₀.1 ∪ labelOfLog Δ o.2) M) (q : (α × Log n) × Finset S) :
-      (((fnMixR (m := m) t m₀).run .instruments (post o)).branch ⟨U, ⟨rfl, q⟩⟩ M).trace =
+      (((fnMixR t m₀).run .instruments (post o)).branch ⟨U, ⟨rfl, q⟩⟩ M).trace =
         if q = (o, m₀.1 ∪ labelOfLog Δ o.2) then M.trace else 0 := by
     have hdecomp : M = ∑ b : ClsReg X Z S M',
         if Consistent b.1 t ∧ b.2.1 = m₀.1 ∪ labelOfLog Δ o.2 then
@@ -2328,7 +2330,7 @@ theorem evalDistMap_pre_compileMix_logged_readRec_fnMixR (t : (Z → X) × (X �
         · intro b _ hb; split_ifs <;> simp [hb]
         · intro hm; exact absurd (Finset.mem_univ b₁') hm
     have hsingle (b : ClsReg X Z S M') (hlab : b.2.1 = m₀.1 ∪ labelOfLog Δ o.2) :
-        ((fnMixR (m := m) t m₀).run .instruments (post o)).branch ⟨U, ⟨rfl, q⟩⟩
+        ((fnMixR t m₀).run .instruments (post o)).branch ⟨U, ⟨rfl, q⟩⟩
             (Matrix.single ((), b) ((), b) 1) =
           if q = (o, m₀.1 ∪ labelOfLog Δ o.2) then Matrix.single ((), b) ((), b) 1 else 0 := by
       dsimp only [post]
@@ -2373,7 +2375,7 @@ theorem evalDistMap_pre_compileMix_logged_readRec_fnMixR (t : (Z → X) × (X �
       left_inv := fun _ ↦ rfl
       right_inv := fun ⟨_, ⟨hEq, _⟩⟩ ↦ by subst hEq; rfl }
   have htr_all (q : (α × Log n) × Finset S) :
-      ENNReal.ofReal (((fnMixR (m := m) t m₀).jointPost .instruments
+      ENNReal.ofReal (((fnMixR t m₀).jointPost .instruments
         (pre.bind fun _ ↦ (compileMix π signBlock (logged x)).bind post) ρ ⟨U, ⟨rfl, q⟩⟩).matrix.trace).re =
       ∑' o : α × Log n, if q = (o, m₀.1 ∪ labelOfLog Δ o.2) then
         ENNReal.ofReal ((Rorig.jointPost .instruments (logged x) ρ ⟨U, ⟨rfl, o⟩⟩).matrix.trace).re
@@ -2387,12 +2389,12 @@ theorem evalDistMap_pre_compileMix_logged_readRec_fnMixR (t : (Z → X) × (X �
     dsimp only
     erw [run_qcomp_bind]
     rw [DSubInstrument.branch_bind_apply]
-    let Pmid := (fnMixR (m := m) t m₀).run .instruments (compileMix π signBlock (logged x))
+    let Pmid := (fnMixR t m₀).run .instruments (compileMix π signBlock (logged x))
     let Kpost : ∀ p : Σ u, QuantumComp₂.Leaf U (α × Log n) u,
         DSubInstrument (p.1 × ClsReg X Z S M') (Σ u, QuantumComp₂.Leaf U ((α × Log n) × Finset S) u)
           (fun q' ↦ q'.1 × ClsReg X Z S M') :=
       fun p ↦ match p with
-        | ⟨_, ⟨hEq, o⟩⟩ => by subst hEq; exact (fnMixR (m := m) t m₀).run .instruments (post o)
+        | ⟨_, ⟨hEq, o⟩⟩ => by subst hEq; exact (fnMixR t m₀).run .instruments (post o)
     have hρb1_pos : (ρ.matrix ⊗ₖ Matrix.single b₁ b₁ (1 : ℂ)).PosSemidef := by
       have h := (ρ.prod (SubState.basis b₁)).posSemidef
       simpa only [SubState.matrix_prod, SubState.matrix_basis] using h
@@ -2416,12 +2418,12 @@ theorem evalDistMap_pre_compileMix_logged_readRec_fnMixR (t : (Z → X) × (X �
       rw [h]; rfl
     · simp [hqg]
   refine Measure.ext fun E hE ↦ ?_
-  rw [QuantumRuntime.evalDistMap_apply (fnMixR (m := m) t m₀) .instruments
+  rw [QuantumRuntime.evalDistMap_apply (fnMixR t m₀) .instruments
       (pre.bind fun _ ↦ (compileMix π signBlock (logged x)).bind post) ρ (fun p ↦ f p.2.2) hE,
     QuantumRuntime.evalDistMap_apply Rorig .instruments (logged x) ρ
       (fun p ↦ f (p.2.2, m₀.1 ∪ labelOfLog Δ p.2.2.2)) hE]
   rw [← eβ.tsum_eq, ← eα.tsum_eq]
-  have hL : (∑' q : (α × Log n) × Finset S, ENNReal.ofReal (((fnMixR (m := m) t m₀).jointPost .instruments
+  have hL : (∑' q : (α × Log n) × Finset S, ENNReal.ofReal (((fnMixR t m₀).jointPost .instruments
         (pre.bind fun _ ↦ (compileMix π signBlock (logged x)).bind post) ρ (eβ q)).matrix.trace).re *
         E.indicator 1 (f (eβ q).2.2)) =
       ∑' q : (α × Log n) × Finset S, ∑' o : α × Log n,
@@ -2429,7 +2431,7 @@ theorem evalDistMap_pre_compileMix_logged_readRec_fnMixR (t : (Z → X) × (X �
           ENNReal.ofReal ((Rorig.jointPost .instruments (logged x) ρ ⟨U, ⟨rfl, o⟩⟩).matrix.trace).re else 0) *
         E.indicator 1 (f q) := by
     refine tsum_congr fun q ↦ ?_
-    change ENNReal.ofReal (((fnMixR (m := m) t m₀).jointPost .instruments
+    change ENNReal.ofReal (((fnMixR t m₀).jointPost .instruments
         (pre.bind fun _ ↦ (compileMix π signBlock (logged x)).bind post) ρ ⟨U, ⟨rfl, q⟩⟩).matrix.trace).re *
         E.indicator 1 (f q) = _
     rw [htr_all q, ENNReal.tsum_mul_right]

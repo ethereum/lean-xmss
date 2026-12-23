@@ -124,46 +124,46 @@ variable {S : Type} [Fintype S] [DecidableEq S] {M' : Type} [Fintype M'] [Decida
 
 section weights
 
-theorem mixQMass_eq (P : ℕ) (Hh : Set Z) (Hk Hk' : Set X) :
-    mixQMass S M' P Hh Hk Hk' = fun i σ ↦
-      if mixCls X Z S M' P i then 0 else mixWeight S M' P Hh Hk Hk' i σ := by
+theorem mixQMass_eq (Hh : Set Z) (Hk Hk' : Set X) :
+    mixQMass S M' Hh Hk Hk' = fun i σ ↦
+      if mixCls X Z S M' i then 0 else mixWeight S M' Hh Hk Hk' i σ := by
   funext i σ
   rcases i with i | b
   · exact congrFun (congrFun (spongeMass_eq (S := S) (M' := M') Hh Hk Hk') i) σ
   · rfl
 
-theorem mixQMass_le_mixLaneMass (P : ℕ) (Hh : Set Z) (Hk Hk' : Set X)
-    (i : (mixSpec X Z S M' P).Port) (σ) :
-    mixQMass S M' P Hh Hk Hk' i σ ≤ mixLaneMass S M' P Hh Hk Hk' i σ := by
+theorem mixQMass_le_mixLaneMass (Hh : Set Z) (Hk Hk' : Set X)
+    (i : (mixSpec X Z S M').Port) (σ) :
+    mixQMass S M' Hh Hk Hk' i σ ≤ mixLaneMass S M' Hh Hk Hk' i σ := by
   rcases i with i | b
   · exact le_rfl
-  · exact layerMass_le_sum Hh Hk Hk' b σ
+  · exact layerMass_le_sum Hh Hk Hk' b.2 σ
 
-theorem mixWeight_inl (P : ℕ) (Hh : Set Z) (Hk Hk' : Set X) (i : (recHwSpec X Z S M').Port)
+theorem mixWeight_inl (Hh : Set Z) (Hk Hk' : Set X) (i : (recHwSpec X Z S M').Port)
     (σ : Matrix ((recHwSpec X Z S M').In i × QReg.of (HwReg X Z (Finset S × M')))
       ((recHwSpec X Z S M').In i × QReg.of (HwReg X Z (Finset S × M'))) ℂ) :
-    mixWeight S M' P Hh Hk Hk' (.inl i) σ =
+    mixWeight S M' Hh Hk Hk' (.inl i) σ =
       extWeight (t := recSpec S M') (hiddenMass Hh Hk Hk') i σ :=
   rfl
 
 variable [Nonempty X] [Nonempty Z]
 
 /-- **The Kraus weights of the grouped hybrid**: at most `4` times `mixWeight`. -/
-theorem krausWeight_mix_le {Hh : Set Z} {Hk Hk' : Set X} (P : ℕ) (L : Hw X Z)
-    (m₀ : Finset S × M') (hL : Covers L Hh Hk Hk') (i : (mixSpec X Z S M' P).Port)
-    {σ : Matrix ((mixSpec X Z S M' P).In i × QReg.of (HwReg X Z (Finset S × M')))
-      ((mixSpec X Z S M' P).In i × QReg.of (HwReg X Z (Finset S × M'))) ℂ}
+theorem krausWeight_mix_le {Hh : Set Z} {Hk Hk' : Set X} (L : Hw X Z)
+    (m₀ : Finset S × M') (hL : Covers L Hh Hk Hk') (i : (mixSpec X Z S M').Port)
+    {σ : Matrix ((mixSpec X Z S M').In i × QReg.of (HwReg X Z (Finset S × M')))
+      ((mixSpec X Z S M').In i × QReg.of (HwReg X Z (Finset S × M'))) ℂ}
     (hσ : σ.PosSemidef) :
-    krausWeight (fun i r ↦ mixKraus2 X Z S M' P m₀ i r - mixKraus1 X Z S M' P L m₀ i r) i σ ≤
-      4 * mixWeight S M' P Hh Hk Hk' i σ := by
+    krausWeight (fun i r ↦ mixKraus2 X Z S M' m₀ i r - mixKraus1 X Z S M' L m₀ i r) i σ ≤
+      4 * mixWeight S M' Hh Hk Hk' i σ := by
   rcases i with i | b
-  · refine (krausWeight_sumKraus_sub_inl (s := recHwSpec X Z S M') (t := layerSpec X Z P)
+  · refine (krausWeight_sumKraus_sub_inl (s := recHwSpec X Z S M') (t := layerSpec X Z)
       (D := QReg.of (HwReg X Z (Finset S × M'))) _ _ _ _ i σ).trans_le ?_
     have h := krausWeight_le_hidden_extend (t := recSpec S M') L m₀ hL
       (fun T m ↦ recKraus (X := X) (Z := Z) T m) i hσ
-    exact h.trans_eq (congrArg (4 * ·) (mixWeight_inl P Hh Hk Hk' i σ).symm)
-  · refine (krausWeight_sum_inr (s := recHwSpec X Z S M') (t := layerSpec X Z P) _ b σ).trans_le ?_
-    exact tsum_layer_sub_le L hL b hσ
+    exact h.trans_eq (congrArg (4 * ·) (mixWeight_inl Hh Hk Hk' i σ).symm)
+  · refine (krausWeight_sum_inr (s := recHwSpec X Z S M') (t := layerSpec X Z) _ b σ).trans_le ?_
+    exact tsum_layer_sub_le L hL b.2 hσ
 
 end weights
 
@@ -175,92 +175,92 @@ variable {Λ : LocalSig.{u, v}} (I : Λ.Interp) {Xf : QReg → Type w} {A : QReg
 /-- **The grouped graded hybrid.** `√P₁ ≤ √P₂ + ∑ₙ √(4 μₙ) + √ν`, where `μₙ` is the weight of the
 `n`-th quantum call (a sublayer, or a scalar sponge call) of the run against `mixR`, and `ν` the
 read mass summed over all calls. Program and record ports cost nothing. -/
-theorem sqrt_win_mix1R_le_graded (P : ℕ) (L : Hw X Z) (m₀ : Finset S × M')
-    (hL : Covers L Hh Hk Hk') (x : QuantumComp Λ (mixSpec X Z S M' P) Xf A) (ρ : SubState A)
+theorem sqrt_win_mix1R_le_graded (L : Hw X Z) (m₀ : Finset S × M')
+    (hL : Covers L Hh Hk Hk') (x : QuantumComp Λ (mixSpec X Z S M') Xf A) (ρ : SubState A)
     (f : (Σ u, Xf u) → γ) {E : Set γ} (hE : MeasurableSet E) :
-    (mix1R X Z P L m₀).evalDistMap I x ρ f E ^ (2⁻¹ : ℝ) ≤
-      (mixR X Z P m₀).evalDistMap I x ρ f E ^ (2⁻¹ : ℝ) +
-        ∑' n, (4 * kindWeight (mixR X Z P m₀) I (mixCls X Z S M' P)
-          (mixWeight S M' P Hh Hk Hk') x
-            (ρ.matrix ⊗ₖ (mixR X Z P m₀).init.matrix) n) ^ (2⁻¹ : ℝ) +
-        (mixR X Z P m₀).totalWeight I (mixReadMass P Hh Hk Hk') x
-          (ρ.matrix ⊗ₖ (mixR X Z P m₀).init.matrix) ^ (2⁻¹ : ℝ) := by
+    (mix1R X Z L m₀).evalDistMap I x ρ f E ^ (2⁻¹ : ℝ) ≤
+      (mixR X Z m₀).evalDistMap I x ρ f E ^ (2⁻¹ : ℝ) +
+        ∑' n, (4 * kindWeight (mixR X Z m₀) I (mixCls X Z S M')
+          (mixWeight S M' Hh Hk Hk') x
+            (ρ.matrix ⊗ₖ (mixR X Z m₀).init.matrix) n) ^ (2⁻¹ : ℝ) +
+        (mixR X Z m₀).totalWeight I (mixReadMass Hh Hk Hk') x
+          (ρ.matrix ⊗ₖ (mixR X Z m₀).init.matrix) ^ (2⁻¹ : ℝ) := by
   have h := rpow_inv_two_outcomeLawWith_le_graded I (initHw X Z m₀)
-    (mixR_branch P m₀) (mix1R_branch P L m₀)
-    (cls := mixCls X Z S M' P) (κ := hwLab) (F := mixLabMap S M' P)
-    (S := mixHidSet S M' P Hh Hk Hk') (hwLab_mixKraus2 P m₀) (hwLab_mixKraus1 P L m₀)
-    (mixKraus_eq_of_not_mem_mixHidSet P L m₀ hL) (hwEmpty X Z) (querySupportedOn_initHw m₀)
+    (mixR_branch m₀) (mix1R_branch L m₀)
+    (cls := mixCls X Z S M') (κ := hwLab) (F := mixLabMap S M')
+    (S := mixHidSet S M' Hh Hk Hk') (hwLab_mixKraus2 m₀) (hwLab_mixKraus1 L m₀)
+    (mixKraus_eq_of_not_mem_mixHidSet L m₀ hL) (hwEmpty X Z) (querySupportedOn_initHw m₀)
     x ρ f hE
   rw [clsMass_mixHidSet] at h
   refine h.trans (add_le_add (add_le_add le_rfl
     (tsum_le_tsum fun n ↦ ENNReal.rpow_le_rpow ?_ (by norm_num))) le_rfl)
-  refine le_of_le_of_eq ?_ (kindWeight_const_mul (mixR X Z P m₀) I (mixCls X Z S M' P)
-    (w := mixWeight S M' P Hh Hk Hk') 4 x _ n)
-  exact kindWeight_mono _ I _ (fun i σ hσ ↦ krausWeight_mix_le P L m₀ hL i hσ) x
-    (ρ.prod (mixR X Z P m₀).init).posSemidef n
+  refine le_of_le_of_eq ?_ (kindWeight_const_mul (mixR X Z m₀) I (mixCls X Z S M')
+    (w := mixWeight S M' Hh Hk Hk') 4 x _ n)
+  exact kindWeight_mono _ I _ (fun i σ hσ ↦ krausWeight_mix_le L m₀ hL i hσ) x
+    (ρ.prod (mixR X Z m₀).init).posSemidef n
 
 /-- **Sublayers summed.** With at most `n` quantum calls on every path, Cauchy-Schwarz over the
 quantum calls only: `√P₁ ≤ √P₂ + √(4 n μ) + √ν`, with `μ` the total layer mass. -/
-theorem sqrt_win_mix1R_le_total (P : ℕ) (L : Hw X Z) (m₀ : Finset S × M')
-    (hL : Covers L Hh Hk Hk') (x : QuantumComp Λ (mixSpec X Z S M' P) Xf A) (ρ : SubState A)
+theorem sqrt_win_mix1R_le_total (L : Hw X Z) (m₀ : Finset S × M')
+    (hL : Covers L Hh Hk Hk') (x : QuantumComp Λ (mixSpec X Z S M') Xf A) (ρ : SubState A)
     (f : (Σ u, Xf u) → γ) {E : Set γ} (hE : MeasurableSet E) (n : ℕ)
-    (hn : IFreeM.IsChargeBound x (portCharge (mixClock X Z S M' P)) n) :
-    (mix1R X Z P L m₀).evalDistMap I x ρ f E ^ (2⁻¹ : ℝ) ≤
-      (mixR X Z P m₀).evalDistMap I x ρ f E ^ (2⁻¹ : ℝ) +
-        (4 * (n * (mixR X Z P m₀).totalWeight I (mixQMass S M' P Hh Hk Hk') x
-          (ρ.matrix ⊗ₖ (mixR X Z P m₀).init.matrix))) ^ (2⁻¹ : ℝ) +
-        (mixR X Z P m₀).totalWeight I (mixReadMass P Hh Hk Hk') x
-          (ρ.matrix ⊗ₖ (mixR X Z P m₀).init.matrix) ^ (2⁻¹ : ℝ) := by
-  refine (sqrt_win_mix1R_le_graded I P L m₀ hL x ρ f hE).trans
-    (add_le_add (add_le_add le_rfl ((tsum_rpow_kindWeight_le (mixR X Z P m₀) I _ x hn
+    (hn : IFreeM.IsChargeBound x (portCharge (mixClock X Z S M')) n) :
+    (mix1R X Z L m₀).evalDistMap I x ρ f E ^ (2⁻¹ : ℝ) ≤
+      (mixR X Z m₀).evalDistMap I x ρ f E ^ (2⁻¹ : ℝ) +
+        (4 * (n * (mixR X Z m₀).totalWeight I (mixQMass S M' Hh Hk Hk') x
+          (ρ.matrix ⊗ₖ (mixR X Z m₀).init.matrix))) ^ (2⁻¹ : ℝ) +
+        (mixR X Z m₀).totalWeight I (mixReadMass Hh Hk Hk') x
+          (ρ.matrix ⊗ₖ (mixR X Z m₀).init.matrix) ^ (2⁻¹ : ℝ) := by
+  refine (sqrt_win_mix1R_le_graded I L m₀ hL x ρ f hE).trans
+    (add_le_add (add_le_add le_rfl ((tsum_rpow_kindWeight_le (mixR X Z m₀) I _ x hn
       _ 4).trans_eq ?_)) le_rfl)
   rw [mixQMass_eq, mul_left_comm]
   rfl
 
 /-- The total layer mass is at most the total lane mass. -/
-theorem totalWeight_mixQMass_le (P : ℕ) (m₀ : Finset S × M')
-    (x : QuantumComp Λ (mixSpec X Z S M' P) Xf A) {ρ : Matrix (A × QReg.of (HwReg X Z
+theorem totalWeight_mixQMass_le (m₀ : Finset S × M')
+    (x : QuantumComp Λ (mixSpec X Z S M') Xf A) {ρ : Matrix (A × QReg.of (HwReg X Z
       (Finset S × M'))) (A × QReg.of (HwReg X Z (Finset S × M'))) ℂ} (hρ : ρ.PosSemidef) :
-    (mixR X Z P m₀).totalWeight I (mixQMass S M' P Hh Hk Hk') x ρ ≤
-      (mixR X Z P m₀).totalWeight I (mixLaneMass S M' P Hh Hk Hk') x ρ :=
-  totalWeight_mono_weight I _ (fun i σ _ ↦ mixQMass_le_mixLaneMass P Hh Hk Hk' i σ) x hρ
+    (mixR X Z m₀).totalWeight I (mixQMass S M' Hh Hk Hk') x ρ ≤
+      (mixR X Z m₀).totalWeight I (mixLaneMass S M' Hh Hk Hk') x ρ :=
+  totalWeight_mono_weight I _ (fun i σ _ ↦ mixQMass_le_mixLaneMass Hh Hk Hk' i σ) x hρ
 
 /-- **Sublayers summed, averaged.** If the averaged total lane mass is at most `μ` and the
 averaged read mass at most `ν`, then `E P₁ ≤ (√(E P₂) + √(4 n μ) + √ν)²`. -/
-theorem uavg_win_mix1R_le_total {Θ : Type*} [Fintype Θ] (P : ℕ) (L : Θ → Hw X Z)
+theorem uavg_win_mix1R_le_total {Θ : Type*} [Fintype Θ] (L : Θ → Hw X Z)
     (Hhθ : Θ → Set Z) (Hkθ Hk'θ : Θ → Set X) (hL : ∀ θ, Covers (L θ) (Hhθ θ) (Hkθ θ) (Hk'θ θ))
-    (m₀ : Finset S × M') (x : Θ → QuantumComp Λ (mixSpec X Z S M' P) Xf A)
+    (m₀ : Finset S × M') (x : Θ → QuantumComp Λ (mixSpec X Z S M') Xf A)
     (ρ : Θ → SubState A) (f : Θ → (Σ u, Xf u) → γ) {E : Set γ} (hE : MeasurableSet E) (n : ℕ)
-    (hn : ∀ θ, IFreeM.IsChargeBound (x θ) (portCharge (mixClock X Z S M' P)) n)
+    (hn : ∀ θ, IFreeM.IsChargeBound (x θ) (portCharge (mixClock X Z S M')) n)
     (μ ν : ℝ≥0∞)
-    (hμ : uavg (fun θ ↦ (mixR X Z P m₀).totalWeight I
-      (mixLaneMass S M' P (Hhθ θ) (Hkθ θ) (Hk'θ θ)) (x θ)
-        ((ρ θ).matrix ⊗ₖ (mixR X Z P m₀).init.matrix)) ≤ μ)
-    (hν : uavg (fun θ ↦ (mixR X Z P m₀).totalWeight I
-      (mixReadMass P (Hhθ θ) (Hkθ θ) (Hk'θ θ)) (x θ)
-        ((ρ θ).matrix ⊗ₖ (mixR X Z P m₀).init.matrix)) ≤ ν) :
-    uavg (fun θ ↦ (mix1R X Z P (L θ) m₀).evalDistMap I (x θ) (ρ θ) (f θ) E) ≤
-      (uavg (fun θ ↦ (mixR X Z P m₀).evalDistMap I (x θ) (ρ θ) (f θ) E) ^ (2⁻¹ : ℝ) +
+    (hμ : uavg (fun θ ↦ (mixR X Z m₀).totalWeight I
+      (mixLaneMass S M' (Hhθ θ) (Hkθ θ) (Hk'θ θ)) (x θ)
+        ((ρ θ).matrix ⊗ₖ (mixR X Z m₀).init.matrix)) ≤ μ)
+    (hν : uavg (fun θ ↦ (mixR X Z m₀).totalWeight I
+      (mixReadMass (Hhθ θ) (Hkθ θ) (Hk'θ θ)) (x θ)
+        ((ρ θ).matrix ⊗ₖ (mixR X Z m₀).init.matrix)) ≤ ν) :
+    uavg (fun θ ↦ (mix1R X Z (L θ) m₀).evalDistMap I (x θ) (ρ θ) (f θ) E) ≤
+      (uavg (fun θ ↦ (mixR X Z m₀).evalDistMap I (x θ) (ρ θ) (f θ) E) ^ (2⁻¹ : ℝ) +
         (4 * (n * μ)) ^ (2⁻¹ : ℝ) + ν ^ (2⁻¹ : ℝ)) ^ 2 := by
-  set T : Θ → ℝ≥0∞ := fun θ ↦ (mixR X Z P m₀).totalWeight I
-    (mixLaneMass S M' P (Hhθ θ) (Hkθ θ) (Hk'θ θ)) (x θ)
-      ((ρ θ).matrix ⊗ₖ (mixR X Z P m₀).init.matrix) with hT
+  set T : Θ → ℝ≥0∞ := fun θ ↦ (mixR X Z m₀).totalWeight I
+    (mixLaneMass S M' (Hhθ θ) (Hkθ θ) (Hk'θ θ)) (x θ)
+      ((ρ θ).matrix ⊗ₖ (mixR X Z m₀).init.matrix) with hT
   have hz : ∀ (c : ℝ≥0∞), ∑' k : ℕ, (4 * if k = 0 then c else 0) ^ (2⁻¹ : ℝ) =
       (4 * c) ^ (2⁻¹ : ℝ) := fun c ↦ by
     rw [tsum_eq_single 0 fun k hk ↦ by
       simp [hk, ENNReal.zero_rpow_of_pos (by norm_num : (0 : ℝ) < 2⁻¹)]]
     simp
-  have hθ : ∀ θ, (mix1R X Z P (L θ) m₀).evalDistMap I (x θ) (ρ θ) (f θ) E ^ (2⁻¹ : ℝ) ≤
-      (mixR X Z P m₀).evalDistMap I (x θ) (ρ θ) (f θ) E ^ (2⁻¹ : ℝ) +
+  have hθ : ∀ θ, (mix1R X Z (L θ) m₀).evalDistMap I (x θ) (ρ θ) (f θ) E ^ (2⁻¹ : ℝ) ≤
+      (mixR X Z m₀).evalDistMap I (x θ) (ρ θ) (f θ) E ^ (2⁻¹ : ℝ) +
         ∑' k : ℕ, (4 * if k = 0 then (n : ℝ≥0∞) * T θ else 0) ^ (2⁻¹ : ℝ) +
-        (mixR X Z P m₀).totalWeight I (mixReadMass P (Hhθ θ) (Hkθ θ) (Hk'θ θ)) (x θ)
-          ((ρ θ).matrix ⊗ₖ (mixR X Z P m₀).init.matrix) ^ (2⁻¹ : ℝ) := by
+        (mixR X Z m₀).totalWeight I (mixReadMass (Hhθ θ) (Hkθ θ) (Hk'θ θ)) (x θ)
+          ((ρ θ).matrix ⊗ₖ (mixR X Z m₀).init.matrix) ^ (2⁻¹ : ℝ) := by
     intro θ
     rw [hz]
-    refine (sqrt_win_mix1R_le_total I P (L θ) m₀ (hL θ) (x θ) (ρ θ) (f θ) hE n (hn θ)).trans
+    refine (sqrt_win_mix1R_le_total I (L θ) m₀ (hL θ) (x θ) (ρ θ) (f θ) hE n (hn θ)).trans
       (add_le_add (add_le_add le_rfl (ENNReal.rpow_le_rpow ?_ (by norm_num))) le_rfl)
     gcongr
-    exact totalWeight_mixQMass_le I P m₀ (x θ) ((ρ θ).prod (mixR X Z P m₀).init).posSemidef
+    exact totalWeight_mixQMass_le I m₀ (x θ) ((ρ θ).prod (mixR X Z m₀).init).posSemidef
   refine (uavg_le_of_hybrid_graded _ _ _ _ hθ).trans ?_
   have hu : ∀ k : ℕ, uavg (fun θ ↦ if k = 0 then (n : ℝ≥0∞) * T θ else 0) =
       if k = 0 then (n : ℝ≥0∞) * uavg T else 0 := fun k ↦ by

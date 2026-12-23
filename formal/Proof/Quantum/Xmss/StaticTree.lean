@@ -51,12 +51,12 @@ open leanXMSS.QuantumGame.Xmss.LazyMix
 section SpongePermAvg
 
 /-- Detached winning probability restricted to `GoodP` and an event `E` on `(k, φ, o)`. -/
-noncomputable def detachedEventWin (b : Fin (H + 1)) (n m : ℕ) (a : Adversary (Rpm m) n)
+noncomputable def detachedEventWin (b : Fin (H + 1)) (n : ℕ) (a : Adversary Rpm n)
     (E : DetachedKey n → Equiv.Perm (QuantumBridge.X × QuantumBridge.Z) → Output n → Prop) : ℝ≥0∞ :=
   letI : MeasurableSpace (Output n) := ⊤
   avg fun w : DetachedWorld n ↦
     flag (GoodP w.2.1) *
-      lawOf (unitaryOracle (rpmPAct m w.1)) (detachedHonest b n w.2 w.1) a
+      lawOf (unitaryOracle (rpmPAct w.1)) (detachedHonest b n w.2 w.1) a
         {o | E w.2 (QuantumBridge.spongeView w.1) o}
 
 /-- Goodness predicate on the inner Keccak permutation `π : Equiv.Perm (X × Z)`. -/
@@ -124,8 +124,8 @@ theorem avg_perm_eq_spongePerm (f : Equiv.Perm KeccakState → ℝ≥0∞) :
   exact avg_perm_eq_spongePerm_poly (fun φ ↦ f (CompileBridge.spongeViewInv φ))
 
 /-- Every `lawOf` measure on `Output n` is bounded by `1`. -/
-theorem lawOf_le_one {n m : ℕ} (O : QuantumRuntime (directSpec (Rpm m))) (h : Honest n)
-    (a : Adversary (Rpm m) n) (E : Set (Output n)) :
+theorem lawOf_le_one {n : ℕ} (O : QuantumRuntime (directSpec Rpm)) (h : Honest n)
+    (a : Adversary Rpm n) (E : Set (Output n)) :
     lawOf O h a E ≤ 1 := by
   let : MeasurableSpace (Output n) := ⊤
   unfold lawOf QuantumRuntime.evalDist₂

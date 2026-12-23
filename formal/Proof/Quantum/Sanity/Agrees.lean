@@ -6,7 +6,7 @@ import QuantumFoundations.SubInstrument.Relabel
 /-! # Quantum programs that run as classical samplers
 
 At a fixed permutation `σ`, a program `x` *agrees* with a classical sampler `p` when its run
-against `permutationRuntime width σ` is the run of `p` with uniform coins (`runProb p`): the
+against `permutationRuntime σ` is the run of `p` with uniform coins (`runProb p`): the
 same subinstrument, which reports each value with its classical probability and leaves the
 held register untouched. Agreement is preserved by `pure` and `bind`, and holds for coins,
 classical permutation calls, classical algorithms (`runClassical`) and basis rounds of the
@@ -22,10 +22,10 @@ variable {width : ℕ} {B : QReg} {α β : Type}
 
 /-- At the permutation `σ`, the program `x` runs as the classical sampler `p`. -/
 def Agrees (σ : Equiv.Perm Model.KeccakState)
-    (x : QComp (QuantumRandomPermutationOracles width) B B α) (p : ProbComp α) : Prop :=
-  (permutationRuntime width σ).run₂ .instruments x =
-    (permutationRuntime width σ).run₂ .instruments
-      (runProb (spec := QuantumRandomPermutationOracles width) (B := B) p)
+    (x : QComp QuantumRandomPermutationOracles B B α) (p : ProbComp α) : Prop :=
+  (permutationRuntime σ).run₂ .instruments x =
+    (permutationRuntime σ).run₂ .instruments
+      (runProb (spec := QuantumRandomPermutationOracles) (B := B) p)
 
 /-- The answer of a classical permutation query at `σ`. -/
 def answer (σ : Equiv.Perm Model.KeccakState) :
@@ -56,52 +56,52 @@ end runProb
 
 variable {σ : Equiv.Perm Model.KeccakState}
 
-theorem Agrees.pure (a : α) : Agrees (width := width) (B := B) σ (QuantumComp₂.pure a) (pure a) := by
+theorem Agrees.pure (a : α) : Agrees (B := B) σ (QuantumComp₂.pure a) (pure a) := by
   rw [Agrees, runProb_pure]
 
-theorem Agrees.bind {x : QComp (QuantumRandomPermutationOracles width) B B α} {p : ProbComp α}
-    {k : α → QComp (QuantumRandomPermutationOracles width) B B β} {q : α → ProbComp β}
+theorem Agrees.bind {x : QComp QuantumRandomPermutationOracles B B α} {p : ProbComp α}
+    {k : α → QComp QuantumRandomPermutationOracles B B β} {q : α → ProbComp β}
     (hx : Agrees σ x p) (hk : ∀ a, Agrees σ (k a) (q a)) :
     Agrees σ (x.bind k) (p >>= q) := by
   rw [Agrees, QuantumRuntime.run₂_bind, hx, runProb_bind, QuantumRuntime.run₂_bind]
   exact congrArg _ (funext hk)
 
 /-- A program agreeing with a fixed value, followed by a continuation agreeing at that value. -/
-theorem Agrees.bind_pure {x : QComp (QuantumRandomPermutationOracles width) B B α} {a : α}
-    {k : α → QComp (QuantumRandomPermutationOracles width) B B β} {q : ProbComp β}
+theorem Agrees.bind_pure {x : QComp QuantumRandomPermutationOracles B B α} {a : α}
+    {k : α → QComp QuantumRandomPermutationOracles B B β} {q : ProbComp β}
     (hx : Agrees σ x (Pure.pure a)) (hk : Agrees σ (k a) q) : Agrees σ (x.bind k) q := by
   rw [Agrees, QuantumRuntime.run₂_bind, hx, runProb_pure, QuantumRuntime.run₂_pure,
     SubInstrument.pure_bind]
   exact hk
 
-theorem Agrees.of_run₂_eq {x y : QComp (QuantumRandomPermutationOracles width) B B α}
-    {p : ProbComp α} (h : (permutationRuntime width σ).run₂ .instruments x =
-      (permutationRuntime width σ).run₂ .instruments y) (hy : Agrees σ y p) : Agrees σ x p :=
+theorem Agrees.of_run₂_eq {x y : QComp QuantumRandomPermutationOracles B B α}
+    {p : ProbComp α} (h : (permutationRuntime σ).run₂ .instruments x =
+      (permutationRuntime σ).run₂ .instruments y) (hy : Agrees σ y p) : Agrees σ x p :=
   h.trans hy
 
-theorem Agrees.congr_right {x : QComp (QuantumRandomPermutationOracles width) B B α}
+theorem Agrees.congr_right {x : QComp QuantumRandomPermutationOracles B B α}
     {p p' : ProbComp α} (h : Agrees σ x p) (hp : p = p') : Agrees σ x p' :=
   hp ▸ h
 
-theorem Agrees.map {x : QComp (QuantumRandomPermutationOracles width) B B α} {p : ProbComp α}
+theorem Agrees.map {x : QComp QuantumRandomPermutationOracles B B α} {p : ProbComp α}
     (hx : Agrees σ x p) (f : α → β) :
     Agrees σ (x.bind fun a ↦ QuantumComp₂.pure (f a)) (f <$> p) := by
   rw [map_eq_bind_pure_comp]
   exact hx.bind fun a ↦ Agrees.pure (f a)
 
 theorem agrees_coin (n : ℕ) :
-    Agrees (width := width) (B := B) σ (QComp.coinImpl _ B n)
+    Agrees (B := B) σ (QComp.coinImpl _ B n)
       (liftM (unifSpec.query n) : ProbComp (Fin (n + 1))) := by
   rw [Agrees, runProb, simulateQ_spec_query]
 
 /-- A classical permutation call returns its answer and leaves the held register untouched. -/
 theorem run₂_callClassical (q : Model.PermutationQuery Model.KeccakState) :
-    (permutationRuntime width σ).run₂ .instruments (callClassical (B := B) q) =
+    (permutationRuntime σ).run₂ .instruments (callClassical (B := B) q) =
       SubInstrument.pure (answer σ q) := by
-  have step : (permutationRuntime width σ).step (.inr q) =
+  have step : (permutationRuntime σ).step (.inr q) =
       (SubInstrument.pure (answer σ q) : SubInstrument Unit Unit Model.KeccakState).frame Unit := by
     cases q <;> rfl
-  have call : (permutationRuntime width σ).queryStep (A := B) (.inr q) B (Equiv.punitProd B).symm =
+  have call : (permutationRuntime σ).queryStep (A := B) (.inr q) B (Equiv.punitProd B).symm =
       ((SubInstrument.relabel (Equiv.punitProd B).symm).frame Unit).bind fun _ ↦
         SubInstrument.pure (answer σ q) := by
     erw [QuantumRuntime.queryStep, step]
@@ -124,11 +124,11 @@ theorem run₂_callClassical (q : Model.PermutationQuery Model.KeccakState) :
 /-- **A classical algorithm run inside a quantum program** runs as the algorithm with `π` and
 `π⁻¹` answered by `σ`. -/
 theorem agrees_runClassical (x : OracleComp Model.RandomPermutationOracles α) :
-    Agrees (width := width) (B := B) σ (runClassical x) (simulateQ (Model.permutationImpl σ) x) := by
+    Agrees (B := B) σ (runClassical x) (simulateQ (Model.permutationImpl σ) x) := by
   induction x using OracleComp.inductionOn with
   | pure a => exact Agrees.pure a
   | query_bind t k ih =>
-    have hL : runClassical (width := width) (B := B) (liftM (Model.RandomPermutationOracles.query t) >>= k) =
+    have hL : runClassical (B := B) (liftM (Model.RandomPermutationOracles.query t) >>= k) =
         (runClassical (liftM (Model.RandomPermutationOracles.query t))).bind
           fun u ↦ runClassical (k u) := by
       rw [runClassical, runClassical, simulateQ_bind]
@@ -160,12 +160,12 @@ theorem readAnswer_portPerm (hw : 0 < width) (q : Model.PermutationQuery Model.K
 /-- **A basis round of the superposition port** runs as the classical answer of its query. -/
 theorem agrees_callBasis (hw : 0 < width) (q : Model.PermutationQuery Model.KeccakState) :
     Agrees (B := B) σ
-      (QComp.callBasis (spec := QuantumRandomPermutationOracles width) (.inl ()) B (queryInput q)
+      (QComp.callBasis (spec := QuantumRandomPermutationOracles) (.inl width) B (queryInput q)
         (readAnswer hw)) (pure (answer σ q)) := by
   rw [Agrees, run₂_callBasis_inl, readAnswer_portPerm, runProb_pure, QuantumRuntime.run₂_pure]
 
 /-- Sequencing agreeing programs agrees with sequencing their samplers. -/
-theorem Agrees.pi {k : ℕ} {f : Fin k → QComp (QuantumRandomPermutationOracles width) B B α}
+theorem Agrees.pi {k : ℕ} {f : Fin k → QComp QuantumRandomPermutationOracles B B α}
     {g : Fin k → ProbComp α} (h : ∀ i, Agrees σ (f i) (g i)) :
     Agrees σ (QComp.pi f) (Fin.mOfFn k g) := by
   induction k with

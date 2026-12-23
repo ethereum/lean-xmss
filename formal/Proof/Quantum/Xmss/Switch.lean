@@ -1333,11 +1333,11 @@ theorem avg_extractMid (b : Fin (H + 1)) {n : ℕ} (f : MidKey n → ℝ≥0∞)
 
 /-- **Hop 1 (`SHAKE256` decoupling)** at pruning `b`: replaces coupled `permHonest b` by uniform
 `MidKey n` and independent `π`. -/
-theorem hop1_shake (b : Fin (H + 1)) {n m q s : ℕ} {a : Adversary (Rpm m) n} (ha : Bounded a q s) :
-    rpmWin b n m a ^ (2⁻¹ : ℝ) ≤
+theorem hop1_shake (b : Fin (H + 1)) {n W q s : ℕ} {a : Adversary Rpm n} (ha : Bounded Sigma.fst a q W s) :
+    rpmWin b n a ^ (2⁻¹ : ℝ) ≤
       (avg fun k : MidKey n ↦ avg fun π ↦
-        winOf (unitaryOracle (rpmPAct m π)) (midHonest b n k π) a) ^ (2⁻¹ : ℝ) +
-      switchCost m q s (n * treeCalls) signCalls verifyCalls (shakeSupportBound n) +
+        winOf (unitaryOracle (rpmPAct π)) (midHonest b n k π) a) ^ (2⁻¹ : ℝ) +
+      switchCost W q s (n * treeCalls) signCalls verifyCalls (shakeSupportBound n) +
       (shakeCollBound n) ^ (2⁻¹ : ℝ) := by
   have h := Compare.reprogram (e := rateEquiv) (u := shakeSource b)
     (f := fun S π ↦ permHonest b n (π, S)) (g := fun r π ↦ midHonest b n (extractMid b r) π) ha
@@ -1346,12 +1346,12 @@ theorem hop1_shake (b : Fin (H + 1)) {n m q s : ℕ} {a : Adversary (Rpm m) n} (
     (shakeSource_collision b)
     (fun r π t ↦ shakeSource_support b r π t)
     (fun r π ↦ midHistories b (extractMid b r) π)
-  rw [avg_extractMid b (fun k ↦ avg fun π ↦ winOf (unitaryOracle (rpmPAct m π)) (midHonest b n k π) a)
+  rw [avg_extractMid b (fun k ↦ avg fun π ↦ winOf (unitaryOracle (rpmPAct π)) (midHonest b n k π) a)
     (fun k₁ k₂ hP hprf hst hsu ↦ avg_congr fun π ↦ by
       rw [midHonest_congr_active b k₁ k₂ hP hprf hst hsu π])] at h
-  have hrpm : rpmWin b n m a =
+  have hrpm : rpmWin b n a =
       avg (fun S : Fin n → Seed ↦ avg fun π ↦
-        winOf (unitaryOracle (rpmPAct m π)) (permHonest b n (π, S)) a) := by
+        winOf (unitaryOracle (rpmPAct π)) (permHonest b n (π, S)) a) := by
     unfold rpmWin PermWorld
     rw [avg_prod, avg_comm]
   rw [hrpm]
@@ -1616,12 +1616,12 @@ theorem prfSource_support {n : ℕ} (P : Fin n → Word) (r : PrfIdx n → Word)
 
 /-- **Hop 2 (`PRF` decoupling)** at pruning `b`: replaces `midHonest b` by uniform `DetachedKey n`
 and independent `π`. -/
-theorem hop2_prf (b : Fin (H + 1)) {n m q s : ℕ} {a : Adversary (Rpm m) n} (ha : Bounded a q s) :
+theorem hop2_prf (b : Fin (H + 1)) {n W q s : ℕ} {a : Adversary Rpm n} (ha : Bounded Sigma.fst a q W s) :
     (avg fun k : MidKey n ↦ avg fun π ↦
-        winOf (unitaryOracle (rpmPAct m π)) (midHonest b n k π) a) ^ (2⁻¹ : ℝ) ≤
+        winOf (unitaryOracle (rpmPAct π)) (midHonest b n k π) a) ^ (2⁻¹ : ℝ) ≤
       (avg fun k : DetachedKey n ↦ avg fun π ↦
-        winOf (unitaryOracle (rpmPAct m π)) (detachedHonest b n k π) a) ^ (2⁻¹ : ℝ) +
-      switchCost m q s (n * treeCalls) signCalls verifyCalls (prfSupportBound n) +
+        winOf (unitaryOracle (rpmPAct π)) (detachedHonest b n k π) a) ^ (2⁻¹ : ℝ) +
+      switchCost W q s (n * treeCalls) signCalls verifyCalls (prfSupportBound n) +
       (prfCollBound n) ^ (2⁻¹ : ℝ) := by
   let reMid : MidKey n ≃
       ((Fin n → Word) × (Fin n → Idx → Fin V → Word) × (Fin n → Fin H → Word)) × (Fin n → Seed) :=
@@ -1636,23 +1636,23 @@ theorem hop2_prf (b : Fin (H + 1)) {n m q s : ℕ} {a : Adversary (Rpm m) n} (ha
       left_inv := fun ⟨_, _, _, _⟩ ↦ rfl
       right_inv := fun ⟨⟨_, _, _⟩, _⟩ ↦ rfl }
   have hL : (avg fun k : MidKey n ↦ avg fun π ↦
-        winOf (unitaryOracle (rpmPAct m π)) (midHonest b n k π) a) =
+        winOf (unitaryOracle (rpmPAct π)) (midHonest b n k π) a) =
       avg fun ps : (Fin n → Word) × (Fin n → Idx → Fin V → Word) × (Fin n → Fin H → Word) ↦
         avg fun prf : Fin n → Seed ↦ avg fun π ↦
-          winOf (unitaryOracle (rpmPAct m π)) (midHonest b n (ps.1, prf, ps.2.1, ps.2.2) π) a := by
+          winOf (unitaryOracle (rpmPAct π)) (midHonest b n (ps.1, prf, ps.2.1, ps.2.2) π) a := by
     rw [← avg_equiv reMid.symm]
     exact avg_prod (fun x :
         ((Fin n → Word) × (Fin n → Idx → Fin V → Word) × (Fin n → Fin H → Word)) × (Fin n → Seed) ↦
-      avg fun π ↦ winOf (unitaryOracle (rpmPAct m π)) (midHonest b n (reMid.symm x) π) a)
+      avg fun π ↦ winOf (unitaryOracle (rpmPAct π)) (midHonest b n (reMid.symm x) π) a)
   have hR : (avg fun k : DetachedKey n ↦ avg fun π ↦
-        winOf (unitaryOracle (rpmPAct m π)) (detachedHonest b n k π) a) =
+        winOf (unitaryOracle (rpmPAct π)) (detachedHonest b n k π) a) =
       avg fun ps : (Fin n → Word) × (Fin n → Idx → Fin V → Word) × (Fin n → Fin H → Word) ↦
         avg fun r : PrfIdx n → Word ↦ avg fun π ↦
-          winOf (unitaryOracle (rpmPAct m π)) (detachedHonest b n (ps.1, ps.2.1, ps.2.2, curryR0 r) π) a := by
+          winOf (unitaryOracle (rpmPAct π)) (detachedHonest b n (ps.1, ps.2.1, ps.2.2, curryR0 r) π) a := by
     rw [← avg_equiv reDet.symm]
     exact avg_prod (fun x :
         ((Fin n → Word) × (Fin n → Idx → Fin V → Word) × (Fin n → Fin H → Word)) × (PrfIdx n → Word) ↦
-      avg fun π ↦ winOf (unitaryOracle (rpmPAct m π)) (detachedHonest b n (reDet.symm x) π) a)
+      avg fun π ↦ winOf (unitaryOracle (rpmPAct π)) (detachedHonest b n (reDet.symm x) π) a)
   rw [hL, hR, add_assoc]
   refine avg_shift _ _ _ fun ⟨P, starts, surr⟩ ↦ ?_
   rw [← add_assoc]
@@ -1668,34 +1668,34 @@ theorem hop2_prf (b : Fin (H + 1)) {n m q s : ℕ} {a : Adversary (Rpm m) n} (ha
 /-! ## Combined P1 decoupling theorem -/
 
 /-- Detached winning probability restricted to `GoodP P` at pruning `b`. -/
-noncomputable def detachedWinGood (b : Fin (H + 1)) (n m : ℕ) (a : Adversary (Rpm m) n) : ℝ≥0∞ :=
+noncomputable def detachedWinGood (b : Fin (H + 1)) (n : ℕ) (a : Adversary Rpm n) : ℝ≥0∞ :=
   avg fun w : DetachedWorld n ↦
-    flag (GoodP w.2.1) * winOf (unitaryOracle (rpmPAct m w.1)) (detachedHonest b n w.2 w.1) a
+    flag (GoodP w.2.1) * winOf (unitaryOracle (rpmPAct w.1)) (detachedHonest b n w.2 w.1) a
 
 /-- Total amplitude loss of P1 (`SHAKE256` decoupling + `PRF` decoupling + `GoodP` conditioning). -/
-noncomputable def p1Loss (n m q s : ℕ) : ℝ≥0∞ :=
-  switchCost m q s (n * treeCalls) signCalls verifyCalls (shakeSupportBound n) +
+noncomputable def p1Loss (n W q s : ℕ) : ℝ≥0∞ :=
+  switchCost W q s (n * treeCalls) signCalls verifyCalls (shakeSupportBound n) +
     (shakeCollBound n) ^ (2⁻¹ : ℝ) +
-  switchCost m q s (n * treeCalls) signCalls verifyCalls (prfSupportBound n) +
+  switchCost W q s (n * treeCalls) signCalls verifyCalls (prfSupportBound n) +
     (prfCollBound n) ^ (2⁻¹ : ℝ) +
   ((n.choose 2 : ℝ≥0∞) * (2 ^ 160 : ℝ≥0∞)⁻¹ + (n : ℝ≥0∞) * (2 ^ 128 : ℝ≥0∞)⁻¹) ^ (2⁻¹ : ℝ)
 
 /-- **P1 Decoupling Theorem** at pruning `b`: bounds the coupled RPM winning amplitude by the
-detached `GoodP` winning amplitude plus `p1Loss n m q s`. -/
-theorem rpmWin_le_detached (b : Fin (H + 1)) {n m q s : ℕ} {a : Adversary (Rpm m) n}
-    (ha : Bounded a q s) :
-    rpmWin b n m a ^ (2⁻¹ : ℝ) ≤ detachedWinGood b n m a ^ (2⁻¹ : ℝ) + p1Loss n m q s := by
+detached `GoodP` winning amplitude plus `p1Loss n W q s`. -/
+theorem rpmWin_le_detached (b : Fin (H + 1)) {n W q s : ℕ} {a : Adversary Rpm n}
+    (ha : Bounded Sigma.fst a q W s) :
+    rpmWin b n a ^ (2⁻¹ : ℝ) ≤ detachedWinGood b n a ^ (2⁻¹ : ℝ) + p1Loss n W q s := by
   have hgood :
       (avg fun k : DetachedKey n ↦ avg fun π ↦
-        winOf (unitaryOracle (rpmPAct m π)) (detachedHonest b n k π) a) ^ (2⁻¹ : ℝ) ≤
-      detachedWinGood b n m a ^ (2⁻¹ : ℝ) +
+        winOf (unitaryOracle (rpmPAct π)) (detachedHonest b n k π) a) ^ (2⁻¹ : ℝ) ≤
+      detachedWinGood b n a ^ (2⁻¹ : ℝ) +
         ((n.choose 2 : ℝ≥0∞) * (2 ^ 160 : ℝ≥0∞)⁻¹ + (n : ℝ≥0∞) * (2 ^ 128 : ℝ≥0∞)⁻¹) ^ (2⁻¹ : ℝ) := by
     have hsplit : (avg fun k : DetachedKey n ↦ avg fun π ↦
-          winOf (unitaryOracle (rpmPAct m π)) (detachedHonest b n k π) a) ≤
-        detachedWinGood b n m a + avg (fun P : Fin n → Word ↦ flag (¬GoodP P)) := by
-      have hdw : detachedWinGood b n m a =
+          winOf (unitaryOracle (rpmPAct π)) (detachedHonest b n k π) a) ≤
+        detachedWinGood b n a + avg (fun P : Fin n → Word ↦ flag (¬GoodP P)) := by
+      have hdw : detachedWinGood b n a =
           avg fun k : DetachedKey n ↦ avg fun π ↦
-            flag (GoodP k.1) * winOf (unitaryOracle (rpmPAct m π)) (detachedHonest b n k π) a := by
+            flag (GoodP k.1) * winOf (unitaryOracle (rpmPAct π)) (detachedHonest b n k π) a := by
         unfold detachedWinGood DetachedWorld
         rw [avg_prod, avg_comm]
       have hbad : avg (fun P : Fin n → Word ↦ flag (¬GoodP P)) =
@@ -1714,27 +1714,27 @@ theorem rpmWin_le_detached (b : Fin (H + 1)) {n m q s : ℕ} {a : Adversary (Rpm
       · rw [flag_false hg, zero_mul, zero_add, flag_true hg]
         exact winOf_le_one ..
     exact (root_add hsplit).trans (add_le_add le_rfl (root_mono (avg_not_goodP n)))
-  calc rpmWin b n m a ^ (2⁻¹ : ℝ)
+  calc rpmWin b n a ^ (2⁻¹ : ℝ)
       ≤ (avg fun k : MidKey n ↦ avg fun π ↦
-          winOf (unitaryOracle (rpmPAct m π)) (midHonest b n k π) a) ^ (2⁻¹ : ℝ) +
-        switchCost m q s (n * treeCalls) signCalls verifyCalls (shakeSupportBound n) +
+          winOf (unitaryOracle (rpmPAct π)) (midHonest b n k π) a) ^ (2⁻¹ : ℝ) +
+        switchCost W q s (n * treeCalls) signCalls verifyCalls (shakeSupportBound n) +
         (shakeCollBound n) ^ (2⁻¹ : ℝ) := hop1_shake b ha
     _ ≤ ((avg fun k : DetachedKey n ↦ avg fun π ↦
-          winOf (unitaryOracle (rpmPAct m π)) (detachedHonest b n k π) a) ^ (2⁻¹ : ℝ) +
-        switchCost m q s (n * treeCalls) signCalls verifyCalls (prfSupportBound n) +
+          winOf (unitaryOracle (rpmPAct π)) (detachedHonest b n k π) a) ^ (2⁻¹ : ℝ) +
+        switchCost W q s (n * treeCalls) signCalls verifyCalls (prfSupportBound n) +
         (prfCollBound n) ^ (2⁻¹ : ℝ)) +
-        switchCost m q s (n * treeCalls) signCalls verifyCalls (shakeSupportBound n) +
+        switchCost W q s (n * treeCalls) signCalls verifyCalls (shakeSupportBound n) +
         (shakeCollBound n) ^ (2⁻¹ : ℝ) := by
         gcongr
         exact hop2_prf b ha
-    _ ≤ (detachedWinGood b n m a ^ (2⁻¹ : ℝ) +
+    _ ≤ (detachedWinGood b n a ^ (2⁻¹ : ℝ) +
           ((n.choose 2 : ℝ≥0∞) * (2 ^ 160 : ℝ≥0∞)⁻¹ + (n : ℝ≥0∞) * (2 ^ 128 : ℝ≥0∞)⁻¹) ^ (2⁻¹ : ℝ)) +
-        switchCost m q s (n * treeCalls) signCalls verifyCalls (prfSupportBound n) +
+        switchCost W q s (n * treeCalls) signCalls verifyCalls (prfSupportBound n) +
         (prfCollBound n) ^ (2⁻¹ : ℝ) +
-        switchCost m q s (n * treeCalls) signCalls verifyCalls (shakeSupportBound n) +
+        switchCost W q s (n * treeCalls) signCalls verifyCalls (shakeSupportBound n) +
         (shakeCollBound n) ^ (2⁻¹ : ℝ) := by
         gcongr
-    _ = detachedWinGood b n m a ^ (2⁻¹ : ℝ) + p1Loss n m q s := by
+    _ = detachedWinGood b n a ^ (2⁻¹ : ℝ) + p1Loss n W q s := by
         unfold p1Loss
         ac_rfl
 

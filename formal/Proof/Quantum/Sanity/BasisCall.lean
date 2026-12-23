@@ -5,7 +5,7 @@ import VCVio.Quantum.Oracle.Emulated
 
 /-! # A basis call of `π` at a fixed permutation
 
-Against `permutationRuntime width σ`, preparing a basis input on the superposition port of `π`
+Against `permutationRuntime σ`, preparing a basis input on the superposition port of `π`
 and `π⁻¹`, calling it and measuring the port register returns the reading of the permuted
 input with certainty, and leaves the held register untouched. -/
 
@@ -19,44 +19,44 @@ open scoped Kronecker
 variable {width : ℕ}
 
 /-- The register of the superposition port, as the specification names it. -/
-abbrev PortReg (width : ℕ) : QReg := (QuantumRandomPermutationOracles width).In (.inl ())
+abbrev PortReg (width : ℕ) : QReg := QuantumRandomPermutationOracles.In (.inl width)
 
 /-- The basis matrix of the slot permutation beside the runtime register, with the indices named
 by the specification. -/
 noncomputable def portMatrix (σ : Equiv.Perm Model.KeccakState) :
-    Matrix ((QuantumRandomPermutationOracles width).Out (.inl ()) × (permutationRuntime width σ).D)
-      ((QuantumRandomPermutationOracles width).In (.inl ()) × (permutationRuntime width σ).D) ℂ :=
+    Matrix (QuantumRandomPermutationOracles.Out (.inl width) × (permutationRuntime σ).D)
+      (QuantumRandomPermutationOracles.In (.inl width) × (permutationRuntime σ).D) ℂ :=
   basisMatrix ((permutationOracle width σ).prodCongr (Equiv.refl Unit))
 
 /-- The slot permutation, from the input register of the port to its output register. -/
 def portPerm (σ : Equiv.Perm Model.KeccakState) :
-    PortReg width ≃ (QuantumRandomPermutationOracles width).Out (.inl ()) :=
+    PortReg width ≃ QuantumRandomPermutationOracles.Out (.inl width) :=
   permutationOracle width σ
 
 /-- The unique classical result of a call of the superposition port. -/
-def portResult : (QuantumRandomPermutationOracles width).Result (.inl ()) := ()
+def portResult : QuantumRandomPermutationOracles.Result (.inl width) := ()
 
 /-- The step of the superposition port is the Kraus map of the basis matrix of the slot
 permutation, beside the runtime register. -/
 theorem permutationRuntime_step_branch (σ : Equiv.Perm Model.KeccakState) (r : Unit) :
-    ((permutationRuntime width σ).step (.inl ())).branch r = MatrixMap.conj (portMatrix σ) := by
+    ((permutationRuntime σ).step (.inl width)).branch r = MatrixMap.conj (portMatrix σ) := by
   change ((SubInstrument.relabel (permutationOracle width σ)).frame Unit).branch r = _
   rw [SubInstrument.frame_relabel, SubInstrument.branch_relabel]
   rfl
 
 theorem branch_run₂_callBasis_eq_sum {β : Type} [DecidableEq β] (σ : Equiv.Perm Model.KeccakState)
     (B : QReg) (a : PortReg width)
-    (read : (QuantumRandomPermutationOracles width).Out (.inl ()) →
-      (QuantumRandomPermutationOracles width).Result (.inl ()) → β) (c : β) :
-    ((permutationRuntime width σ).run₂ .instruments
-      (QComp.callBasis (spec := QuantumRandomPermutationOracles width) (.inl ()) B a read)).branch c =
+    (read : QuantumRandomPermutationOracles.Out (.inl width) →
+      QuantumRandomPermutationOracles.Result (.inl width) → β) (c : β) :
+    ((permutationRuntime σ).run₂ .instruments
+      (QComp.callBasis (spec := QuantumRandomPermutationOracles) (.inl width) B a read)).branch c =
       ∑ o, if read o () = c then MatrixMap.conj ((1 : Matrix B B ℂ) ⊗ₖ
         (portMatrix σ).submatrix (fun d ↦ (o, d)) fun d ↦ (a, d))
         else 0 := by
   rw [QComp.run₂_callBasis, DSubInstrument.branch_bind_unit]
   erw [DSubInstrument.branch_bind_unit]
   rw [SubInstrument.bind_pure,
-    (permutationRuntime width σ).queryStep_branch_eq_conj (permutationRuntime_step_branch σ ())]
+    (permutationRuntime σ).queryStep_branch_eq_conj (permutationRuntime_step_branch σ ())]
   simp only [QComp.callBasisPrep, QComp.callBasisMeasure, DSubInstrument.branch_bind_unit,
     DSubInstrument.branch_bind_bind_unit_ret, DSubInstrument.classical,
     DSubInstrument.branch_map_apply_univ, cast_eq, dite_eq_ite,
@@ -70,15 +70,15 @@ theorem branch_run₂_callBasis_eq_sum {β : Type} [DecidableEq β] (σ : Equiv.
   simp only [← LinearMap.comp_apply, ← MatrixMap.conj_mul]
   refine congrArg (MatrixMap.conj · ρ) ?_
   have hR : ((single a (default : Unit) (1 : ℂ) ⊗ₖ (1 : Matrix B B ℂ)) *
-      basisMatrix (Equiv.uniqueProd B Unit).symm) ⊗ₖ (1 : Matrix (permutationRuntime width σ).D (permutationRuntime width σ).D ℂ) =
-      basisMatrix fun x : B × (permutationRuntime width σ).D ↦ ((a, x.1), x.2) := by
+      basisMatrix (Equiv.uniqueProd B Unit).symm) ⊗ₖ (1 : Matrix (permutationRuntime σ).D (permutationRuntime σ).D ℂ) =
+      basisMatrix fun x : B × (permutationRuntime σ).D ↦ ((a, x.1), x.2) := by
     ext ⟨⟨i, b⟩, d⟩ ⟨b', d'⟩
     simp only [kroneckerMap_apply, Matrix.mul_apply, Matrix.single_apply, Matrix.one_apply,
       Fintype.sum_prod_type, basisMatrix_apply]
     split_ifs <;> simp_all
-  have hL : (basisMatrix (Equiv.uniqueProd B Unit) ⊗ₖ (1 : Matrix (permutationRuntime width σ).D (permutationRuntime width σ).D ℂ)) *
-      ((single () o (1 : ℂ) ⊗ₖ (1 : Matrix B B ℂ)) ⊗ₖ (1 : Matrix (permutationRuntime width σ).D (permutationRuntime width σ).D ℂ)) =
-      (basisMatrix fun x : B × (permutationRuntime width σ).D ↦ ((o, x.1), x.2))ᴴ := by
+  have hL : (basisMatrix (Equiv.uniqueProd B Unit) ⊗ₖ (1 : Matrix (permutationRuntime σ).D (permutationRuntime σ).D ℂ)) *
+      ((single () o (1 : ℂ) ⊗ₖ (1 : Matrix B B ℂ)) ⊗ₖ (1 : Matrix (permutationRuntime σ).D (permutationRuntime σ).D ℂ)) =
+      (basisMatrix fun x : B × (permutationRuntime σ).D ↦ ((o, x.1), x.2))ᴴ := by
     ext ⟨b, d⟩ ⟨⟨i, b'⟩, d'⟩
     simp only [kroneckerMap_apply, Matrix.mul_apply, Matrix.single_apply, Matrix.one_apply,
       Fintype.sum_prod_type, basisMatrix_apply, conjTranspose_apply]
@@ -100,7 +100,7 @@ theorem branch_run₂_callBasis_eq_sum {β : Type} [DecidableEq β] (σ : Equiv.
 
 /-- The block of the port matrix at the output `o` and the input `a` is one where `o` is the
 permuted input and zero elsewhere. -/
-theorem portMatrix_submatrix [DecidableEq ((QuantumRandomPermutationOracles width).Out (.inl ()))]
+theorem portMatrix_submatrix [DecidableEq (QuantumRandomPermutationOracles.Out (.inl width))]
     (σ : Equiv.Perm Model.KeccakState) (o a : PortReg width) :
     (portMatrix σ).submatrix (fun d ↦ (o, d)) (fun d ↦ (a, d)) =
       if portPerm σ a = o then 1 else 0 := by
@@ -121,10 +121,10 @@ theorem portMatrix_submatrix [DecidableEq ((QuantumRandomPermutationOracles widt
 the permuted basis input with certainty and leaves the held register untouched. -/
 theorem run₂_callBasis_inl {β : Type} (σ : Equiv.Perm Model.KeccakState) (B : QReg)
     (a : PortReg width)
-    (read : (QuantumRandomPermutationOracles width).Out (.inl ()) →
-      (QuantumRandomPermutationOracles width).Result (.inl ()) → β) :
-    (permutationRuntime width σ).run₂ .instruments
-      (QComp.callBasis (spec := QuantumRandomPermutationOracles width) (.inl ()) B a read) =
+    (read : QuantumRandomPermutationOracles.Out (.inl width) →
+      QuantumRandomPermutationOracles.Result (.inl width) → β) :
+    (permutationRuntime σ).run₂ .instruments
+      (QComp.callBasis (spec := QuantumRandomPermutationOracles) (.inl width) B a read) =
       SubInstrument.pure (read (portPerm σ a) portResult) := by
   classical
   refine DSubInstrument.ext (funext fun c ↦ ?_)

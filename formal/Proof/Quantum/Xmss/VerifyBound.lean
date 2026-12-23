@@ -3320,13 +3320,13 @@ theorem rpow_diagMass_queryStep_layer_le {m : ℕ} (π : Equiv.Perm (X × Z)) (o
     (hpb : PortBound (TargetBad7 π out tgt) (dbGrade W + G + m + 1) εh εk εk')
     (hεh_top : εh ≠ ⊤) (hεk_top : εk ≠ ⊤) (hεk'_top : εk' ≠ ⊤)
     (b : Fin m → SpongePort) (E : QReg) {A : QReg}
-    (ℓ : A ≃ (mixSpec X Z Unit Unit m).In (.inr b) × E)
+    (ℓ : A ≃ (mixSpec X Z Unit Unit).In (.inr ⟨m, b⟩) × E)
     {ρ : SubState (QReg.of (A × QReg.of (HwReg X Z M0)))}
     (hsupp : SupportedW W G ρ) :
     let B : Set (HwReg X Z M0) := {s | liveEv W (TargetBad7 π out tgt) s}
     let r : ℝ≥0∞ := 6 * (εh + 208 * εk + 208 * εk')
-    diagMass (liftHw (A := QReg.of ((mixSpec X Z Unit Unit m).Out (.inr b) × E)) B)
-        (((mixR X Z m m0).queryStep (.inr b) E ℓ).post ρ ()).matrix ^ (2⁻¹ : ℝ) ≤
+    diagMass (liftHw (A := QReg.of ((mixSpec X Z Unit Unit).Out (.inr ⟨m, b⟩) × E)) B)
+        (((mixR X Z m0).queryStep (.inr ⟨m, b⟩) E ℓ).post ρ ()).matrix ^ (2⁻¹ : ℝ) ≤
       diagMass (liftHw (A := A) B) ρ.matrix ^ (2⁻¹ : ℝ) +
         ((m : ℝ≥0∞) * r * wt ρ) ^ (2⁻¹ : ℝ) := by
   classical
@@ -3391,8 +3391,8 @@ theorem rpow_diagMass_queryStep_layer_le {m : ℕ} (π : Equiv.Perm (X × Z)) (o
       hwk' (fun s ↦ card_k'Wit7_le (union W s.1))
       (hslice_psd e) (hslice_supp e)
     rwa [hr_eq] at h
-  have hpost_eq : diagMass (liftHw (A := QReg.of ((mixSpec X Z Unit Unit m).Out (.inr b) × E)) B)
-      (((mixR X Z m m0).queryStep (.inr b) E ℓ).post ρ ()).matrix =
+  have hpost_eq : diagMass (liftHw (A := QReg.of ((mixSpec X Z Unit Unit).Out (.inr ⟨m, b⟩) × E)) B)
+      (((mixR X Z m0).queryStep (.inr ⟨m, b⟩) E ℓ).post ρ ()).matrix =
       ∑ e : E, QuantumRuntime.potential (hwProjector B)
         (MatrixMap.conj (hwPort (layerRead (read2 (X := X) (Z := Z) (M := M0)) b)) (sliceE e)) := by
     have hpot_s (e : E) :
@@ -3407,12 +3407,12 @@ theorem rpow_diagMass_queryStep_layer_le {m : ℕ} (π : Equiv.Perm (X × Z)) (o
     refine Finset.sum_congr rfl fun e _ ↦ ?_
     conv_rhs => rw [Fintype.sum_prod_type]
     refine Finset.sum_congr rfl fun l _ ↦ Finset.sum_congr rfl fun s _ ↦ ?_
-    have hqs := branch_queryStep_apply (mixR X Z m m0) (.inr b) E ℓ () ρ.matrix l l e e s s
-    have hmb : ((mixR (S := Unit) (M' := Unit) X Z m m0).step (.inr b)).branch () =
+    have hqs := branch_queryStep_apply (mixR X Z m0) (.inr ⟨m, b⟩) E ℓ () ρ.matrix l l e e s s
+    have hmb : ((mixR (S := Unit) (M' := Unit) X Z m0).step (.inr ⟨m, b⟩)).branch () =
         MatrixMap.conj (hwPort (layerRead (read2 (X := X) (Z := Z) (M := M0)) b)) :=
-      mixR_branch (X := X) (Z := Z) (S := Unit) (M' := Unit) m m0 (.inr b) ()
-    change Set.indicator _ (fun x ↦ ENNReal.ofReal ((((mixR X Z m m0).queryStep (.inr b) E ℓ).branch () ρ.matrix) x x).re) ((l, e), s) = _
-    have hmem1 : ((l, e), s) ∈ liftHw (A := QReg.of ((mixSpec X Z Unit Unit m).Out (.inr b) × E)) B ↔ s ∈ B := Iff.rfl
+      mixR_branch (X := X) (Z := Z) (S := Unit) (M' := Unit) m0 (.inr ⟨m, b⟩) ()
+    change Set.indicator _ (fun x ↦ ENNReal.ofReal ((((mixR X Z m0).queryStep (.inr ⟨m, b⟩) E ℓ).branch () ρ.matrix) x x).re) ((l, e), s) = _
+    have hmem1 : ((l, e), s) ∈ liftHw (A := QReg.of ((mixSpec X Z Unit Unit).Out (.inr ⟨m, b⟩) × E)) B ↔ s ∈ B := Iff.rfl
     have hmem2 : (l, s) ∈ liftHw (A := QReg.of (Round.Lane X Z b)) B ↔ s ∈ B := Iff.rfl
     by_cases hs : s ∈ B
     · erw [Set.indicator_of_mem (hmem1.2 hs), Set.indicator_of_mem (hmem2.2 hs)]
@@ -3461,10 +3461,10 @@ open scoped Classical in
 theorem rpow_diagMass_mixR_layer_le {m : ℕ} (π : Equiv.Perm (X × Z)) (out : X → Y)
     (tgt : List X → Option Y) (W : Hw X Z) (h2 : ∀ z : Z, z + z = 0)
     {Y' : QReg → Type} :
-    ∀ {A : QReg} (x : QuantumComp LocalSig.instruments.{0} (mixSpec X Z Unit Unit m) Y' A)
+    ∀ {A : QReg} (x : QuantumComp LocalSig.instruments.{0} (mixSpec X Z Unit Unit) Y' A)
       {k G : ℕ} {εh εk εk' : ℝ≥0∞}
       (_ : OnlyPorts (LayerOnlyPort (X := X) (Z := Z) (m := m)) x)
-      (_ : IFreeM.IsChargeBound x (portCharge (layerClock (X := X) (Z := Z) (m := m))) k)
+      (_ : IFreeM.IsChargeBound x (portCharge (layerClock (X := X) (Z := Z))) k)
       (_ : PortBound (TargetBad7 π out tgt) (dbGrade W + G + k * m + 1) εh εk εk')
       (_ : εh ≠ ⊤) (_ : εk ≠ ⊤) (_ : εk' ≠ ⊤)
       {ρ : SubState (QReg.of (A × QReg.of (HwReg X Z M0)))}
@@ -3472,7 +3472,7 @@ theorem rpow_diagMass_mixR_layer_le {m : ℕ} (π : Equiv.Perm (X × Z)) (out : 
       let B : Set (HwReg X Z M0) := {s | liveEv W (TargetBad7 π out tgt) s}
       let r : ℝ≥0∞ := 6 * (εh + 208 * εk + 208 * εk')
       (∑' y : Σ u, Y' u, diagMass (liftHw (A := y.1) B)
-          (((mixR X Z m m0).run .instruments x).post ρ y).matrix) ^ (2⁻¹ : ℝ) ≤
+          (((mixR X Z m0).run .instruments x).post ρ y).matrix) ^ (2⁻¹ : ℝ) ≤
         diagMass (liftHw (A := A) B) ρ.matrix ^ (2⁻¹ : ℝ) +
           (k : ℝ≥0∞) * ((m : ℝ≥0∞) * r * wt ρ) ^ (2⁻¹ : ℝ)
   | A, x, k, G, εh, εk, εk', hports, hchg, hpb, hεh, hεk, hεk', ρ, hsupp => by
@@ -3483,12 +3483,12 @@ theorem rpow_diagMass_mixR_layer_le {m : ℕ} (π : Equiv.Perm (X × Z)) (out : 
       | pure C v =>
           dsimp only
           rw [tsum_eq_single ⟨C, v⟩]
-          · change diagMass (liftHw (A := C) B) (((mixR X Z m m0).run LocalSig.Interp.instruments.{0}
+          · change diagMass (liftHw (A := C) B) (((mixR X Z m0).run LocalSig.Interp.instruments.{0}
               (QuantumComp.pure (L := LocalSig.instruments.{0}) v)).branch ⟨C, v⟩ ρ.matrix) ^ (2⁻¹ : ℝ) ≤ _
             erw [QuantumRuntime.run_pure, DSubInstrument.branch_ret_self, LinearMap.id_apply]
             exact le_self_add
           · intro y hy
-            change diagMass (liftHw (A := y.1) B) (((mixR X Z m m0).run LocalSig.Interp.instruments.{0}
+            change diagMass (liftHw (A := y.1) B) (((mixR X Z m0).run LocalSig.Interp.instruments.{0}
               (QuantumComp.pure (L := LocalSig.instruments.{0}) v)).branch y ρ.matrix) = 0
             erw [QuantumRuntime.run_pure, DSubInstrument.branch_ret_of_ne _ hy, LinearMap.zero_apply]
             unfold diagMass
@@ -3503,20 +3503,20 @@ theorem rpow_diagMass_mixR_layer_le {m : ℕ} (π : Equiv.Perm (X × Z)) (out : 
           rcases o with ⟨Ω, nextO, ins⟩
           have hchg' := (isChargeBound_portCharge_primBind_iff _ _ _ _).1 hchg
           have hbranch (y : Σ u, Y' u) :
-              diagMass (liftHw (A := y.1) B) (((mixR X Z m m0).run .instruments
+              diagMass (liftHw (A := y.1) B) (((mixR X Z m0).run .instruments
                 (QuantumComp.primBind (L := LocalSig.instruments) ⟨Ω, nextO, ins⟩ next)).post ρ y).matrix =
-              ∑' ω : Ω, diagMass (liftHw (A := y.1) B) (((mixR X Z m m0).run .instruments (next ω)).post
-                ((ins.frame (mixR X Z m m0).D).post ρ ω) y).matrix := by
+              ∑' ω : Ω, diagMass (liftHw (A := y.1) B) (((mixR X Z m0).run .instruments (next ω)).post
+                ((ins.frame (mixR X Z m0).D).post ρ ω) y).matrix := by
             let M (ω : Ω) : Matrix (y.1 × HwReg X Z M0) (y.1 × HwReg X Z M0) ℂ :=
-              ((mixR X Z m m0).run .instruments (next ω)).branch y
-                ((ins.frame (mixR X Z m m0).D).branch ω ρ.matrix)
+              ((mixR X Z m0).run .instruments (next ω)).branch y
+                ((ins.frame (mixR X Z m0).D).branch ω ρ.matrix)
             have hsum : Summable M :=
-              ((ins.frame (mixR X Z m m0).D).isCPTNIFamily.comp_eval
-                (fun ω ↦ ((mixR X Z m m0).run .instruments (next ω)).isCPTNIFamily) y).summable_apply ρ.matrix
-            have heq_M : (((mixR X Z m m0).run .instruments
+              ((ins.frame (mixR X Z m0).D).isCPTNIFamily.comp_eval
+                (fun ω ↦ ((mixR X Z m0).run .instruments (next ω)).isCPTNIFamily) y).summable_apply ρ.matrix
+            have heq_M : (((mixR X Z m0).run .instruments
                 (QuantumComp.primBind (L := LocalSig.instruments) ⟨Ω, nextO, ins⟩ next)).post ρ y).matrix =
                 ∑' ω : Ω, M ω := by
-              change ((mixR X Z m m0).run .instruments
+              change ((mixR X Z m0).run .instruments
                 (QuantumComp.primBind (L := LocalSig.instruments) ⟨Ω, nextO, ins⟩ next)).branch y ρ.matrix = _
               erw [QuantumRuntime.run_primBind, DSubInstrument.branch_bind_apply]
               rfl
@@ -3530,8 +3530,8 @@ theorem rpow_diagMass_mixR_layer_le {m : ℕ} (π : Equiv.Perm (X × Z)) (out : 
                 (Complex.reCLM.hasSum ((Pi.hasSum.mp (Pi.hasSum.mp hsum.hasSum p)) p)).tsum_eq.symm
               rw [hentry]
               exact ENNReal.ofReal_tsum_of_nonneg
-                (fun ω ↦ (Complex.nonneg_iff.mp (((mixR X Z m m0).run .instruments (next ω)).post
-                  ((ins.frame (mixR X Z m m0).D).post ρ ω) y).posSemidef.diag_nonneg).1)
+                (fun ω ↦ (Complex.nonneg_iff.mp (((mixR X Z m0).run .instruments (next ω)).post
+                  ((ins.frame (mixR X Z m0).D).post ρ ω) y).posSemidef.diag_nonneg).1)
                 (Complex.reCLM.hasSum ((Pi.hasSum.mp (Pi.hasSum.mp hsum.hasSum p)) p)).summable
             · simp [Set.indicator_of_notMem hp]
           rw [tsum_congr hbranch, tsum_comm]
@@ -3558,24 +3558,27 @@ theorem rpow_diagMass_mixR_layer_le {m : ℕ} (π : Equiv.Perm (X × Z)) (out : 
           dsimp only
           cases i with
           | inl i => exact hports.1.elim
-          | inr b =>
+          | inr batch =>
+              obtain ⟨width, b⟩ := batch
+              have he : width = m := hports.1
+              subst width
               have hchg' := (isChargeBound_portCharge_queryBind_iff _ _ _ _ _ _).1 hchg
               have hk1 : 1 ≤ k := hchg'.1
               have hpost (y : Σ u, Y' u) :
-                  (((mixR X Z m m0).run .instruments
-                    (QuantumComp.queryBind (L := LocalSig.instruments) (.inr b) E ℓ next)).post ρ y).matrix =
-                  (((mixR X Z m m0).run .instruments (next ())).post
-                    (((mixR X Z m m0).queryStep (.inr b) E ℓ).post ρ ()) y).matrix := by
-                change ((mixR X Z m m0).run .instruments
-                  (QuantumComp.queryBind (L := LocalSig.instruments) (.inr b) E ℓ next)).branch y ρ.matrix = _
+                  (((mixR X Z m0).run .instruments
+                    (QuantumComp.queryBind (L := LocalSig.instruments) (.inr ⟨m, b⟩) E ℓ next)).post ρ y).matrix =
+                  (((mixR X Z m0).run .instruments (next ())).post
+                    (((mixR X Z m0).queryStep (.inr ⟨m, b⟩) E ℓ).post ρ ()) y).matrix := by
+                change ((mixR X Z m0).run .instruments
+                  (QuantumComp.queryBind (L := LocalSig.instruments) (.inr ⟨m, b⟩) E ℓ next)).branch y ρ.matrix = _
                 erw [QuantumRuntime.run_queryBind, DSubInstrument.branch_bind_apply]
                 change (∑' r' : Unit, _) = _
                 rw [tsum_eq_single () (fun r' hr' ↦ absurd (Subsingleton.elim r' ()) hr')]
                 rfl
               rw [tsum_congr fun y ↦ congrArg (diagMass (liftHw (A := y.1) B)) (hpost y)]
               have hsupp1 : SupportedW W (G + m)
-                  (A := QReg.of ((mixSpec X Z Unit Unit m).Out (.inr b) × E))
-                  (((mixR X Z m m0).queryStep (.inr b) E ℓ).post ρ ()) :=
+                  (A := QReg.of ((mixSpec X Z Unit Unit).Out (.inr ⟨m, b⟩) × E))
+                  (((mixR X Z m0).queryStep (.inr ⟨m, b⟩) E ℓ).post ρ ()) :=
                 queryStep_layer_preserves_hwLab_m0 b E ℓ hsupp
               have hEq_k : dbGrade W + (G + m) + (k - 1) * m + 1 = dbGrade W + G + k * m + 1 := by
                 have hk : k = k - 1 + 1 := (Nat.sub_add_cancel hk1).symm
@@ -3588,12 +3591,12 @@ theorem rpow_diagMass_mixR_layer_le {m : ℕ} (π : Equiv.Perm (X × Z)) (out : 
                   have h1m : 1 * m ≤ k * m := Nat.mul_le_mul_right m hk1
                   omega) le_rfl le_rfl le_rfl
               have hrec := ih () (k - 1) (G + m) (hports.2 ⟨()⟩) (hchg'.2 ()) hpb1
-                (((mixR X Z m m0).queryStep (.inr b) E ℓ).post ρ ()) hsupp1
+                (((mixR X Z m0).queryStep (.inr ⟨m, b⟩) E ℓ).post ρ ()) hsupp1
               have hstep0 := rpow_diagMass_queryStep_layer_le π out tgt W h2 hpb0 hεh hεk hεk' b E ℓ hsupp
-              have hwt : wt (A := QReg.of (QReg.of (((mixSpec X Z Unit Unit m).Out (.inr b)) × E) × QReg.of (HwReg X Z M0)))
-                  (((mixR X Z m m0).queryStep (.inr b) E ℓ).post ρ ()) ≤ wt ρ := by
-                have htw := ((mixR X Z m m0).queryStep (.inr b) E ℓ).isCPTNIFamily.tsum_ofReal_trace_re_le ρ.posSemidef
-                change (∑' r' : Unit, ENNReal.ofReal ((((mixR X Z m m0).queryStep (.inr b) E ℓ).branch r' ρ.matrix)).trace.re) ≤ _ at htw
+              have hwt : wt (A := QReg.of (QReg.of (((mixSpec X Z Unit Unit).Out (.inr ⟨m, b⟩)) × E) × QReg.of (HwReg X Z M0)))
+                  (((mixR X Z m0).queryStep (.inr ⟨m, b⟩) E ℓ).post ρ ()) ≤ wt ρ := by
+                have htw := ((mixR X Z m0).queryStep (.inr ⟨m, b⟩) E ℓ).isCPTNIFamily.tsum_ofReal_trace_re_le ρ.posSemidef
+                change (∑' r' : Unit, ENNReal.ofReal ((((mixR X Z m0).queryStep (.inr ⟨m, b⟩) E ℓ).branch r' ρ.matrix)).trace.re) ≤ _ at htw
                 rw [tsum_eq_single () (fun r' hr' ↦ absurd (Subsingleton.elim r' ()) hr')] at htw
                 exact htw
               refine hrec.trans ((add_le_add hstep0
@@ -3622,22 +3625,21 @@ theorem rpow_diagMass_layerBlock_le (b : Fin (H + 1)) {n m : ℕ}
     let B : Set (HwReg QuantumBridge.X QuantumBridge.Z M0) :=
       {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget b t₀ π P starts surr sm)) s}
     diagMass (liftHw (A := QReg.of (reg m (rpmReg (QuantumBridge.X × QuantumBridge.Z)) d × E)) B)
-        (((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
-          (layerBlock Unit Unit (m := m) π d E ℓ)).post
+        (((mixR QuantumBridge.X QuantumBridge.Z m0).run .instruments
+          (layerBlock Unit Unit π d E ℓ)).post
           ρ ⟨QReg.of (reg m (rpmReg (QuantumBridge.X × QuantumBridge.Z)) d × E), ⟨rfl, ()⟩⟩).matrix ^ (2⁻¹ : ℝ) ≤
       diagMass (liftHw (A := A) B) ρ.matrix ^ (2⁻¹ : ℝ) +
         6 * ((m : ℝ≥0∞) * r * wt ρ) ^ (2⁻¹ : ℝ) := by
   classical
   intro T r B
   have hports : OnlyPorts (LayerOnlyPort (X := QuantumBridge.X) (Z := QuantumBridge.Z) (m := m))
-      (layerBlock Unit Unit (m := m) π d E ℓ) :=
-    onlyPorts_mono (fun i hi ↦ by cases i <;> first | exact trivial | exact hi.elim)
-      (onlyPorts_isLayerPort_layerBlock (S := Unit) (M' := Unit) π d E ℓ)
-  have hchg : IFreeM.IsChargeBound (layerBlock Unit Unit (m := m) π d E ℓ)
-      (portCharge (layerClock (X := QuantumBridge.X) (Z := QuantumBridge.Z) (m := m))) 6 := by
+      (layerBlock Unit Unit π d E ℓ) :=
+    onlyPorts_frameBlock (LazyMix.onlyPorts_layerCore_of_inr (fun _ ↦ rfl) π d) E ℓ
+  have hchg : IFreeM.IsChargeBound (layerBlock Unit Unit π d E ℓ)
+      (portCharge (layerClock (X := QuantumBridge.X) (Z := QuantumBridge.Z))) 6 := by
     simpa only [mul_one] using
       layerBlock_charge (S := Unit) (M' := Unit)
-        (κ := layerClock (X := QuantumBridge.X) (Z := QuantumBridge.Z) (m := m))
+        (κ := layerClock (X := QuantumBridge.X) (Z := QuantumBridge.Z))
         (c₀ := 1) (fun _ ↦ le_rfl) π d E ℓ
   have h2 : ∀ z : QuantumBridge.Z, z + z = 0 := fun z ↦ by
     funext i; exact CharTwo.add_self_eq_zero (z i)
@@ -3646,18 +3648,18 @@ theorem rpow_diagMass_layerBlock_le (b : Fin (H + 1)) {n m : ℕ}
   have hεk_top : (crossBound T : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹ ≠ ⊤ :=
     ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (ENNReal.inv_ne_top.mpr (by positivity))
   have hrec := rpow_diagMass_mixR_layer_le π xmssOut (xmssTarget b t₀ π P starts surr sm) W_tree h2
-    (layerBlock Unit Unit (m := m) π d E ℓ) hports hchg hpb hεh_top hεk_top hεk_top hsupp
+    (layerBlock Unit Unit π d E ℓ) hports hchg hpb hεh_top hεk_top hεk_top hsupp
   have hle : diagMass (liftHw (A := QReg.of (reg m (rpmReg (QuantumBridge.X × QuantumBridge.Z)) d × E)) B)
-      (((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
-        (layerBlock Unit Unit (m := m) π d E ℓ)).post
+      (((mixR QuantumBridge.X QuantumBridge.Z m0).run .instruments
+        (layerBlock Unit Unit π d E ℓ)).post
         ρ ⟨QReg.of (reg m (rpmReg (QuantumBridge.X × QuantumBridge.Z)) d × E), ⟨rfl, ()⟩⟩).matrix ≤
       ∑' y, diagMass (liftHw (A := y.1) B)
-        (((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
-          (layerBlock Unit Unit (m := m) π d E ℓ)).post ρ y).matrix :=
+        (((mixR QuantumBridge.X QuantumBridge.Z m0).run .instruments
+          (layerBlock Unit Unit π d E ℓ)).post ρ y).matrix :=
     le_tsum (f := fun y : Σ u, QuantumComp₂.Leaf (QReg.of (reg m (rpmReg (QuantumBridge.X × QuantumBridge.Z)) d × E)) Unit u ↦
       diagMass (liftHw (A := y.1) B)
-        (((mixR QuantumBridge.X QuantumBridge.Z m m0).run .instruments
-          (layerBlock Unit Unit (m := m) π d E ℓ)).post ρ y).matrix)
+        (((mixR QuantumBridge.X QuantumBridge.Z m0).run .instruments
+          (layerBlock Unit Unit π d E ℓ)).post ρ y).matrix)
       ⟨QReg.of (reg m (rpmReg (QuantumBridge.X × QuantumBridge.Z)) d × E), ⟨rfl, ()⟩⟩
   refine (ENNReal.rpow_le_rpow hle (by norm_num)).trans (hrec.trans (le_of_eq ?_))
   congr 2; congr 1; congr 1
