@@ -61,10 +61,37 @@ theorem usersRun_query_bind_inr {numUsers : ℕ} {α : Type} (secretKeys : Fin n
       withQueryCost permutationCallCost (scheme.sign (secretKeys user) index message) >>= fun r ↦
         (simulateQ (countedOracles scheme secretKeys) (k r.1)).run
           (L ++ [⟨(user, index, message), r.1⟩],
-            C + QueryCounts.single .sign 1 + QueryCounts.single .signer r.2) := by
+            C + QueryCounts.single .signingRequests 1 + QueryCounts.single .signer r.2) := by
   simp [countedOracles]
 
 /-! ## The game, unfolded -/
+
+/-- Each new log entry adds one to `signingRequests`. The game accounts for the target,
+key generation and verification outside the adversary's phase. -/
+theorem usersRun_counts {n : ℕ}
+    (secretKeys : Fin n → SK) {α : Type}
+    (oa : OracleComp (RandomPermutationOracles + SigningOracle n Index M Sig) α)
+    (L : QueryLog (SigningOracle n Index M Sig)) (C : QueryCounts)
+    (z : α × (QueryLog (SigningOracle n Index M Sig) × QueryCounts))
+    (hz : z ∈ support ((simulateQ (countedOracles scheme secretKeys) oa).run (L, C))) :
+    z.2.2 .signingRequests + L.length = C .signingRequests + z.2.1.length ∧
+      z.2.2 .targetSigningRequests = C .targetSigningRequests ∧
+      z.2.2 .keygen = C .keygen ∧ z.2.2 .verifier = C .verifier := by
+  induction oa using OracleComp.inductionOn generalizing L C with
+  | pure a =>
+    simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
+    subst hz
+    exact ⟨rfl, rfl, rfl, rfl⟩
+  | query_bind t k ih =>
+    rcases t with t | ⟨u, idx, m⟩
+    · rw [usersRun_query_bind_inl, mem_support_bind_iff] at hz
+      obtain ⟨a, -, hz⟩ := hz
+      simpa [QueryCounts.single] using ih a _ _ hz
+    · rw [usersRun_query_bind_inr, mem_support_bind_iff] at hz
+      obtain ⟨a, -, hz⟩ := hz
+      have h := ih a.1 _ _ hz
+      simp [QueryCounts.single] at h
+      exact ⟨by omega, h.2⟩
 
 /-- The keys of one user in the game: a seed, and key generation with its calls of `π` counted. -/
 noncomputable def userKeys : OracleComp RandomPermutationOracles ((PK × SK) × ℕ) := do
@@ -82,7 +109,7 @@ noncomputable def usersTail [DecidableEq Index] [DecidableEq M] [DecidableEq Sig
               decide (¬∃ entry ∈ z.2.1, entry.1.1 = z.1.1 ∧ entry.1.2.2 = z.1.2.1 ∧
                 entry.2 = some z.1.2.2)
             counts := z.2.2 + QueryCounts.single .keygen (∑ user, (keys user).2) +
-              QueryCounts.single .signTarget (z.2.1.countP fun entry ↦ entry.1.1 = z.1.1) +
+              QueryCounts.single .targetSigningRequests (z.2.1.countP fun entry ↦ entry.1.1 = z.1.1) +
               QueryCounts.single .verifier v.2 }, z.1.1)
 
 /-- The game of the statement, unfolded, with the user of the forgery next to the result. -/

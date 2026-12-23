@@ -64,7 +64,7 @@ Multi-user security (`Statements/Security.lean`, `unforgeabilityMultiUser`):
 10. Is the multi-user game an adequate model of a deployment in which many keys share the same
     Keccak-f[1600]?
 11. Do the Lean statements prove 158 bits of security for every pruning `b <= 32` for up to 2^40
-    users? Is the counting mode `{direct, sign, verifier}`, which charges each signing request to
+    users? Is the counting mode `{direct, signingRequests, verifier}`, which charges each signing request to
     any user as one unit, an appropriate measure of the adversary's work, and how does this level
     compare with the single-user theorem, which is stated in another counting mode?
 12. Is the argument of `SECURITYMODEL.md` that security for users with different prunings `b`
@@ -76,13 +76,11 @@ Quantum security (`Statements/QuantumSecurity.lean`):
 13. Is the quantum random permutation model (QRPM) of `Model/Quantum/` sound, and is it a common
     model for quantum adversaries against sponge-based constructions? Does the meaning of the
     quantum game depend correctly on the external definitions (VCVio) it uses?
-14. Is the quantum SUF-CMA game a correct quantum counterpart of the classical stateful game:
-    leaf-index non-reuse for the forged user, the freshness of the forgery, how the adversary's
-    classical output is obtained, and what is counted and charged? Is counting rounds and parallel
-    slots, rather than quantum gates and memory, an appropriate measure of a quantum adversary's
-    work? In the multi-user mode the signing requests to all users share the budget `q` with the
-    quantum rounds: does the statement cover a realistic number of signatures, for example 2^40
-    users signing over their key lifetimes?
+14. Does the quantum SUF-CMA game preserve the classical game's rules for leaf-index reuse by
+    the forged user and freshness of the forgery? Is the adversary's classical output obtained
+    correctly? Are depth (rounds) and queries (parallel slots) appropriate measures of the
+    adversary's resources? The `1/2` guarantees require at most 2^40 rounds and 2^109 query slots.
+    Does the separate signing budget `q` cover 2^40 users signing over their full key lifetimes?
 15. Do the Lean statements prove the claimed bounds (for the full tree `b = 32`, for one user and
     for up to 2^40 users), and what security level do they give? How do the bounds compare with the
     best known quantum attacks (Grover search over 160-bit values, with and without many targets,

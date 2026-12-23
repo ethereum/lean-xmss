@@ -4,11 +4,8 @@ public import Proof.Transfer.Users
 
 /-! # The counted run of a classical adversary
 
-Three facts about `countedOracles` (`Model/SufCma.lean`): a run from a transcript `L` and counts `C`
-is the run from the empty transcript and zero counts, with `L` prepended and `C` added
-(`run_countedOracles_shift`); every signing request is counted as `sign`
-(`sign_eq_length_of_mem_support`); and the run never counts `signTarget`
-(`signTarget_eq_zero_of_mem_support`). -/
+A run from a transcript `L` and counts `C` is the run from `([], 0)` with `L` prepended and `C`
+added. The counters that change during this phase are described by `Transfer.usersRun_counts`. -/
 
 @[expose] public section
 
@@ -48,51 +45,5 @@ theorem run_countedOracles_shift {numUsers : ℕ} {α : Type} (secretKeys : Fin 
       congr 1
       funext z
       simp [add_assoc]
-
-/-- The adversary's phase counts every signing request as `sign`. -/
-theorem sign_eq_length_of_mem_support {numUsers : ℕ} {α : Type}
-    (secretKeys : Fin numUsers → SK)
-    (oa : OracleComp (RandomPermutationOracles + SigningOracle numUsers Index M Sig) α) :
-    ∀ (L : QueryLog (SigningOracle numUsers Index M Sig)) (C : QueryCounts), C .sign = L.length →
-      ∀ z ∈ support ((simulateQ (countedOracles scheme secretKeys) oa).run (L, C)),
-        z.2.2 .sign = z.2.1.length := by
-  induction oa using OracleComp.inductionOn with
-  | pure a =>
-    intro L C hC z hz
-    simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-    subst hz
-    exact hC
-  | query_bind t k ih =>
-    intro L C hC z hz
-    rcases t with t | ⟨user, index, message⟩
-    · rw [usersRun_query_bind_inl, mem_support_bind_iff] at hz
-      obtain ⟨u, -, hz⟩ := hz
-      exact ih u _ _ (by simpa [QueryCounts.single] using hC) z hz
-    · rw [usersRun_query_bind_inr, mem_support_bind_iff] at hz
-      obtain ⟨r, -, hz⟩ := hz
-      exact ih r.1 _ _ (by simp [QueryCounts.single, hC]) z hz
-
-/-- The adversary's phase never counts `signTarget`. -/
-theorem signTarget_eq_zero_of_mem_support {numUsers : ℕ} {α : Type}
-    (secretKeys : Fin numUsers → SK)
-    (oa : OracleComp (RandomPermutationOracles + SigningOracle numUsers Index M Sig) α) :
-    ∀ (L : QueryLog (SigningOracle numUsers Index M Sig)) (C : QueryCounts), C .signTarget = 0 →
-      ∀ z ∈ support ((simulateQ (countedOracles scheme secretKeys) oa).run (L, C)),
-        z.2.2 .signTarget = 0 := by
-  induction oa using OracleComp.inductionOn with
-  | pure a =>
-    intro L C hC z hz
-    simp only [simulateQ_pure, StateT.run_pure, support_pure, Set.mem_singleton_iff] at hz
-    subst hz
-    exact hC
-  | query_bind t k ih =>
-    intro L C hC z hz
-    rcases t with t | ⟨user, index, message⟩
-    · rw [usersRun_query_bind_inl, mem_support_bind_iff] at hz
-      obtain ⟨u, -, hz⟩ := hz
-      exact ih u _ _ (by simpa [QueryCounts.single] using hC) z hz
-    · rw [usersRun_query_bind_inr, mem_support_bind_iff] at hz
-      obtain ⟨r, -, hz⟩ := hz
-      exact ih r.1 _ _ (by simp [QueryCounts.single, hC]) z hz
 
 end leanXMSS.QuantumSanity

@@ -14,14 +14,11 @@ adversary, and `maxSignings` caps the signing requests for the user of the forge
 A key is pruned to the leaf indices below `2^b`, `b ≤ 32` (`Spec.scheme b`); `b = 32` is the whole
 tree.
 
-The first theorem is for one user, in the mode `{direct, verifier}`: the adversary's own calls of `π`
-and `π⁻¹` and the calls of `π` of the final verification are charged; key generation and the signer
-are not.
-
-The second is for up to `2^40` users, in the mode `{direct, sign, verifier}`, which charges the
-adversary's own calls, its signing requests (one unit each) and the final verification.
-
-Both hold for every pruning `b`.
+Both theorems hold for every pruning `b`.
+- For one user, `{direct, verifier}` charges the adversary's own calls to `π` and `π⁻¹` and the
+  calls to `π` during final verification.
+- For up to `2^40` users, `{direct, signingRequests, verifier}` also charges one unit per signing
+  request to any user.
 
 Obligations: the scheme is stateful, so the application must never sign at one leaf index of a key
 twice; and every key comes from its own uniformly random seed, so the application must never
@@ -39,26 +36,30 @@ leaf index (so at most `2^b` of them, the number of leaf indices: the cap `maxSi
 restricts nothing further) and with at most `q` calls of `π` and `π⁻¹`, its own and those of the
 final verification, is at most `q · 2^-159`. -/
 theorem unforgeability (b : Fin 33) :
+    let maxSignings := 2 ^ 32
     StronglyUnforgeable (Spec.scheme b)
       (maxUsers := 1)
-      (maxSignings := 2 ^ 32)
+      (maxSignings := maxSignings)
       (countingMode := {.direct, .verifier})
       (securityBits := 159) :=
   MultiUser.stronglyUnforgeable_one159 b
 
-/-- In the random permutation model, leanXMSS with keys pruned to the leaf indices below `2^b` has
-158 bits of security for up to `2^40` users in the counting mode `{direct, sign, verifier}`: for
-every number of users up to the bound, every adversary and every `q ≥ 1`, the probability that the
-adversary forges for a user to which it made signing requests never two at one leaf index (so at
-most `2^b` of them: the cap `maxSignings := 2^32` restricts nothing further), with its own calls of
-`π` and `π⁻¹`, its signing requests (for all users) and the calls of `π` of the final verification
-at most `q` in all, is at most `q · 2^-158`. The requests for the other users may repeat leaf
-indices. -/
+/-- In the random permutation model, leanXMSS has 158 bits of security for up to `2^40` users
+whose keys are all pruned to the leaf indices below `2^b`.
+
+For every adversary and every `q ≥ 1`, the probability of forging within these limits is at most
+`q · 2^-158`.
+- The total work in `{direct, signingRequests, verifier}` is at most `q`.
+- Signing requests for the user of the forgery use distinct leaf indices. This allows at most
+  `2^b` requests, so `maxSignings := 2^32` imposes no further restriction.
+- Requests for other users may repeat leaf indices. -/
 theorem unforgeabilityMultiUser (b : Fin 33) :
+    let maxUsers := 2 ^ 40
+    let maxSignings := 2 ^ 32
     StronglyUnforgeable (Spec.scheme b)
-      (maxUsers := 2 ^ 40)
-      (maxSignings := 2 ^ 32)
-      (countingMode := {.direct, .sign, .verifier})
+      (maxUsers := maxUsers)
+      (maxSignings := maxSignings)
+      (countingMode := {.direct, .signingRequests, .verifier})
       (securityBits := 158) :=
   MultiUser.stronglyUnforgeable_users40 b _
 

@@ -116,7 +116,7 @@ included. -/
 example {maxUsers maxSignings bits : ℕ}
     (h : StronglyUnforgeable scheme maxUsers maxSignings {.direct, .verifier} bits) :
     StronglyUnforgeable scheme maxUsers maxSignings
-      {.sign, .signTarget, .direct, .keygen, .signer, .verifier} bits :=
+      {.signingRequests, .targetSigningRequests, .direct, .keygen, .signer, .verifier} bits :=
   h.mono_mode (by decide)
 
 /-- Security for up to `maxUsers` users gives security for fewer users. -/

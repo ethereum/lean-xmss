@@ -13,7 +13,7 @@ The statement's game (`Model/SufCma.lean`) with `numUsers = 1` is the one-key ga
 and from its forgery (`oneKeyAdversary`): the two games return the same winning bit and the same
 counts (`forgeryGame_one`). The one-key game puts no bound on the signing requests (a winning run
 requests at most one signature per index), so one-key security is security for one user under every
-bound `maxSignings` on `signTarget` (`stronglyUnforgeable_one`).
+bound `maxSignings` on `targetSigningRequests` (`stronglyUnforgeable_one`).
 -/
 
 open OracleComp OracleSpec ENNReal

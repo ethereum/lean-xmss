@@ -16,7 +16,7 @@ Defines the parallel permutation port families for `leanXMSS`:
   adversary at the exact same depth, signing count, and output law (`lawOf_widen`, `bounded_widen`)
 - `pad`: lifts any `n`-user adversary (`n ≤ N`) to `N` users with identical winning probability
   (`winOf_pad`, `bounded_pad`)
-- `PermWorld n`, `permHonest n`, `rpmChoiceWinWithin`, `rpmChoiceWinOne`, `rpmWin`.
+- `PermWorld n`, `permHonest n`, `rpmChoiceWinWithin`, `rpmWin`.
 -/
 
 @[expose] public section
@@ -777,13 +777,6 @@ noncomputable def rpmChoiceWinWithin (b : Fin (H + 1)) (n P q s : ℕ)
     (a : Adversary (RpmC P) n) : ℝ≥0∞ :=
   avg fun w : PermWorld n ↦ winWithin (unitaryOracle (rpmCAct P w.1)) (permHonest b n w) q s a
 
-/-- Single-user winning mass over uniform `(σ, seed)` within `q` direct rounds (no separate signing
-cap; `NoTargetIndexReused` enforces at most `2^b ≤ 2^H` signings). -/
-noncomputable def rpmChoiceWinOne (b : Fin (H + 1)) (P q : ℕ) (a : Adversary (RpmC P) 1) : ℝ≥0∞ :=
-  avg fun w : PermWorld 1 ↦
-    countLawOf (unitaryOracle (rpmCAct P w.1)) (permHonest b 1 w) a
-      {y | Wins (permHonest b 1 w) y.1 ∧ y.2.1 ≤ q}
-
 /-- For `n` users with budget `(q, s)`, widening and stopping reduces `rpmChoiceWinWithin` to
 `rpmWin` at width `2 * P` on a `Bounded` adversary. -/
 theorem rpmChoiceWinWithin_eq_rpmWin (b : Fin (H + 1)) (n P q s : ℕ)
@@ -792,14 +785,6 @@ theorem rpmChoiceWinWithin_eq_rpmWin (b : Fin (H + 1)) (n P q s : ℕ)
   unfold rpmChoiceWinWithin rpmWin
   refine avg_congr fun w ↦ ?_
   rw [winWithin_eq_stop, winOf_widen]
-
-/-- For `n = 1` with `{.direct} ≤ q`, no-reuse stopping and widening reduces `rpmChoiceWinOne` to
-`rpmWin b 1 (2 * P)` on a `Bounded _ q (2^H)` adversary. -/
-theorem rpmChoiceWinOne_eq_rpmWin (b : Fin (H + 1)) (P q : ℕ) (a : Adversary (RpmC P) 1) :
-    rpmChoiceWinOne b P q a = rpmWin b 1 (2 * P) (widen (stopNoReuse q a)) := by
-  unfold rpmChoiceWinOne rpmWin
-  refine avg_congr fun w ↦ ?_
-  rw [winWithin_one_eq_stopNoReuse, winOf_widen]
 
 /-- Padding `n ≤ N` users preserves `rpmWin` exactly. -/
 theorem rpmWin_pad (b : Fin (H + 1)) {n N P : ℕ} (h : n ≤ N) (a : Adversary (Rpm P) n) :

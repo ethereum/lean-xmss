@@ -37,8 +37,9 @@ random seed. The theorems sample an independent seed for every key and prove not
   for more details, and for users with different prunings).
 - `qrpmUnforgeability` and `multiUserQrpmUnforgeability` (`Statements/QuantumSecurity.lean`): for any fixed `b`,
   proofs of single-user and multi-user (up to `2^40` users, all pruned at `b`) strong unforgeability in the quantum
-  random permutation model (QRPM) against parallel coherent `π`/`π⁻¹` adversaries, with closed-form `(P, q)` bounds and
-  a `1/2` guarantee at `q ≤ 2^40`, `P * q ≤ 2^109`. See [`SECURITYMODEL.md`](SECURITYMODEL.md).
+  random permutation model (QRPM). The bounds apply at every width `P` and depth `d`, with a `1/2` guarantee
+  when `d ≤ 2^40` and `P * d ≤ 2^109`. The separate signing budgets of `2^32` and `2^72` requests cover every
+  leaf of every key. See [`SECURITYMODEL.md`](SECURITYMODEL.md#quantum-adversaries).
 - `correctness` (`Statements/Correctness.lean`): for any fixed `b`, a seed, a leaf index below `2^b` and a message, the
   signer returns a valid signature, except with negligible probability.
 
