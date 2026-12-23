@@ -39,8 +39,8 @@ A cold call from another contract adds 2,500 gas on Prague. On Glamsterdam,
 The Lean specification is authoritative; the Python signer and EVM verifier are
 reference implementations. The standalone Geas verifier ([evm/asm/main.eas](evm/asm/main.eas))
 is assembled with pinned `geas v0.3.3` via [evm/Makefile](evm/Makefile) into [evm/bytecode/](evm/bytecode/),
-with typed Solidity wrappers in [evm/src/](evm/src/) and Foundry suites in [evm/test/](evm/test/).
-[scripts/check.py](scripts/check.py) checks that the bytecode, wrapper, mutation controls and Lean statements agree.
+with typed Solidity wrappers in [evm/src/](evm/src/) and Foundry tests in [evm/test/](evm/test/).
+[scripts/check.py](scripts/check.py) checks that the bytecode, wrapper, and Lean statement checks stay consistent.
 
 ## Verify
 

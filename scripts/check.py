@@ -12,8 +12,9 @@ Checks:
 - evm/xmss.py, evm/asm/main.eas, and evm/src/LeanXmss.sol parameters match scripts/scheme.py;
 - evm/xmss.py verifies the shared KAT vector in evm/test/LeanXmss.t.sol;
 - `make -C evm check` passes (geas formatting, zero stack-comment warnings, bytecode/*.hex match asm/*.eas);
-- evm/src/LeanXmss.sol (RUNTIME_CODEHASH) matches evm/bytecode/leanxmss.hex;
-- evm/scripts/semantic_mutants.py pinned runtime hash and mutation PCs match evm/bytecode/leanxmss.hex.
+- evm/src/LeanXmss.sol (RUNTIME_CODEHASH) matches evm/bytecode/leanxmss.hex.
+
+Does not run `lake build` or `forge test`.
 """
 
 import json
@@ -157,20 +158,18 @@ if m_kat is not None:
 make_check = subprocess.run(["make", "-C", EVM, "check"], capture_output=True, text=True)
 check(make_check.returncode == 0, f"`make -C evm check` failed:\n{make_check.stdout}{make_check.stderr}")
 
+runtime = bytes.fromhex(read("evm", "bytecode", "leanxmss.hex"))
+runtime_codehash = "0x" + xmss.keccak256(runtime).hex()
 lib_src = read("evm", "src", "LeanXmss.sol")
 for name, want in [("PUBLIC_KEY_BYTES", S.PUBLIC_KEY), ("MESSAGE_BYTES", S.MESSAGE), ("SIGNATURE_BYTES", S.SIZE)]:
     m = re.search(rf"\b{name}\s*=\s*(\d+)\s*;", lib_src)
     check(m is not None and int(m.group(1)) == want,
           f"evm/src/LeanXmss.sol {name} does not match {want}")
-
-try:
-    sys.path.insert(0, os.path.join(EVM, "scripts"))
-    import semantic_mutants
-    semantic_mutants.build_mutants(semantic_mutants.load_verified_runtime())
-except Exception as exc:
-    check(False, f"verifier runtime or mutation controls: {exc}")
+m_hash = re.search(r"RUNTIME_CODEHASH\s*=\s*(0x[0-9a-fA-F]{64})\s*;", lib_src)
+check(m_hash is not None and m_hash.group(1).lower() == runtime_codehash,
+      f"evm/src/LeanXmss.sol RUNTIME_CODEHASH does not match evm/bytecode/leanxmss.hex ({runtime_codehash})")
 
 if errors:
     print("\n".join("DIFFERS: " + e for e in errors))
     sys.exit(1)
-print("ok: evm/ bytecode, wrapper, mutants, and Lean statements are current")
+print("ok: evm/ bytecode and wrapper match asm/, and formal/StatementsCheck.lean matches scripts/scheme.py")

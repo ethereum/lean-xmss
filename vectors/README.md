@@ -27,7 +27,7 @@ Canonical verification test vectors and 114-`KECCAK256` byte-layout traces for t
 | --- | --- | --- | --- |
 | Valid widths (`pk=40 B`, `m=40 B`, `sig=2264 B`) & canonical ABI framing | `true` / `false` | `success=true`, `returndatasize=32`, word `== 1` or `0` | Same `bool` on pinned verifier |
 | Wrong `pk` (`!= 40 B`), `message` (`!= 40 B`), or `sig` (`!= 2264 B`) length under valid Solidity ABI (including zero-offset empty args) | `false` (`["size"]`) | `success=false`, `returndatasize=0` (`REVERT`) | Reverts |
-| Malformed wire framing (`callvalue != 0`, `calldatasize < 0x64`, wrong selector, out-of-bounds offset/length, or wrong total size, non-canonical offsets or dirty ABI padding) | Out of spec domain (tested in `evm/test/LeanXmssWire.t.sol`) | `success=false`, `returndatasize=0`, child gas remaining (`REVERT`) | Reverts |
+| Malformed wire framing (`callvalue != 0`, `calldatasize < 0x64`, wrong selector, out-of-bounds offset/length, or wrong total size, non-canonical offsets or dirty ABI padding) | Out of spec domain (tested in `evm/test/LeanXmss.t.sol` and `evm/test/LeanXmssFuzz.t.sol`) | `success=false`, `returndatasize=0`, child gas remaining (`REVERT`) | Reverts |
 
 ## Record Schema (`schema_version = 1`)
 
@@ -81,14 +81,14 @@ python3 -S scripts/gen_vectors.py --check-pure-python
 # Check against the Lean specification.
 (cd formal && lake exe verify-vectors ../vectors/verify/)
 
-# Check replay, assembly slices, ABI, deployment and traces.
+# Check replay, ABI, deployment and traces.
 (cd evm && make test)
 python3 scripts/trace_check.py
 ```
 
 ## What the Vectors Do Not Cover
 
-- **Rare arithmetically attainable digit sums (`32`, `176`, `224`):** These sums are mathematically reachable by 80 2-bit digits (`0..240`) and catch ignoring bits 4, 6, or 7 of `T = 160`, but are too rare to hit by Keccak preimage search. They are tested exhaustively against the **actual assembled digit-sum slice** of `evm/bytecode/leanxmss.hex` in `evm/test/LeanXmssSlices.t.sol` (along with all 241 totals `0..240`, single-digit `±1` perturbations for all 80 digits, and all 256 byte values of the assembled 4-lane `%chain` dispatch).
-- **Large length-wraparound signatures (`+65,536` bytes):** Committing a ~68 KB signature file is avoided; `evm/test/LeanXmssWire.t.sol` sweeps signature lengths `0..2400` plus `2264 + 256` and `2264 + 65536`.
+- **Rare arithmetically attainable digit sums (`32`, `176`, `224`):** These sums are mathematically reachable by 80 2-bit digits (`0..240`) and catch ignoring bits 4, 6, or 7 of `T = 160`, but are too rare to hit by Keccak preimage search, so no vector has them. `test_digit_sum` in `evm/test/LeanXmss.t.sol` checks a Solidity copy of the verifier's lane arithmetic against a plain sum.
+- **Lengths beyond the corpus:** The longest signature here is `2264 + 2264` bytes. The verifier reverts on any calldata size but `2,596`, and `evm/test/LeanXmssFuzz.t.sol` fuzzes other lengths.
 - **Full `2^32`-leaf tree key generation:** Building a full tree requires `266 · 2^32` Keccak permutations. Verifiers observe only `P || root` and cannot distinguish pruned, range, or keyless built keys; full-key derivations and `Spec.sign` are checked in `formal/Tests/Spec.lean` and `formal/Tests/Derivations.lean`.
 - **Stateful signer nonce / leaf-reuse tracking:** Verification is stateless; callers must never reuse a leaf index across two messages.

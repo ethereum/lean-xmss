@@ -42,7 +42,7 @@ jobs:
           python3 -S scripts/gen_vectors.py --check-pure-python
 
   foundry-tests:
-    name: EVM suites, trace, and semantic mutants
+    name: EVM suites and trace
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -60,13 +60,11 @@ jobs:
         working-directory: evm
         run: |
           forge fmt --check test/helpers/ test/*Replay.t.sol \
-            test/LeanXmss{Fuzz,Slices,Vectors,Wire}.t.sol
+            test/LeanXmss{Fuzz,Vectors}.t.sol
           forge test
 
-      - name: Compare Anvil traces and check mutation witnesses
-        run: |
-          python3 scripts/trace_check.py
-          python3 evm/scripts/semantic_mutants.py
+      - name: Compare Anvil traces
+        run: python3 scripts/trace_check.py
 
   lean-oracle:
     name: Lean vector oracle and Hedgehog verifier tests

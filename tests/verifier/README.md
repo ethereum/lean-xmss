@@ -69,13 +69,12 @@ formal/.lake/build/bin/verify-vectors vectors/verify/
 
 Only this test package depends on Hedgehog. It shares the formal
 dependency cache. The Python oracle runs EELS locally and uses accelerated
-Keccak and SHAKE. The following commands check the reference sponges,
-two Anvil traces and 69 mutation controls separately.
+Keccak and SHAKE. The following commands check the reference sponges
+and two Anvil traces separately.
 
 ```sh
 python3 -S scripts/gen_vectors.py --check-pure-python
 python3 scripts/trace_check.py
-python3 evm/scripts/semantic_mutants.py
 ```
 
 ## CI and replay
