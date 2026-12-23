@@ -21,13 +21,13 @@ Canonical verification test vectors and 114-`KECCAK256` byte-layout traces for t
 
 ## Input Domain & Observable Outcome Matrix
 
-`formal/Scheme/Spec.lean` accepts three arbitrary-length byte strings `(pk, m, sig)` and returns `Bool`. The standalone EVM verifier (`evm/bytecode/leanxmss.hex`, 905 B) exposes `verify(bytes calldata pk, bytes calldata message, bytes calldata sig) external pure returns (bool)` (`0xde8f50a1`), so **every corpus input is directly EVM-representable**:
+`formal/Scheme/Spec.lean` accepts three arbitrary-length byte strings `(pk, m, sig)` and returns `Bool`. The standalone EVM verifier (`evm/bytecode/leanxmss.hex`, 780 B) exposes `verify(bytes calldata pk, bytes calldata message, bytes calldata sig) external pure returns (bool)` (`0xde8f50a1`), so **every corpus input is directly EVM-representable**. The verifier answers only the canonical encoding of a 40-byte key, a 40-byte message and a 2,264-byte signature; on any other length it reverts where the specification returns `false`:
 
 | Input class | Lean 4 `Spec.verify` & Python `xmss.verify` | Direct EVM call (`evm/bytecode/leanxmss.hex`) | `ILeanXmss` / `LeanXmss.requireValidVerifier` |
 | --- | --- | --- | --- |
 | Valid widths (`pk=40 B`, `m=40 B`, `sig=2264 B`) & canonical ABI framing | `true` / `false` | `success=true`, `returndatasize=32`, word `== 1` or `0` | Same `bool` on pinned verifier |
-| Wrong `pk` (`!= 40 B`), `message` (`!= 40 B`), or `sig` (`!= 2264 B`) length under valid Solidity ABI (including zero-offset empty args) | `false` (`["size"]`) | `success=true`, `returndatasize=32`, word `== 0` | `false` |
-| Malformed wire framing (`callvalue != 0`, `calldatasize < 0x64`, wrong selector, out-of-bounds offset/length, or wrong total size, offsets or dirty ABI padding when lengths are `40 / 40 / 2264`) | Out of spec domain (tested in `evm/test/LeanXmssWire.t.sol`) | `success=false`, `returndatasize=0`, child gas remaining (`REVERT`) | Reverts |
+| Wrong `pk` (`!= 40 B`), `message` (`!= 40 B`), or `sig` (`!= 2264 B`) length under valid Solidity ABI (including zero-offset empty args) | `false` (`["size"]`) | `success=false`, `returndatasize=0` (`REVERT`) | Reverts |
+| Malformed wire framing (`callvalue != 0`, `calldatasize < 0x64`, wrong selector, out-of-bounds offset/length, or wrong total size, non-canonical offsets or dirty ABI padding) | Out of spec domain (tested in `evm/test/LeanXmssWire.t.sol`) | `success=false`, `returndatasize=0`, child gas remaining (`REVERT`) | Reverts |
 
 ## Record Schema (`schema_version = 1`)
 
@@ -36,7 +36,7 @@ Each line of `verify/<suite>.jsonl` is a compact JSON object:
 - `schema_version`: `1`
 - `id`: unique `"<suite>/<name>"`
 - `suite`, `family`: suite and logical test family
-- `key_kind`: `"lean_spec"` (exact fixture from `formal/Tests/Spec.lean`), `"pruned"` (single-leaf `keygen_range`), `"range"` (multi-leaf `keygen_range`), or `"built"` (keyless explicit `OneTimeKey` + sibling path)
+- `key_kind`: `"lean_spec"` (exact fixture from `formal/Tests/Spec.lean`), `"pruned"` (single-leaf `keygen_range`), `"range"` (multi-leaf `keygen_range`), or `"built"` (keyless explicit `OneTimeKey` + sibling path). Only a key over the leaf indices `0..2^b - 1` is a leanXMSS key; the other kinds exist to test `verify`, which accepts their signatures
 - `public_key`, `message`, `signature`: lowercase `0x`-prefixed hex byte strings (`leaf_index` is the big-endian `uint32` prefix `signature[0:4]`)
 - `expected`: authoritative `leanXMSS.Spec.verify` Boolean
 - `fails`: counterfactual diagnostic array with strict precedence:
@@ -61,7 +61,7 @@ Each line of `verify/<suite>.jsonl` is a compact JSON object:
 | `leaf_index` | All 32 single-bit flips of `sig[0:4]`, byte-reversed `0x01020304 -> 0x04030201`, and isolated on-sum wrong-index root reject (`on_sum_wrong_index_bit0`) |
 | `tampered` | First-byte LSB and last-byte MSB bit flips of `R`, `P`, `m0` (bytes `0/31`), `m1` (bytes `32/39`), boundary chains across all 4 lanes & pass boundaries, boundary siblings, `last_sibling_zeros`, `other_codeword`, `other_key`, `other_message` |
 | `transplant` | Chain values stepped forward (`d+1`, `3`) and backward (`d-1`), swapped chain values, swapped siblings, and parts moved between two signatures of the same key (`range` adjacent & `top_split` disjoint) |
-| `length` | Truncated zero-tail signature (`2263 B`, `2244 B`), empty signature (`0 B`), longer signatures (`+1, +20, +32, +256, +2264 B`), and wrong `pk` (`0, 36, 39, 41 B`) / `message` (`0, 32, 39, 41 B`) lengths — all replayed on Lean 4, Python, and EVM |
+| `length` | Truncated zero-tail signature (`2263 B`, `2244 B`), empty signature (`0 B`), longer signatures (`+1, +20, +32, +256, +2264 B`), and wrong `pk` (`0, 36, 39, 41 B`) / `message` (`0, 32, 39, 41 B`) lengths — all replayed on Lean 4 and Python, which reject, and on the EVM, which reverts |
 | `degenerate` | All-`0x00` (`e = 0`) and all-`0xff` (`e = 0xffffffff`) inputs |
 
 ## Verification Commands

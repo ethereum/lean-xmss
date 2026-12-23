@@ -3,27 +3,29 @@
 Run the same public key, message and signature through Lean's
 `Spec.verify`, the Python reference in `evm/xmss.py` and the runtime in
 `evm/bytecode/leanxmss.hex`. The Ethereum execution specs (Prague) run the
-bytecode locally. A revert or an unexpected return word fails the test.
+bytecode locally. For 40, 40 and 2,264 bytes the EVM must return the
+verdict as one word. For any other length it must revert with no data,
+where the specification and the reference reject.
 
 Replay all 333 [verification vectors](../../vectors/README.md). Check
 the expected result and the number of EVM hash calls on each path.
 
-| Path | Cases | Keccak calls per case |
-| --- | ---: | ---: |
-| Invalid length | 19 | 0 |
-| Invalid digit sum | 71 | 1 |
-| Root mismatch | 134 | 114 |
-| Accepted | 109 | 114 |
+| Path | Cases | EVM answer | Keccak calls per case |
+| --- | ---: | --- | ---: |
+| Invalid length | 19 | Revert | 0 |
+| Invalid digit sum | 71 | 0 | 1 |
+| Root mismatch | 134 | 0 | 114 |
+| Accepted | 109 | 1 | 114 |
 
 [Hedgehog](https://github.com/hedgehogqa/lean-hedgehog) generates a leaf
 index, a message and a bit position. The Python signer makes a test key
 pruned to that leaf. Every example checks all three cases.
 
-| Signature | Expected answer | EVM Keccak calls |
-| --- | --- | ---: |
-| Original | Accept | 114 |
-| Missing the last byte | Reject | 0 |
-| One changed sibling bit | Reject | 114 |
+| Signature | Specification | EVM answer | EVM Keccak calls |
+| --- | --- | --- | ---: |
+| Original | Accept | 1 | 114 |
+| Missing the last byte | Reject | Revert | 0 |
+| One changed sibling bit | Reject | 0 | 114 |
 
 A changed sibling leaves the message digest intact. Requiring all 114
 hashes catches an early rejection even when the verdict is correct.
@@ -45,9 +47,9 @@ The [replay helper](../../scripts/verifier_replay.py) checks the exact
 edits and all nine length triples. Changes confined to chains or siblings
 must reach the root comparison. It compares Lean and Python on the
 verdict, failure reasons, digit sum and reconstructed root.
-Foundry checks the return word, gas bounds and replay count. Lean and
-EELS then check the permutation inputs as above. Shrinking repeats these
-checks, including Foundry, for each candidate.
+Foundry checks the return word or the revert, gas bounds and replay
+count. Lean and EELS then check the permutation inputs as above.
+Shrinking repeats these checks, including Foundry, for each candidate.
 
 The windows property signs eight consecutive leaves at each of four
 boundaries near zero, 2^16, 2^31 and 2^32. It runs the same checks.

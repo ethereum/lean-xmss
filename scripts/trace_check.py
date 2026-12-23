@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Verifies every KECCAK256 preimage and 32-byte digest executed by the canonical runtime
-(`evm/bytecode/leanxmss.hex`, 905 B) against the spec-derived 114-call traces in
+(`evm/bytecode/leanxmss.hex`, 780 B) against the spec-derived 114-call traces in
 `vectors/trace/mixed_index.json`.
 
 Uses `anvil` (bundled with pinned Foundry v1.9.0) and `debug_traceCall` with memory enabled:
