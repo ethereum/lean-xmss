@@ -3,6 +3,7 @@ module
 public import LeanXmssFv.Main
 public import ToMathlib.Data.ByteArray
 public import EthLib.Execution.Proofs.Evm.Logic.CallMeter
+public import EthLib.Execution.Proofs.Evm.Logic.GasMonoCode
 
 /-!
 # The verifier as its callers see it
@@ -11,6 +12,7 @@ public import EthLib.Execution.Proofs.Evm.Logic.CallMeter
 - A whole message call of the code ends with the answer of the frame.
 - The runner of the interpreter meets the assumption that the call rules of EthLib take.
 - The code passes the check of the state gas meter, so the result carries over to that meter.
+- Its opcodes are monotone in gas, so a run with any gas that ends with no error answers too.
 -/
 
 @[expose] public section
@@ -208,5 +210,57 @@ theorem meets_answers_meter {fork : Fork} (hfork : .shapella ≤ fork) (bound : 
       · exact Or.inl hres.1
       · exact Or.inr hres.1)
     (fun _ _ _ _ _ _ _ _ _ => trivial) (meets_process fork) bound
+
+/-! ## Any gas -/
+
+/-- Every opcode of the code is monotone in gas: it reads no gas, and calls and creates nothing. -/
+theorem gasMonoCode_CODE : GasMonoCode CODE = true := by
+  decide +kernel
+
+/-- **The main theorem over the steps monotone in gas.**
+
+With any gas from the bound on, the frame reaches the same stop as in `answers`. -/
+theorem specG_answers {fork : Fork} (hfork : .shapella ≤ fork) {message : Message fork}
+    {gas : Nat} {state : TransactionState} {substate : Substate} {returnData : ByteArray}
+    (hdata : message.calldata.size < 2 ^ 64) (hgas : GAS_BOUND ≤ gas) :
+    SpecG fork (At CODE message 0 [] .empty gas state substate returnData) fun evm =>
+      Answer state (answer message) evm ∧ evm.state = state ∧ evm.substate = substate ∧
+        gas - GAS_BOUND ≤ evm.gas :=
+  Spec.toSpecG_at gasMonoCode_CODE (zero_boundary _) (answers hfork hdata hgas)
+
+/-- **A run with any gas that ends with no error answers as `answers` says.**
+
+The run has no gas hypothesis: one that ends with no error returns the word of `answer message`.
+
+It keeps the start state and the substate.
+
+The frame counts its gas as one number. -/
+theorem answers_of_runFrame {fork : Fork}
+    -- Every fork from Shanghai: the newest opcode of the code is PUSH0.
+    (hfork : .shapella ≤ fork)
+    {message : Message fork} {gas : Nat}
+    {state : TransactionState} {substate : Substate} {returnData : ByteArray}
+    -- No chain can pay for `2 ^ 64` bytes of calldata.
+    (hdata : message.calldata.size < 2 ^ 64)
+    {bound : Nat} {runChild : MessageRunner fork Nat bound} {evm stopped : Evm fork Nat}
+    -- The frame `evm` starts the code at byte 0, with an empty stack and memory, and any gas.
+    (start : At CODE message 0 [] .empty gas state substate returnData evm)
+    -- The gas that the frame holds is at most `bound`.
+    (within : GasMeter.gasHeld evm.gas ≤ bound)
+    -- The run of the frame stops in the frame `stopped`.
+    (hrun : runFrame (step fork) (step_decreases fork) bound runChild evm within = .ok stopped)
+    -- The stopped frame has no error.
+    (hok : stopped.error = none) :
+    -- The frame returns the answer, and keeps the state and the substate.
+    Answer state (answer message) stopped ∧ stopped.state = state ∧
+      stopped.substate = substate :=
+  -- The postcondition of `answers` without its gas part does not read the gas.
+  low_of_spec_gasMonoCode (B := GAS_BOUND)
+    (Q := fun evm => Answer state (answer message) evm ∧ evm.state = state ∧
+      evm.substate = substate)
+    gasMonoCode_CODE (zero_boundary _)
+    (fun _ hg => (answers hfork hdata hg).consequence (fun _ h => h) fun _ h =>
+      ⟨h.1, h.2.1, h.2.2.1⟩)
+    start within hrun hok
 
 end LeanXmssFv

@@ -103,6 +103,53 @@ info: @LeanXmssFv.meets_answers_meter : ∀ {fork : EthLib.Base.Fork},
 #check @LeanXmssFv.meets_answers_meter
 
 /--
+info: LeanXmssFv.gasMonoCode_CODE : EthLib.Execution.Evm.Logic.GasMonoCode LeanXmssFv.CODE = true
+-/
+#guard_msgs (whitespace := lax) in
+#check @LeanXmssFv.gasMonoCode_CODE
+
+/--
+info: @LeanXmssFv.specG_answers : ∀ {fork : EthLib.Base.Fork},
+  EthLib.Base.Fork.shapella ≤ fork →
+    ∀ {message : EthLib.Execution.Evm.Message fork} {gas : ℕ} {state :
+        EthLib.Execution.State.TransactionState}
+      {substate : EthLib.Execution.Evm.Substate} {returnData : ByteArray},
+      message.calldata.size < 2 ^ 64 →
+        LeanXmssFv.GAS_BOUND ≤ gas →
+          EthLib.Execution.Evm.Logic.SpecG fork
+            (EthLib.Execution.Evm.Logic.At LeanXmssFv.CODE message 0 [] ByteArray.empty gas state
+                substate returnData)
+            fun evm =>
+            EthLib.Execution.Blocks.SystemContract.Answer state (LeanXmssFv.answer message) evm ∧
+              evm.state = state ∧ evm.substate = substate ∧ gas - LeanXmssFv.GAS_BOUND ≤ evm.gas
+-/
+#guard_msgs (whitespace := lax) in
+#check @LeanXmssFv.specG_answers
+
+/--
+info: @LeanXmssFv.answers_of_runFrame : ∀ {fork : EthLib.Base.Fork},
+  EthLib.Base.Fork.shapella ≤ fork →
+    ∀ {message : EthLib.Execution.Evm.Message fork} {gas : ℕ} {state :
+        EthLib.Execution.State.TransactionState}
+      {substate : EthLib.Execution.Evm.Substate} {returnData : ByteArray},
+      message.calldata.size < 2 ^ 64 →
+        ∀ {bound : ℕ} {runChild : EthLib.Execution.Evm.MessageRunner fork ℕ bound}
+          {evm stopped : EthLib.Execution.Evm.Evm fork ℕ},
+          EthLib.Execution.Evm.Logic.At LeanXmssFv.CODE message 0 [] ByteArray.empty gas state
+              substate returnData evm →
+            ∀ (within : EthLib.Execution.Evm.GasMeter.gasHeld evm.gas ≤ bound),
+              EthLib.Execution.Evm.runFrame (EthLib.Execution.Evm.step fork) ⋯ bound runChild evm
+                  within =
+                  Except.ok stopped →
+                stopped.error = none →
+                  EthLib.Execution.Blocks.SystemContract.Answer state (LeanXmssFv.answer message)
+                      stopped ∧
+                    stopped.state = state ∧ stopped.substate = substate
+-/
+#guard_msgs (whitespace := lax) in
+#check @LeanXmssFv.answers_of_runFrame
+
+/--
 info: @LeanXmssFv.initcode_returns_code : ∀ {fork : EthLib.Base.Fork} {message :
     EthLib.Execution.Evm.Message fork} {gas : ℕ}
   {state : EthLib.Execution.State.TransactionState} {substate : EthLib.Execution.Evm.Substate}

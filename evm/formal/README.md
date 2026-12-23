@@ -44,6 +44,8 @@ them fails the build; `tools/generate-code.py --check` pins the code literals in
   such as its rule for a `STATICCALL` to a callee that returns a word.
 - `supportedCode_CODE` and `meets_answers_meter` (`LeanXmssFv/Calls.lean`): the code passes the check of the state gas
   meter of EIP-8037, so the callee assumption also holds under that meter, from Glamsterdam.
+- `answers_of_runFrame` (`LeanXmssFv/Calls.lean`): with any gas, a run that ends with no error answers as `answers`
+  says.
 - `initcode_returns_code` and `initcode_reverts_of_value` (`LeanXmssFv/Constructor.lean`): run with no value, the
   initcode returns exactly the runtime bytecode, for 182 gas; with value, it reverts with no output, for 20 gas. Both
   keep the state and the substate.
@@ -89,4 +91,4 @@ The build also runs `Checks/`: `Axioms.lean` (the main theorems use only `propex
 `Quot.sound`), `Statements.lean` (the statements and definitions), and `KnownAnswers.lean` (the decoder and the scheme
 on a vector of `test/LeanXmss.t.sol`, valid and tampered).
 
-The proof pins EthLib at `dedfee64d` and uses the Lean, Mathlib and VCVio versions of `formal/`.
+The proof pins EthLib at `e749ea9bf` and uses the Lean, Mathlib and VCVio versions of `formal/`.

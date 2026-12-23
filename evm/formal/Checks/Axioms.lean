@@ -51,6 +51,24 @@ info: 'LeanXmssFv.meets_answers_meter' depends on axioms: [propext, Classical.ch
 #print axioms LeanXmssFv.meets_answers_meter
 
 /--
+info: 'LeanXmssFv.gasMonoCode_CODE' depends on axioms: [propext, Quot.sound]
+-/
+#guard_msgs in
+#print axioms LeanXmssFv.gasMonoCode_CODE
+
+/--
+info: 'LeanXmssFv.specG_answers' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms LeanXmssFv.specG_answers
+
+/--
+info: 'LeanXmssFv.answers_of_runFrame' depends on axioms: [propext, Classical.choice, Quot.sound]
+-/
+#guard_msgs in
+#print axioms LeanXmssFv.answers_of_runFrame
+
+/--
 info: 'LeanXmssFv.initcode_returns_code' depends on axioms: [propext, Classical.choice, Quot.sound]
 -/
 #guard_msgs in
