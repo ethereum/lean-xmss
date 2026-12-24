@@ -32,8 +32,10 @@ Supplies the four Run-2 building blocks consumed by `ParallelBound.lean`:
    - `sum_diagMass_readOptInst_{h,k,k'}_empty_le`: exact linear empty-cell `readOptInst` bound
      on `diagMass (liveEv W S)` (no `NoBot` required).
    - `rpow_diagMass_layerBlock_le`: 6-sublayer quantum `layerBlock` amplitude step via
-     `Fresh.rpow_potential_hwPort_layerRead_le`, `CapacityOpCert.scalarFreshAt_{h,k,k'}Read`,
-     `ShortLocal`, and `ShortOp`.
+     `Fresh.rpow_potential_hwPort_layerRead_le_split`, `CapacityOpCert.scalarFreshAt_{h,k,k'}Read`,
+     `ShortLocal`, and `ShortOp`. Only the `h` lanes pay the digest rate: the induction
+     `rpow_diagMass_mixR_layer_le` counts them with `hCount` and `hStep` and combines the sublayers
+     by Cauchy–Schwarz, giving `√(48 m / 2^160)` per block of width `m`.
 
 3. **Deterministic classical verification suffix (`VerSuffix`)**:
    - `verSuffix`: non-programming classical post-processor (`≤ 274` `mixSpongeHash` blocks)
@@ -3312,6 +3314,94 @@ private theorem diagMass_frame_le {A : QReg} {Ω : Type} {nextO : Ω → QReg}
     ((ins.frame (QReg.of (HwReg X Z M0))).post ρ ω).posSemidef).trans_le ?_
   exact tsum_potential_frame_le (hwProjector S) ins ρ.posSemidef
 
+/-- The amplitude of one sublayer call `b`: its `h` lanes at the digest rate `6 εh`, all its
+`m` lanes at the capacity rate `208 (6 εk) + 208 (6 εk')`. -/
+noncomputable def callAmp (m : ℕ) (b : Fin m → SpongePort) (εh εk εk' : ℝ≥0∞) : ℝ≥0∞ :=
+  ((hLanes b : ℝ≥0∞) * (6 * εh)) ^ (2⁻¹ : ℝ) +
+    ((m : ℝ≥0∞) * (208 * (6 * εk) + 208 * (6 * εk'))) ^ (2⁻¹ : ℝ)
+
+/-- The amplitude of a program with at most `k` sublayer calls, `K₁` `h` lanes and `K₂` calls
+with an `h` lane: `√(K₁ K₂ · 6 εh)` for the digest, `k` capacity terms. -/
+noncomputable def layerAmp (m k K₁ K₂ : ℕ) (εh εk εk' : ℝ≥0∞) : ℝ≥0∞ :=
+  (((K₁ * K₂ : ℕ) : ℝ≥0∞) * (6 * εh)) ^ (2⁻¹ : ℝ) +
+    (k : ℝ≥0∞) * ((m : ℝ≥0∞) * (208 * (6 * εk) + 208 * (6 * εk'))) ^ (2⁻¹ : ℝ)
+
+private theorem ofReal_sqrt_eq_rpow {x : ℝ} (hx : 0 ≤ x) :
+    ENNReal.ofReal √x = ENNReal.ofReal x ^ (2⁻¹ : ℝ) := by
+  rw [Real.sqrt_eq_rpow, ENNReal.ofReal_rpow_of_nonneg hx (by norm_num)]
+  norm_num
+
+private theorem sq_rpow_inv_two' (a : ℝ≥0∞) : (a ^ 2) ^ (2⁻¹ : ℝ) = a := by
+  rw [← ENNReal.rpow_natCast a 2, ← ENNReal.rpow_mul]
+  norm_num
+
+theorem ofReal_amp_eq_callAmp {m : ℕ} (b : Fin m → SpongePort) {εh εk εk' : ℝ≥0∞}
+    (hh : εh ≠ ⊤) (hk : εk ≠ ⊤) (hk' : εk' ≠ ⊤) :
+    ENNReal.ofReal (√(cnt b .h * (6 * εh.toReal)) +
+        √(m * (208 * (6 * εk.toReal) + 208 * (6 * εk'.toReal)))) = callAmp m b εh εk εk' := by
+  have hcnt : cnt b .h = hLanes b := by simp [cnt, hLanes, Fintype.card_subtype]
+  unfold callAmp
+  rw [ENNReal.ofReal_add (Real.sqrt_nonneg _) (Real.sqrt_nonneg _),
+    ofReal_sqrt_eq_rpow (by positivity), ofReal_sqrt_eq_rpow (by positivity)]
+  congr 2
+  · rw [hcnt, ENNReal.ofReal_mul (by positivity), ENNReal.ofReal_natCast,
+      ENNReal.ofReal_mul (by norm_num), ENNReal.ofReal_ofNat, ENNReal.ofReal_toReal hh]
+  · rw [ENNReal.ofReal_mul (by positivity), ENNReal.ofReal_natCast,
+      ENNReal.ofReal_add (by positivity) (by positivity),
+      ENNReal.ofReal_mul (by norm_num), ENNReal.ofReal_mul (by norm_num),
+      ENNReal.ofReal_mul (by norm_num), ENNReal.ofReal_mul (by norm_num),
+      ENNReal.ofReal_ofNat, ENNReal.ofReal_ofNat, ENNReal.ofReal_toReal hk,
+      ENNReal.ofReal_toReal hk']
+
+/-- Cauchy–Schwarz for one call and the rest of the program: a call with `c` `h` lanes uses one
+of the `K₂` calls with an `h` lane, if `c > 0`. -/
+private theorem natSqrt_step {c z K₁ K₂ : ℕ} (hc : c ≤ K₁) (hz : z ≤ K₂) (hcz : 0 < c → z = 1) :
+    (c : ℝ≥0∞) ^ (2⁻¹ : ℝ) + (((K₁ - c) * (K₂ - z) : ℕ) : ℝ≥0∞) ^ (2⁻¹ : ℝ) ≤
+      ((K₁ * K₂ : ℕ) : ℝ≥0∞) ^ (2⁻¹ : ℝ) := by
+  have hreal : √(c : ℝ) + √(((K₁ - c) * (K₂ - z) : ℕ) : ℝ) ≤ √((K₁ * K₂ : ℕ) : ℝ) := by
+    rcases Nat.eq_zero_or_pos c with rfl | hpos
+    · simp only [Nat.cast_zero, Real.sqrt_zero, zero_add, Nat.sub_zero]
+      exact Real.sqrt_le_sqrt (by exact_mod_cast Nat.mul_le_mul_left _ (Nat.sub_le _ _))
+    · have hz1 := hcz hpos
+      subst hz1
+      have hcs := Real.sum_sqrt_mul_sqrt_le (Finset.univ : Finset (Fin 2))
+        (f := ![(c : ℝ), ((K₁ - c : ℕ) : ℝ)]) (g := ![(1 : ℝ), ((K₂ - 1 : ℕ) : ℝ)])
+        (fun i ↦ by fin_cases i <;> simp) (fun i ↦ by fin_cases i <;> simp)
+      have hd : (c : ℝ) + ((K₁ - c : ℕ) : ℝ) = K₁ := by exact_mod_cast Nat.add_sub_of_le hc
+      have hw : (1 : ℝ) + ((K₂ - 1 : ℕ) : ℝ) = K₂ := by exact_mod_cast Nat.add_sub_of_le hz
+      simp only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one, Real.sqrt_one,
+        mul_one, hd, hw] at hcs
+      rw [← Real.sqrt_mul (Nat.cast_nonneg _), ← Real.sqrt_mul (Nat.cast_nonneg _)] at hcs
+      simpa only [Nat.cast_mul] using hcs
+  apply (ENNReal.toReal_le_toReal (by finiteness) (by finiteness)).mp
+  rw [ENNReal.toReal_add (by finiteness) (by finiteness)]
+  simpa only [← ENNReal.toReal_rpow, ENNReal.toReal_natCast, Real.sqrt_eq_rpow, one_div]
+    using hreal
+
+private theorem callAmp_add_layerAmp_le {m k K₁ K₂ : ℕ} (b : Fin m → SpongePort)
+    {εh εk εk' : ℝ≥0∞} (hk : 1 ≤ k) (h1 : hLanes b ≤ K₁)
+    (h2 : (if 0 < hLanes b then 1 else 0) ≤ K₂) :
+    callAmp m b εh εk εk' +
+        layerAmp m (k - 1) (K₁ - hLanes b) (K₂ - if 0 < hLanes b then 1 else 0) εh εk εk' ≤
+      layerAmp m k K₁ K₂ εh εk εk' := by
+  set C := ((m : ℝ≥0∞) * (208 * (6 * εk) + 208 * (6 * εk'))) ^ (2⁻¹ : ℝ)
+  have hs := natSqrt_step (c := hLanes b) (z := if 0 < hLanes b then 1 else 0) h1 h2
+    (fun hp ↦ ite_eq_left_iff.mpr (fun h ↦ absurd hp h))
+  have hdig : ((hLanes b : ℝ≥0∞) * (6 * εh)) ^ (2⁻¹ : ℝ) +
+      ((((K₁ - hLanes b) * (K₂ - if 0 < hLanes b then 1 else 0) : ℕ) : ℝ≥0∞) * (6 * εh)) ^ (2⁻¹ : ℝ) ≤
+      (((K₁ * K₂ : ℕ) : ℝ≥0∞) * (6 * εh)) ^ (2⁻¹ : ℝ) := by
+    simp only [ENNReal.mul_rpow_of_nonneg _ _ (by norm_num : (0 : ℝ) ≤ 2⁻¹)]
+    rw [← add_mul]
+    exact mul_le_mul_left hs _
+  have hk' : (k : ℝ≥0∞) = 1 + ((k - 1 : ℕ) : ℝ≥0∞) := by
+    rw [← Nat.cast_one, ← Nat.cast_add, Nat.add_sub_of_le hk]
+  unfold callAmp layerAmp
+  rw [hk', add_mul, one_mul]
+  calc _ = (((hLanes b : ℝ≥0∞) * (6 * εh)) ^ (2⁻¹ : ℝ) +
+          ((((K₁ - hLanes b) * (K₂ - if 0 < hLanes b then 1 else 0) : ℕ) : ℝ≥0∞) *
+            (6 * εh)) ^ (2⁻¹ : ℝ)) + (C + ((k - 1 : ℕ) : ℝ≥0∞) * C) := by ring
+    _ ≤ _ := add_le_add hdig le_rfl
+
 open scoped Classical in
 /-- Single mixed parallel sublayer `.inr b` step on `diagMass (liveEv W (TargetBad7 π out tgt))`. -/
 theorem rpow_diagMass_queryStep_layer_le {m : ℕ} (π : Equiv.Perm (X × Z)) (out : X → Y)
@@ -3324,13 +3414,12 @@ theorem rpow_diagMass_queryStep_layer_le {m : ℕ} (π : Equiv.Perm (X × Z)) (o
     {ρ : SubState (QReg.of (A × QReg.of (HwReg X Z M0)))}
     (hsupp : SupportedW W G ρ) :
     let B : Set (HwReg X Z M0) := {s | liveEv W (TargetBad7 π out tgt) s}
-    let r : ℝ≥0∞ := 6 * (εh + 208 * εk + 208 * εk')
     diagMass (liftHw (A := QReg.of ((mixSpec X Z Unit Unit).Out (.inr ⟨m, b⟩) × E)) B)
         (((mixR X Z m0).queryStep (.inr ⟨m, b⟩) E ℓ).post ρ ()).matrix ^ (2⁻¹ : ℝ) ≤
       diagMass (liftHw (A := A) B) ρ.matrix ^ (2⁻¹ : ℝ) +
-        ((m : ℝ≥0∞) * r * wt ρ) ^ (2⁻¹ : ℝ) := by
+        (callAmp m b εh εk εk' ^ 2 * wt ρ) ^ (2⁻¹ : ℝ) := by
   classical
-  intro B r
+  intro B
   let S7 := TargetBad7 π out tgt
   have hup_slice : ∀ (W' : Hw X Z) (m' : M0), UpClosed (slice B W' m') := fun _ _ ↦
     upClosed_throughUnion W (upClosed_targetBad7 (π := π) (out := out) (tgt := tgt))
@@ -3356,21 +3445,8 @@ theorem rpow_diagMass_queryStep_layer_le {m : ℕ} (π : Equiv.Perm (X × Z)) (o
   have hread_eq : read2 (X := X) (Z := Z) (M := M0) =
       fun p ↦ match p with | .h => hRead | .k => kRead | .k' => k'Read := by
     funext p; cases p <;> rfl
-  let rReal : ℝ := 6 * εh.toReal + 208 * (6 * εk.toReal) + 208 * (6 * εk'.toReal)
-  have hr_eq : ENNReal.ofReal rReal = r := by
-    have h1 : ENNReal.ofReal (6 * εh.toReal) = 6 * εh := by
-      rw [ENNReal.ofReal_mul (by norm_num), ENNReal.ofReal_ofNat, ENNReal.ofReal_toReal hεh_top]
-    have h2 : ENNReal.ofReal (208 * (6 * εk.toReal)) = 208 * (6 * εk) := by
-      rw [ENNReal.ofReal_mul (by norm_num), ENNReal.ofReal_mul (by norm_num),
-        ENNReal.ofReal_ofNat, ENNReal.ofReal_ofNat, ENNReal.ofReal_toReal hεk_top]
-    have h3 : ENNReal.ofReal (208 * (6 * εk'.toReal)) = 208 * (6 * εk') := by
-      rw [ENNReal.ofReal_mul (by norm_num), ENNReal.ofReal_mul (by norm_num),
-        ENNReal.ofReal_ofNat, ENNReal.ofReal_ofNat, ENNReal.ofReal_toReal hεk'_top]
-    simp only [rReal, r]
-    rw [ENNReal.ofReal_add (by positivity) (by positivity),
-      ENNReal.ofReal_add (by positivity) (by positivity), h1, h2, h3]
-    ring
-  -- Slice `ρ` over `e : E`, apply `rpow_potential_hwPort_layerRead_le` on each slice, then sum!
+  have hA_eq := ofReal_amp_eq_callAmp b hεh_top hεk_top hεk'_top
+  -- Slice `ρ` over `e : E`, apply `rpow_potential_hwPort_layerRead_le_split` on each slice, then sum!
   let sliceE (e : E) : Matrix (Round.Lane X Z b × HwReg X Z M0) (Round.Lane X Z b × HwReg X Z M0) ℂ :=
     ρ.matrix.submatrix (fun p ↦ (ℓ.symm (p.1, e), p.2)) (fun p ↦ (ℓ.symm (p.1, e), p.2))
   have hslice_psd (e : E) : (sliceE e).PosSemidef := ρ.posSemidef.submatrix _
@@ -3381,16 +3457,17 @@ theorem rpow_diagMass_queryStep_layer_le {m : ℕ} (π : Equiv.Perm (X × Z)) (o
       QuantumRuntime.potential (hwProjector B)
           (MatrixMap.conj (hwPort (layerRead (read2 (X := X) (Z := Z) (M := M0)) b)) (sliceE e)) ^ (2⁻¹ : ℝ) ≤
         QuantumRuntime.potential (hwProjector B) (sliceE e) ^ (2⁻¹ : ℝ) +
-          ((m : ℝ≥0∞) * r * ENNReal.ofReal (sliceE e).trace.re) ^ (2⁻¹ : ℝ) := by
-    have h := rpow_potential_hwPort_layerRead_le b (read2 (X := X) (Z := Z) (M := M0)) B
+          (callAmp m b εh εk εk' ^ 2 * ENNReal.ofReal (sliceE e).trace.re) ^ (2⁻¹ : ℝ) := by
+    have h := rpow_potential_hwPort_layerRead_le_split b (read2 (X := X) (Z := Z) (M := M0)) B
       (fun s : HwReg X Z M0 ↦ dbGrade s.1) G growsBy_dbGrade_hwPort_read2 h2
       (liveCell W (cell7 π out tgt)) hB_iff hloc
-      (by positivity) (by positivity) (by positivity) (le_refl rReal)
+      (by positivity) (by positivity) (by positivity) le_rfl
       hsh hsk hsk'
       hwk (fun s ↦ card_kWit7_le (union W s.1))
       hwk' (fun s ↦ card_k'Wit7_le (union W s.1))
       (hslice_psd e) (hslice_supp e)
-    rwa [hr_eq] at h
+    rw [hA_eq] at h
+    rwa [ENNReal.mul_rpow_of_nonneg _ _ (by norm_num : (0 : ℝ) ≤ 2⁻¹), sq_rpow_inv_two']
   have hpost_eq : diagMass (liftHw (A := QReg.of ((mixSpec X Z Unit Unit).Out (.inr ⟨m, b⟩) × E)) B)
       (((mixR X Z m0).queryStep (.inr ⟨m, b⟩) E ℓ).post ρ ()).matrix =
       ∑ e : E, QuantumRuntime.potential (hwProjector B)
@@ -3457,29 +3534,32 @@ theorem rpow_diagMass_queryStep_layer_le {m : ℕ} (π : Equiv.Perm (X × Z)) (o
   exact rpow_inv_two_sum_le_of_le_add hperE
 
 open scoped Classical in
-/-- Multi-sublayer `mixR` induction for any `LayerOnlyPort` program of charge `≤ k`. -/
+/-- Multi-sublayer `mixR` induction for any `LayerOnlyPort` program with at most `k` sublayer
+calls, `K₁` `h` lanes in total and `K₂` calls that have an `h` lane. Only `h` lanes pay the digest
+rate; Cauchy–Schwarz over the calls gives `√(K₁ K₂ · 6 εh)` (`natSqrt_step`). Every lane of each
+call pays the capacity rate. -/
 theorem rpow_diagMass_mixR_layer_le {m : ℕ} (π : Equiv.Perm (X × Z)) (out : X → Y)
     (tgt : List X → Option Y) (W : Hw X Z) (h2 : ∀ z : Z, z + z = 0)
     {Y' : QReg → Type} :
     ∀ {A : QReg} (x : QuantumComp LocalSig.instruments.{0} (mixSpec X Z Unit Unit) Y' A)
-      {k G : ℕ} {εh εk εk' : ℝ≥0∞}
+      {k K₁ K₂ G : ℕ} {εh εk εk' : ℝ≥0∞}
       (_ : OnlyPorts (LayerOnlyPort (X := X) (Z := Z) (m := m)) x)
       (_ : IFreeM.IsChargeBound x (portCharge (layerClock (X := X) (Z := Z))) k)
+      (_ : IFreeM.IsChargeBound x (portCharge (hCount X Z Unit Unit)) K₁)
+      (_ : IFreeM.IsChargeBound x (portCharge (hStep X Z Unit Unit)) K₂)
       (_ : PortBound (TargetBad7 π out tgt) (dbGrade W + G + k * m + 1) εh εk εk')
       (_ : εh ≠ ⊤) (_ : εk ≠ ⊤) (_ : εk' ≠ ⊤)
       {ρ : SubState (QReg.of (A × QReg.of (HwReg X Z M0)))}
       (_ : SupportedW W G ρ),
       let B : Set (HwReg X Z M0) := {s | liveEv W (TargetBad7 π out tgt) s}
-      let r : ℝ≥0∞ := 6 * (εh + 208 * εk + 208 * εk')
       (∑' y : Σ u, Y' u, diagMass (liftHw (A := y.1) B)
           (((mixR X Z m0).run .instruments x).post ρ y).matrix) ^ (2⁻¹ : ℝ) ≤
         diagMass (liftHw (A := A) B) ρ.matrix ^ (2⁻¹ : ℝ) +
-          (k : ℝ≥0∞) * ((m : ℝ≥0∞) * r * wt ρ) ^ (2⁻¹ : ℝ)
-  | A, x, k, G, εh, εk, εk', hports, hchg, hpb, hεh, hεk, hεk', ρ, hsupp => by
+          layerAmp m k K₁ K₂ εh εk εk' * wt ρ ^ (2⁻¹ : ℝ)
+  | A, x, k, K₁, K₂, G, εh, εk, εk', hports, hchg, hc1, hc2, hpb, hεh, hεk, hεk', ρ, hsupp => by
       classical
       let B : Set (HwReg X Z M0) := {s | liveEv W (TargetBad7 π out tgt) s}
-      let r : ℝ≥0∞ := 6 * (εh + 208 * εk + 208 * εk')
-      induction x using QuantumComp.inductionOn generalizing k G with
+      induction x using QuantumComp.inductionOn generalizing k K₁ K₂ G with
       | pure C v =>
           dsimp only
           rw [tsum_eq_single ⟨C, v⟩]
@@ -3502,6 +3582,8 @@ theorem rpow_diagMass_mixR_layer_le {m : ℕ} (π : Equiv.Perm (X × Z)) (out : 
           dsimp only
           rcases o with ⟨Ω, nextO, ins⟩
           have hchg' := (isChargeBound_portCharge_primBind_iff _ _ _ _).1 hchg
+          have hc1' := (isChargeBound_portCharge_primBind_iff _ _ _ _).1 hc1
+          have hc2' := (isChargeBound_portCharge_primBind_iff _ _ _ _).1 hc2
           have hbranch (y : Σ u, Y' u) :
               diagMass (liftHw (A := y.1) B) (((mixR X Z m0).run .instruments
                 (QuantumComp.primBind (L := LocalSig.instruments) ⟨Ω, nextO, ins⟩ next)).post ρ y).matrix =
@@ -3535,25 +3617,20 @@ theorem rpow_diagMass_mixR_layer_le {m : ℕ} (π : Equiv.Perm (X × Z)) (out : 
                 (Complex.reCLM.hasSum ((Pi.hasSum.mp (Pi.hasSum.mp hsum.hasSum p)) p)).summable
             · simp [Set.indicator_of_notMem hp]
           rw [tsum_congr hbranch, tsum_comm]
-          have hstep (ω : Ω) := ih ω k G (hports ⟨ω⟩) (hchg' ω) hpb
+          set Γ := layerAmp m k K₁ K₂ εh εk εk'
+          have hΓ : ∀ w : ℝ≥0∞, Γ * w ^ (2⁻¹ : ℝ) = (Γ ^ 2 * w) ^ (2⁻¹ : ℝ) := fun w ↦ by
+            rw [ENNReal.mul_rpow_of_nonneg _ _ (by norm_num : (0 : ℝ) ≤ 2⁻¹), sq_rpow_inv_two']
+          have hstep (ω : Ω) := ih ω k K₁ K₂ G (hports ⟨ω⟩) (hchg' ω) (hc1' ω) (hc2' ω) hpb
             ((ins.frame (QReg.of (HwReg X Z M0))).post ρ ω) (supportedW_frame ins hsupp ω)
-          have hcomb := rpow_inv_two_tsum_le_of_le_add (b := fun ω ↦ (k : ℝ≥0∞) ^ 2 * ((m : ℝ≥0∞) * r *
-              wt (A := QReg.of (nextO ω × QReg.of (HwReg X Z M0))) ((ins.frame (QReg.of (HwReg X Z M0))).post ρ ω)))
-            fun ω ↦ by
-              refine (hstep ω).trans (add_le_add le_rfl (le_of_eq ?_))
-              symm
-              rw [ENNReal.mul_rpow_of_nonneg _ _ (by norm_num : (0 : ℝ) ≤ 2⁻¹),
-                show ((k : ℝ≥0∞) ^ 2) ^ (2⁻¹ : ℝ) = (k : ℝ≥0∞) by
-                  rw [← ENNReal.rpow_natCast, ← ENNReal.rpow_mul]; norm_num]
+          have hcomb := rpow_inv_two_tsum_le_of_le_add (b := fun ω ↦ Γ ^ 2 *
+              wt (A := QReg.of (nextO ω × QReg.of (HwReg X Z M0))) ((ins.frame (QReg.of (HwReg X Z M0))).post ρ ω))
+            fun ω ↦ (hstep ω).trans (add_le_add le_rfl (le_of_eq (hΓ _)))
           refine hcomb.trans (add_le_add (ENNReal.rpow_le_rpow (diagMass_frame_le B ins ρ) (by norm_num)) ?_)
-          rw [ENNReal.tsum_mul_left, ENNReal.tsum_mul_left,
-            ENNReal.mul_rpow_of_nonneg _ _ (by norm_num : (0 : ℝ) ≤ 2⁻¹),
-            show ((k : ℝ≥0∞) ^ 2) ^ (2⁻¹ : ℝ) = (k : ℝ≥0∞) by
-              rw [← ENNReal.rpow_natCast, ← ENNReal.rpow_mul]; norm_num]
+          rw [ENNReal.tsum_mul_left, hΓ]
           have hts : ∑' ω : Ω, wt (A := QReg.of (nextO ω × QReg.of (HwReg X Z M0)))
               ((ins.frame (QReg.of (HwReg X Z M0))).post ρ ω) ≤ wt ρ :=
             (ins.frame (QReg.of (HwReg X Z M0))).isCPTNIFamily.tsum_ofReal_trace_re_le ρ.posSemidef
-          exact mul_le_mul_of_nonneg_left (ENNReal.rpow_le_rpow (mul_le_mul_of_nonneg_left hts zero_le) (by norm_num)) zero_le
+          exact ENNReal.rpow_le_rpow (mul_le_mul_right hts _) (by norm_num)
       | queryBind C i E ℓ next ih =>
           dsimp only
           cases i with
@@ -3563,6 +3640,8 @@ theorem rpow_diagMass_mixR_layer_le {m : ℕ} (π : Equiv.Perm (X × Z)) (out : 
               have he : width = m := hports.1
               subst width
               have hchg' := (isChargeBound_portCharge_queryBind_iff _ _ _ _ _ _).1 hchg
+              have hc1' := (isChargeBound_portCharge_queryBind_iff _ _ _ _ _ _).1 hc1
+              have hc2' := (isChargeBound_portCharge_queryBind_iff _ _ _ _ _ _).1 hc2
               have hk1 : 1 ≤ k := hchg'.1
               have hpost (y : Σ u, Y' u) :
                   (((mixR X Z m0).run .instruments
@@ -3590,7 +3669,8 @@ theorem rpow_diagMass_mixR_layer_le {m : ℕ} (π : Equiv.Perm (X × Z)) (out : 
                 hpb.mono (by
                   have h1m : 1 * m ≤ k * m := Nat.mul_le_mul_right m hk1
                   omega) le_rfl le_rfl le_rfl
-              have hrec := ih () (k - 1) (G + m) (hports.2 ⟨()⟩) (hchg'.2 ()) hpb1
+              have hrec := ih () (k - 1) (K₁ - hLanes b) (K₂ - if 0 < hLanes b then 1 else 0)
+                (G + m) (hports.2 ⟨()⟩) (hchg'.2 ()) (hc1'.2 ()) (hc2'.2 ()) hpb1
                 (((mixR X Z m0).queryStep (.inr ⟨m, b⟩) E ℓ).post ρ ()) hsupp1
               have hstep0 := rpow_diagMass_queryStep_layer_le π out tgt W h2 hpb0 hεh hεk hεk' b E ℓ hsupp
               have hwt : wt (A := QReg.of (QReg.of (((mixSpec X Z Unit Unit).Out (.inr ⟨m, b⟩)) × E) × QReg.of (HwReg X Z M0)))
@@ -3599,16 +3679,19 @@ theorem rpow_diagMass_mixR_layer_le {m : ℕ} (π : Equiv.Perm (X × Z)) (out : 
                 change (∑' r' : Unit, ENNReal.ofReal ((((mixR X Z m0).queryStep (.inr ⟨m, b⟩) E ℓ).branch r' ρ.matrix)).trace.re) ≤ _ at htw
                 rw [tsum_eq_single () (fun r' hr' ↦ absurd (Subsingleton.elim r' ()) hr')] at htw
                 exact htw
+              have hamp := callAmp_add_layerAmp_le (εh := εh) (εk := εk) (εk' := εk') b hk1 hc1'.1 hc2'.1
               refine hrec.trans ((add_le_add hstep0
-                (mul_le_mul_right (ENNReal.rpow_le_rpow (mul_le_mul_right hwt _) (by norm_num)) _)).trans (le_of_eq ?_))
-              rw [add_assoc]
-              congr 1
-              conv_lhs => lhs; rw [← one_mul (((m : ℝ≥0∞) * r * wt ρ) ^ (2⁻¹ : ℝ))]
-              rw [← add_mul, ← Nat.cast_one, ← Nat.cast_add, add_comm 1 (k - 1), Nat.sub_add_cancel hk1]
+                (mul_le_mul_right (ENNReal.rpow_le_rpow hwt (by norm_num)) _)).trans ?_)
+              rw [ENNReal.mul_rpow_of_nonneg _ _ (by norm_num : (0 : ℝ) ≤ 2⁻¹), sq_rpow_inv_two',
+                add_assoc, ← add_mul]
+              exact add_le_add le_rfl (mul_le_mul_left hamp _)
 
 end PolyLayerStep
 
-/-- Concrete 6-sublayer `layerBlock` amplitude bound on `diagMass (liveEv W_tree (TargetBad7 ... sm))`. -/
+/-- Concrete 6-sublayer `layerBlock` amplitude bound on `diagMass (liveEv W_tree (TargetBad7 ... sm))`.
+Each of the `m` lanes reads `h` in two of the six sublayers, and at most four sublayers have an
+`h` lane (`sum_hCount_sched`, `sum_hStep_sched_le`), so the digest term is `√(2m · 4 · 6 / 2^160)`.
+Every lane of all six sublayers pays the capacity rate `2496 · crossBound T / 2^512`. -/
 theorem rpow_diagMass_layerBlock_le (b : Fin (H + 1)) {n m : ℕ}
     {t₀ : Triple QuantumBridge.X QuantumBridge.Z}
     {π : Equiv.Perm (QuantumBridge.X × QuantumBridge.Z)}
@@ -3620,8 +3703,6 @@ theorem rpow_diagMass_layerBlock_le (b : Fin (H + 1)) {n m : ℕ}
     {G : ℕ} {ρ : SubState (QReg.of (A × QReg.of (HwReg QuantumBridge.X QuantumBridge.Z M0)))}
     (hsupp : SupportedW W_tree G ρ) :
     let T := dbGrade W_tree + G + 6 * m + 1
-    let r : ℝ≥0∞ := 6 * (((2 : ℝ≥0∞) ^ 160)⁻¹ +
-      416 * ((crossBound T : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹))
     let B : Set (HwReg QuantumBridge.X QuantumBridge.Z M0) :=
       {s | liveEv W_tree (TargetBad7 π xmssOut (xmssTarget b t₀ π P starts surr sm)) s}
     diagMass (liftHw (A := QReg.of (reg m (rpmReg (QuantumBridge.X × QuantumBridge.Z)) d × E)) B)
@@ -3629,9 +3710,11 @@ theorem rpow_diagMass_layerBlock_le (b : Fin (H + 1)) {n m : ℕ}
           (layerBlock Unit Unit π d E ℓ)).post
           ρ ⟨QReg.of (reg m (rpmReg (QuantumBridge.X × QuantumBridge.Z)) d × E), ⟨rfl, ()⟩⟩).matrix ^ (2⁻¹ : ℝ) ≤
       diagMass (liftHw (A := A) B) ρ.matrix ^ (2⁻¹ : ℝ) +
-        6 * ((m : ℝ≥0∞) * r * wt ρ) ^ (2⁻¹ : ℝ) := by
+        (((m : ℝ≥0∞) * (48 * ((2 : ℝ≥0∞) ^ 160)⁻¹)) ^ (2⁻¹ : ℝ) +
+          6 * ((m : ℝ≥0∞) * (2496 * ((crossBound T : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹))) ^ (2⁻¹ : ℝ)) *
+          wt ρ ^ (2⁻¹ : ℝ) := by
   classical
-  intro T r B
+  intro T B
   have hports : OnlyPorts (LayerOnlyPort (X := QuantumBridge.X) (Z := QuantumBridge.Z) (m := m))
       (layerBlock Unit Unit π d E ℓ) :=
     onlyPorts_frameBlock (LazyMix.onlyPorts_layerCore_of_inr (fun _ ↦ rfl) π d) E ℓ
@@ -3641,6 +3724,15 @@ theorem rpow_diagMass_layerBlock_le (b : Fin (H + 1)) {n m : ℕ}
       layerBlock_charge (S := Unit) (M' := Unit)
         (κ := layerClock (X := QuantumBridge.X) (Z := QuantumBridge.Z))
         (c₀ := 1) (fun _ ↦ le_rfl) π d E ℓ
+  have hc1 : IFreeM.IsChargeBound (layerBlock Unit Unit π d E ℓ)
+      (portCharge (hCount QuantumBridge.X QuantumBridge.Z Unit Unit)) (2 * m) := by
+    have h := layerBlock_charge_sched (S := Unit) (M' := Unit)
+      (κ := hCount QuantumBridge.X QuantumBridge.Z Unit Unit) π d E ℓ
+    rwa [sum_hCount_sched] at h
+  have hc2 : IFreeM.IsChargeBound (layerBlock Unit Unit π d E ℓ)
+      (portCharge (hStep QuantumBridge.X QuantumBridge.Z Unit Unit)) 4 :=
+    (layerBlock_charge_sched (S := Unit) (M' := Unit)
+      (κ := hStep QuantumBridge.X QuantumBridge.Z Unit Unit) π d E ℓ).mono (sum_hStep_sched_le d)
   have h2 : ∀ z : QuantumBridge.Z, z + z = 0 := fun z ↦ by
     funext i; exact CharTwo.add_self_eq_zero (z i)
   have hpb := portBound_xmssTarget b (t₀ := t₀) hπ hS P starts surr sm T
@@ -3648,7 +3740,7 @@ theorem rpow_diagMass_layerBlock_le (b : Fin (H + 1)) {n m : ℕ}
   have hεk_top : (crossBound T : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹ ≠ ⊤ :=
     ENNReal.mul_ne_top (ENNReal.natCast_ne_top _) (ENNReal.inv_ne_top.mpr (by positivity))
   have hrec := rpow_diagMass_mixR_layer_le π xmssOut (xmssTarget b t₀ π P starts surr sm) W_tree h2
-    (layerBlock Unit Unit π d E ℓ) hports hchg hpb hεh_top hεk_top hεk_top hsupp
+    (layerBlock Unit Unit π d E ℓ) hports hchg hc1 hc2 hpb hεh_top hεk_top hεk_top hsupp
   have hle : diagMass (liftHw (A := QReg.of (reg m (rpmReg (QuantumBridge.X × QuantumBridge.Z)) d × E)) B)
       (((mixR QuantumBridge.X QuantumBridge.Z m0).run .instruments
         (layerBlock Unit Unit π d E ℓ)).post
@@ -3662,9 +3754,12 @@ theorem rpow_diagMass_layerBlock_le (b : Fin (H + 1)) {n m : ℕ}
           (layerBlock Unit Unit π d E ℓ)).post ρ y).matrix)
       ⟨QReg.of (reg m (rpmReg (QuantumBridge.X × QuantumBridge.Z)) d × E), ⟨rfl, ()⟩⟩
   refine (ENNReal.rpow_le_rpow hle (by norm_num)).trans (hrec.trans (le_of_eq ?_))
-  congr 2; congr 1; congr 1
-  simp only [r]
-  ring
+  unfold layerAmp
+  generalize ((2 : ℝ≥0∞) ^ 160)⁻¹ = u
+  generalize (crossBound T : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹ = e
+  congr 3
+  · push_cast; congr 1; ring
+  · push_cast; congr 2; ring
 
 end PortAndRead
 

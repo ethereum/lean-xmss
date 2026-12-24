@@ -372,6 +372,31 @@ def mixSlots : (mixSpec X Z S M').Port → ℕ
   | .inl _ => 0
   | .inr b => b.1
 
+variable (X Z S M') in
+/-- Count the lanes of each sublayer whose port is in the class `g`. -/
+def mixSlotsOn (g : SpongePort → Bool) : (mixSpec X Z S M').Port → ℕ
+  | .inl _ => 0
+  | .inr b => (Finset.univ.filter fun j ↦ g (b.2 j) = true).card
+
+variable (S M') in
+/-- `mixLaneMass` restricted to the lanes whose port is in the class `g`. -/
+noncomputable def mixLaneMassOn (g : SpongePort → Bool) (Hh : Set Z) (Hk Hk' : Set X) :=
+  sumWeight (s := recHwSpec X Z S M') (t := layerSpec X Z)
+    (D := QReg.of (HwReg X Z (Finset S × M')))
+    (spongeMass (S := S) (M' := M') Hh Hk Hk') fun b σ ↦
+      ∑ j, if g (b.2 j) then laneMass Hh Hk Hk' b.2 j σ else 0
+
+/-- Splitting the lanes into a class and its complement. -/
+theorem mixLaneMass_le_on_add (g : SpongePort → Bool) (Hh : Set Z) (Hk Hk' : Set X)
+    (i : (mixSpec X Z S M').Port) (σ) :
+    mixLaneMass S M' Hh Hk Hk' i σ ≤
+      mixLaneMassOn S M' g Hh Hk Hk' i σ + mixLaneMassOn S M' (fun p ↦ !g p) Hh Hk Hk' i σ := by
+  rcases i with i | b
+  · exact le_self_add
+  · simp only [mixLaneMass, mixLaneMassOn, sumWeight, ← Finset.sum_add_distrib]
+    refine Finset.sum_le_sum fun j _ ↦ ?_
+    by_cases hg : g (b.2 j) = true <;> simp [hg]
+
 end leanXMSS.QuantumGame.Parallel.Qrpm.Round
 
 end

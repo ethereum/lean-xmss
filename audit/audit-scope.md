@@ -80,7 +80,7 @@ Quantum security (`Statements/QuantumSecurity.lean`):
     the forged user and freshness of the forgery? Is the adversary's classical output obtained
     correctly? Can the adversary choose the width of each round adaptively? Do `depth` (rounds)
     and `q` (sum of all widths) capture its resources? The `1/2` guarantees require at most 2^40
-    rounds and 2^109 slots. Do `maxSignings` for the target and `maxTotalSignings` across all users
+    rounds and 2^111 slots. Do `maxSignings` for the target and `maxTotalSignings` across all users
     cover 2^40 users signing over their full key lifetimes?
 15. Do the Lean statements prove the claimed bounds (for the full tree `b = 32`, for one user and
     for up to 2^40 users), and what security level do they give? How do the bounds compare with the

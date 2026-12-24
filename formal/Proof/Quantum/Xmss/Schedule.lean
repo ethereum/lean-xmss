@@ -284,7 +284,149 @@ theorem layerBlock_charge (π : Equiv.Perm (X × Z)) (d : Fin m → Bool) (E : Q
     IFreeM.IsChargeBound (layerBlock S M' π d E ℓ) (portCharge κ) (6 * c₀) :=
   isChargeBound_frameBlock κ (layerCore_charge κ hκ π d) E ℓ
 
+/-- The charge of a sublayer call `c` at port vector `c` is at most `κ (.inr ⟨m, c⟩)`. -/
+theorem vecCall_charge_at (d : Fin m → Bool) (c : Fin m → SpongePort) :
+    IFreeM.IsChargeBound (vecCall S M' d c) (portCharge κ) (κ (.inr ⟨m, c⟩)) := by
+  unfold vecCall
+  have hq : IFreeM.IsChargeBound (QuantumComp₂.query (L := LocalSig.instruments.{0})
+      (spec := mixSpec X Z S M') (A := Work X Z d) (.inr ⟨m, c⟩) (QReg.of (reg m (rpmReg (X × Z)) d))
+      ((laneView X Z c).prodCongr (Equiv.refl _))) (portCharge κ) (κ (.inr ⟨m, c⟩)) :=
+    (isChargeBound_portCharge_queryBind_iff κ (.inr ⟨m, c⟩) _ _ _ _).2
+      ⟨le_rfl, fun _ ↦ IFreeM.isChargeBound_pure _ _⟩
+  exact (FreeM₂.isChargeBound_bind hq fun _ ↦ (isChargeBound_portCharge_primBind_iff κ _ _ 0).2
+    fun _ ↦ IFreeM.isChargeBound_pure _ 0).mono (Nat.add_zero _).le
+
+/-- **The charge of the block, sublayer by sublayer**: the sum of `κ` over the six scheduled port
+vectors `sched d t`. -/
+theorem layerCore_charge_sched (π : Equiv.Perm (X × Z)) (d : Fin m → Bool) :
+    IFreeM.IsChargeBound (layerCore S M' π d) (portCharge κ)
+      (∑ t : Fin 6, κ (.inr ⟨m, sched d t⟩)) := by
+  have hg := gateStage_charge (S := S) (M' := M') κ π d
+  have hv := vecCall_charge_at (S := S) (M' := M') κ d
+  have hiso : ∀ k, IFreeM.IsChargeBound (isoGate.{0} (spec := mixSpec X Z S M')
+      (A := QReg.of (reg m (rpmReg (X × Z)) d)) (B := Work X Z d) (copyAll (X := X) (Z := Z) d)
+      (copyAll_injective (X := X) (Z := Z) d)) (portCharge κ) k := fun k ↦
+    (isChargeBound_portCharge_primBind_iff κ _ _ k).2 fun _ ↦ IFreeM.isChargeBound_pure _ k
+  have hco : ∀ k, IFreeM.IsChargeBound (coGate.{0} (spec := mixSpec X Z S M')
+      (A := Work X Z d) (B := QReg.of (reg m (rpmReg (X × Z)) d)) (copyAll (X := X) (Z := Z) d)
+      (copyAll_injective (X := X) (Z := Z) d)) (portCharge κ) k := fun k ↦
+    (isChargeBound_portCharge_primBind_iff κ _ _ k).2 fun _ ↦ IFreeM.isChargeBound_pure _ k
+  set c : Fin 6 → ℕ := fun t ↦ κ (.inr ⟨m, sched d t⟩) with hc
+  have h6 : ∑ t : Fin 6, c t = 0 + (0 + (c 0 + (0 + (c 1 + (0 + (c 2 + (0 + (0 + (0 + (c 3 +
+      (0 + (c 4 + (0 + (c 5 + 0)))))))))))))) + 0 := by
+    rw [Fin.sum_univ_six]; ring
+  rw [h6]
+  unfold layerCore layerBody
+  refine FreeM₂.isChargeBound_bind ?_ fun _ ↦ hco 0
+  refine FreeM₂.isChargeBound_bind (hiso 0) fun _ ↦ ?_
+  refine FreeM₂.isChargeBound_bind (hg 0 0) fun _ ↦ ?_
+  refine FreeM₂.isChargeBound_bind (hv _) fun _ ↦ ?_
+  refine FreeM₂.isChargeBound_bind (hg 1 0) fun _ ↦ ?_
+  refine FreeM₂.isChargeBound_bind (hv _) fun _ ↦ ?_
+  refine FreeM₂.isChargeBound_bind (hg 2 0) fun _ ↦ ?_
+  refine FreeM₂.isChargeBound_bind (hv _) fun _ ↦ ?_
+  refine FreeM₂.isChargeBound_bind (hg 3 0) fun _ ↦ ?_
+  refine FreeM₂.isChargeBound_bind (addStage_charge κ d 0) fun _ ↦ ?_
+  refine FreeM₂.isChargeBound_bind (hg 4 0) fun _ ↦ ?_
+  refine FreeM₂.isChargeBound_bind (hv _) fun _ ↦ ?_
+  refine FreeM₂.isChargeBound_bind (hg 5 0) fun _ ↦ ?_
+  refine FreeM₂.isChargeBound_bind (hv _) fun _ ↦ ?_
+  refine FreeM₂.isChargeBound_bind (hg 6 0) fun _ ↦ ?_
+  exact FreeM₂.isChargeBound_bind (hv _) fun _ ↦ hg 7 0
+
+theorem layerBlock_charge_sched (π : Equiv.Perm (X × Z)) (d : Fin m → Bool) (E : QReg) {A : QReg}
+    (ℓ : A ≃ reg m (rpmReg (X × Z)) d × E) :
+    IFreeM.IsChargeBound (layerBlock S M' π d E ℓ) (portCharge κ)
+      (∑ t : Fin 6, κ (.inr ⟨m, sched d t⟩)) :=
+  isChargeBound_frameBlock κ (layerCore_charge_sched κ π d) E ℓ
+
 end Charge
+
+/-! ## The `h` reads of a block -/
+
+section HReads
+
+/-- The number of lanes of a port vector that read the `h` port. -/
+def hLanes {w : ℕ} (c : Fin w → SpongePort) : ℕ := (Finset.univ.filter fun j ↦ c j = .h).card
+
+variable (X Z S M') in
+/-- The charge counting `h` lanes: a sublayer call pays its number of `h` lanes. -/
+def hCount : (mixSpec X Z S M').Port → ℕ
+  | .inr ⟨_, c⟩ => hLanes c
+  | .inl _ => 0
+
+variable (X Z S M') in
+/-- The charge counting sublayers with an `h` lane: a sublayer call pays one if it has one. -/
+def hStep : (mixSpec X Z S M').Port → ℕ
+  | .inr ⟨_, c⟩ => if 0 < hLanes c then 1 else 0
+  | .inl _ => 0
+
+theorem schedPort_count_h (b : Bool) :
+    ∑ t : Fin 6, (if schedPort b t = SpongePort.h then 1 else 0) = 2 := by
+  cases b <;> decide
+
+theorem schedPort_one_ne_h (b : Bool) : schedPort b 1 ≠ SpongePort.h := by cases b <;> decide
+
+theorem schedPort_four_ne_h (b : Bool) : schedPort b 4 ≠ SpongePort.h := by cases b <;> decide
+
+/-- Each lane reads `h` in exactly two of the six sublayers. -/
+theorem sum_hCount_sched (d : Fin m → Bool) :
+    ∑ t : Fin 6, hCount X Z S M' (.inr ⟨m, sched d t⟩) = 2 * m := by
+  simp only [hCount, hLanes, Finset.card_filter]
+  rw [Finset.sum_comm]
+  calc ∑ j : Fin m, ∑ t : Fin 6, (if sched d t j = SpongePort.h then 1 else 0)
+      = ∑ _j : Fin m, 2 := Finset.sum_congr rfl fun j _ ↦ schedPort_count_h (d j)
+    _ = 2 * m := by simp [mul_comm]
+
+/-- At most four of the six sublayers have an `h` lane: sublayers `1` and `4` call `k'` only. -/
+theorem sum_hStep_sched_le (d : Fin m → Bool) :
+    ∑ t : Fin 6, hStep X Z S M' (.inr ⟨m, sched d t⟩) ≤ 4 := by
+  have hz : ∀ t : Fin 6, (t = 1 ∨ t = 4) → hStep X Z S M' (.inr ⟨m, sched d t⟩) = 0 := by
+    intro t ht
+    have h0 : hLanes (sched d t) = 0 := by
+      simp only [hLanes, Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+      intro j _
+      rcases ht with rfl | rfl
+      · exact schedPort_one_ne_h (d j)
+      · exact schedPort_four_ne_h (d j)
+    simp [hStep, h0]
+  have h1 : ∀ t : Fin 6, hStep X Z S M' (.inr ⟨m, sched d t⟩) ≤ 1 := fun t ↦ by
+    simp only [hStep]; split_ifs <;> omega
+  rw [Fin.sum_univ_six, hz 1 (by decide), hz 4 (by decide)]
+  have := h1 0; have := h1 2; have := h1 3; have := h1 5
+  omega
+
+/-- The lanes of a block in a class `g` of ports: lane `j` is in `g` in as many sublayers as its
+direction puts there. -/
+theorem sum_mixSlotsOn_sched (g : SpongePort → Bool) (d : Fin m → Bool) :
+    ∑ t : Fin 6, mixSlotsOn X Z S M' g (.inr ⟨m, sched d t⟩) =
+      ∑ j : Fin m, ∑ t : Fin 6, (if g (schedPort (d j) t) = true then 1 else 0 : ℕ) := by
+  show ∑ t : Fin 6, (Finset.univ.filter fun j : Fin m ↦ g (schedPort (d j) t) = true).card = _
+  simp only [Finset.card_filter]
+  exact Finset.sum_comm
+
+/-- If every direction puts at most `c` of the six sublayers in `g`, a block of width `m` has at most
+`m * c` lanes in `g`. -/
+theorem sum_mixSlotsOn_sched_le (g : SpongePort → Bool) {c : ℕ}
+    (hc : ∀ b, ∑ t : Fin 6, (if g (schedPort b t) = true then 1 else 0 : ℕ) ≤ c) (d : Fin m → Bool) :
+    ∑ t : Fin 6, mixSlotsOn X Z S M' g (.inr ⟨m, sched d t⟩) ≤ m * c := by
+  rw [sum_mixSlotsOn_sched]
+  calc ∑ j : Fin m, ∑ t : Fin 6, (if g (schedPort (d j) t) = true then 1 else 0 : ℕ)
+      ≤ ∑ _j : Fin m, c := Finset.sum_le_sum fun j _ ↦ hc (d j)
+    _ = m * c := by simp
+
+/-- Each lane reads `k` in exactly two of the six sublayers. -/
+theorem schedPort_count_k (b : Bool) :
+    ∑ t : Fin 6, (if (schedPort b t == SpongePort.k) = true then 1 else 0 : ℕ) = 2 := by
+  cases b <;> decide
+
+/-- Each lane reads `h` or `k'` in exactly four of the six sublayers. -/
+theorem schedPort_count_not_k (b : Bool) :
+    ∑ t : Fin 6, (if (!(schedPort b t == SpongePort.k)) = true then 1 else 0 : ℕ) = 4 := by
+  cases b <;> decide
+
+end HReads
+
 
 /-! ## Basis-map semantics of `layerCore` -/
 
@@ -482,17 +624,19 @@ noncomputable def compileMix (π : Equiv.Perm (X × Z))
     {α : Type} (x : QComp (spec Rpm n) U U α) : QComp (mixSpec X Z S M') U U α :=
   compileMixAux (S := S) (M' := M') π signBlock x
 
-theorem isChargeBound_compileMixAux (π : Equiv.Perm (X × Z))
+/-- The charge of a compiled program, with the budget of a block bounded by the charges of its six
+sublayers summed (`layerBlock_charge_sched`). -/
+theorem isChargeBound_compileMixAux_sched (π : Equiv.Perm (X × Z))
     (signBlock : Fin n → Req → QComp (mixSpec X Z S M') U U QuantumGame.Resp)
     (κ : (mixSpec X Z S M').Port → ℕ) (cost : ℕ → ℕ) {c_d c_s : ℕ}
-    (hd : ∀ m c, κ (.inr ⟨m, c⟩) ≤ cost m * c_d)
+    (hd : ∀ m (d : Fin m → Bool), ∑ t : Fin 6, κ (.inr ⟨m, sched d t⟩) ≤ cost m * c_d)
     (hs : ∀ u r, IFreeM.IsChargeBound (signBlock u r) (portCharge κ) c_s)
     {Y : QReg → Type} :
     ∀ {C : QReg} (x : IFreeM (Cmds (spec Rpm n)) Y C) (q s : ℕ),
       IFreeM.IsChargeBound x (charge (workPort fun i : Batch ↦ cost i.1)) q →
       IFreeM.IsChargeBound x (charge signPort) s →
       IFreeM.IsChargeBound (compileMixAux (S := S) (M' := M') π signBlock x) (portCharge κ)
-        (q * (6 * c_d) + s * c_s)
+        (q * c_d + s * c_s)
   | _, .pure _, _, _, _, _ => IFreeM.isChargeBound_pure _ _
   | _, .liftBind (.prim ⟨Ω, nextO, ins⟩) next, q, s, hq, hs_b => by
       have hq' := (IFreeM.isChargeBound_liftBind_iff (P := Cmds (spec Rpm n))
@@ -501,7 +645,7 @@ theorem isChargeBound_compileMixAux (π : Equiv.Perm (X × Z))
         (c := charge signPort) (.prim ⟨Ω, nextO, ins⟩) next s).1 hs_b
       refine (IFreeM.isChargeBound_liftBind_iff _ _ _).2 ⟨Nat.zero_le _, fun b ↦ ?_⟩
       simpa [portCharge, Cmds, QuantumComp.toIPFunctor, QuantumComp.Cmd.next] using
-        isChargeBound_compileMixAux π signBlock κ cost hd hs (next b) q s (hq'.2 b) (hs'.2 b)
+        isChargeBound_compileMixAux_sched π signBlock κ cost hd hs (next b) q s (hq'.2 b) (hs'.2 b)
   | _, .liftBind (.query (.direct ⟨m, d⟩) E ℓ) next, q, s, hq, hs_b => by
       have hq' := (IFreeM.isChargeBound_liftBind_iff (P := Cmds (spec Rpm n))
         (c := charge (workPort fun i : Batch ↦ cost i.1)) (.query (.direct ⟨m, d⟩) E ℓ) next q).1 hq
@@ -509,14 +653,16 @@ theorem isChargeBound_compileMixAux (π : Equiv.Perm (X × Z))
         (c := charge signPort) (.query (.direct ⟨m, d⟩) E ℓ) next s).1 hs_b
       simp only [charge, workPort, signPort] at hq' hs'
       have hq1 : cost m ≤ q := hq'.1
-      have hblk := layerBlock_charge (S := S) (M' := M') κ (hd m) π d E ℓ
-      have hcont := isChargeBound_compileMixAux π signBlock κ cost hd hs (next ⟨()⟩) (q - cost m) s
+      have hblk := layerBlock_charge_sched (S := S) (M' := M') κ π d E ℓ
+      have hcont := isChargeBound_compileMixAux_sched π signBlock κ cost hd hs (next ⟨()⟩) (q - cost m) s
         (hq'.2 ⟨()⟩) (by simpa using hs'.2 ⟨()⟩)
-      have hle : 6 * (cost m * c_d) + ((q - cost m) * (6 * c_d) + s * c_s) ≤ q * (6 * c_d) + s * c_s := by
+      have hle : ∑ t : Fin 6, κ (.inr ⟨m, sched d t⟩) + ((q - cost m) * c_d + s * c_s) ≤
+          q * c_d + s * c_s := by
         have hqeq : q = (q - cost m) + cost m := (Nat.sub_add_cancel hq1).symm
+        have := hd m d
         conv_rhs => rw [hqeq]
         rw [Nat.add_mul]
-        exact le_of_eq (by ring)
+        omega
       exact (IFreeM.isChargeBound_bind hblk fun _ l ↦ by
         rcases l with ⟨hEq, _⟩; subst hEq; exact hcont).mono hle
   | _, .liftBind (.query (.sign u r) E ℓ) next, q, s, hq, hs_b => by
@@ -528,14 +674,28 @@ theorem isChargeBound_compileMixAux (π : Equiv.Perm (X × Z))
       have hs1 : 1 ≤ s := hs'.1
       have hblk := isChargeBound_frameBlock κ (hs u r) E ℓ
       have hcont (ans : QuantumGame.Resp) :=
-        isChargeBound_compileMixAux π signBlock κ cost hd hs (next ⟨ans⟩) q (s - 1)
+        isChargeBound_compileMixAux_sched π signBlock κ cost hd hs (next ⟨ans⟩) q (s - 1)
           (by simpa using hq'.2 ⟨ans⟩) (hs'.2 ⟨ans⟩)
-      have hle : c_s + (q * (6 * c_d) + (s - 1) * c_s) ≤ q * (6 * c_d) + s * c_s := by
+      have hle : c_s + (q * c_d + (s - 1) * c_s) ≤ q * c_d + s * c_s := by
         have hseq : s = (s - 1) + 1 := (Nat.sub_add_cancel hs1).symm
         conv_rhs => rw [hseq]
         rw [Nat.add_mul, Nat.one_mul]; omega
       exact (IFreeM.isChargeBound_bind hblk fun _ l ↦ by
         rcases l with ⟨hEq, ans⟩; subst hEq; exact hcont ans).mono hle
+
+theorem isChargeBound_compileMixAux (π : Equiv.Perm (X × Z))
+    (signBlock : Fin n → Req → QComp (mixSpec X Z S M') U U QuantumGame.Resp)
+    (κ : (mixSpec X Z S M').Port → ℕ) (cost : ℕ → ℕ) {c_d c_s : ℕ}
+    (hd : ∀ m c, κ (.inr ⟨m, c⟩) ≤ cost m * c_d)
+    (hs : ∀ u r, IFreeM.IsChargeBound (signBlock u r) (portCharge κ) c_s)
+    {Y : QReg → Type} {C : QReg} (x : IFreeM (Cmds (spec Rpm n)) Y C) (q s : ℕ)
+    (hq : IFreeM.IsChargeBound x (charge (workPort fun i : Batch ↦ cost i.1)) q)
+    (hs_b : IFreeM.IsChargeBound x (charge signPort) s) :
+    IFreeM.IsChargeBound (compileMixAux (S := S) (M' := M') π signBlock x) (portCharge κ)
+      (q * (6 * c_d) + s * c_s) :=
+  isChargeBound_compileMixAux_sched π signBlock κ cost (c_d := 6 * c_d)
+    (fun m d ↦ (Finset.sum_le_sum fun t _ ↦ hd m (sched d t)).trans (by simp [mul_left_comm]))
+    hs x q s hq hs_b
 
 /-- If `signBlock` uses only classical ports (`mixCls = true`), `compileMix` makes at most `6 * q`
 sublayer calls (`mixClock`). -/
@@ -563,6 +723,22 @@ theorem isChargeBound_compileMix_slots (π : Equiv.Perm (X × Z))
   have h := isChargeBound_compileMixAux π signBlock (mixSlots X Z S M') id
     (c_d := 1) (c_s := 0) (fun m c ↦ by simp [mixSlots]) hs x w s hw hs_b
   simpa [compileMix, mul_comm] using h
+
+/-- Each slot of the original program contributes a lane in the class `g` to at most `c` of its six
+sublayers. -/
+theorem isChargeBound_compileMix_slotsOn (g : SpongePort → Bool) {c : ℕ}
+    (hc : ∀ b, ∑ t : Fin 6, (if g (schedPort b t) = true then 1 else 0 : ℕ) ≤ c)
+    (π : Equiv.Perm (X × Z))
+    (signBlock : Fin n → Req → QComp (mixSpec X Z S M') U U QuantumGame.Resp)
+    (hs : ∀ u r, IFreeM.IsChargeBound (signBlock u r) (portCharge (mixSlotsOn X Z S M' g)) 0)
+    {α : Type} {x : QComp (spec Rpm n) U U α} {w s : ℕ}
+    (hw : IFreeM.IsChargeBound x (charge slotPort) w)
+    (hs_b : IFreeM.IsChargeBound x (charge signPort) s) :
+    IFreeM.IsChargeBound (compileMix (S := S) (M' := M') π signBlock x)
+      (portCharge (mixSlotsOn X Z S M' g)) (w * c) := by
+  have h := isChargeBound_compileMixAux_sched π signBlock (mixSlotsOn X Z S M' g) id
+    (c_d := c) (c_s := 0) (fun m d ↦ sum_mixSlotsOn_sched_le g hc d) hs x w s hw hs_b
+  simpa [compileMix] using h
 
 end Compile
 
