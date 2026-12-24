@@ -5,12 +5,13 @@
     python3 scripts/check.py --write    writes formal/StatementsCheck.lean
 
 Checks:
-- the message context is the same in formal/Scheme/Spec.lean, evm/xmss.py, and scripts/scheme.py;
+- the message context and tag are the same in formal/Scheme/Spec.lean, evm/xmss.py, and scripts/scheme.py;
+- the address types are the same in formal/Scheme/Spec.lean, evm/xmss.py, and scripts/scheme.py;
 - formal/StatementsCheck.lean matches scripts/scheme.py;
 - formal/comparator.json matches the headline theorems in formal/AxiomsCheck.lean and formal/Challenge.lean;
 - formal/lakefile.toml and formal/**/*.lean do not enable debug.skipKernelTC;
 - evm/xmss.py, evm/asm/main.eas, and evm/src/LeanXmss.sol parameters match scripts/scheme.py;
-- evm/xmss.py verifies the shared KAT vector in evm/test/LeanXmss.t.sol;
+- evm/xmss.py matches the keygen (b = 0) KAT in formal/Tests/Spec.lean and verifies the KAT in evm/test/LeanXmss.t.sol;
 - `make -C evm check` passes (geas formatting, zero stack-comment warnings, bytecode/*.hex match asm/*.eas);
 - evm/src/LeanXmss.sol (RUNTIME_CODEHASH) matches evm/bytecode/leanxmss.hex.
 
@@ -42,21 +43,40 @@ def read(*path):
     return open(os.path.join(ROOT, *path)).read()
 
 
-# ---------------------------------------------------------------- the message context
+# ---------------------------------------------------------------- the message context, tag and address types
+
+spec_lean = read("formal", "Scheme", "Spec.lean")
 
 context = re.search(
     r'^def CONTEXT : Bytes := "([^"]*)"\.toUTF8\.toList(?: \+\+ List\.replicate (\d+) 0)?$',
-    read("formal", "Scheme", "Spec.lean"), re.M,
+    spec_lean, re.M,
 )
 spec_context = (context.group(1).encode() + bytes(int(context.group(2) or 0))) if context else None
 check(spec_context is not None and xmss.CONTEXT == spec_context
       and xmss.FRAME == bytes([0, len(xmss.CONTEXT)]) + xmss.CONTEXT and len(xmss.FRAME) == S.FRAME,
       "the context of formal/Scheme/Spec.lean, evm/xmss.py and scripts/scheme.py differ")
 
+tags = re.findall(r'^def TAG : Bytes := "([^"]*)"\.toUTF8\.toList$', spec_lean, re.M)
+spec_tag = tags[0].encode() if len(tags) == 1 else None
+xmss_tag = getattr(xmss, "TAG", None)
+check(spec_tag == S.KEY_TAG and type(xmss_tag) is bytes and xmss_tag == S.KEY_TAG and len(xmss_tag) == S.TAG,
+      f"TAG differs (scheme={S.KEY_TAG!r}, Spec.lean={spec_tag!r}, evm/xmss.py={xmss_tag!r})")
+
+expected_adrs_types = {"CHAIN", "WOTS_PK", "TREE", "WOTS_PRF", "SURROGATE", "KEYS"}
+check(set(S.ADRS_TYPES) == expected_adrs_types,
+      f"scripts/scheme.py ADRS_TYPES keys ({sorted(S.ADRS_TYPES)}) do not match {sorted(expected_adrs_types)}")
+for name, want in S.ADRS_TYPES.items():
+    matches = re.findall(rf"^def {name} : ℕ := (\d+)$", spec_lean, re.M)
+    spec_value = int(matches[0]) if len(matches) == 1 else None
+    xmss_value = getattr(xmss, name, None)
+    check(type(want) is int and spec_value == want and type(xmss_value) is int and xmss_value == want,
+          f"address type {name} differs (scheme={want!r}, Spec.lean={spec_value!r}, evm/xmss.py={xmss_value!r})")
+
 # ---------------------------------------------------------------- formal/StatementsCheck.lean
 
 parameters = dict(N=S.N, V=S.CHAINS, W=S.CHAIN_LENGTH, T=S.TARGET_SUM, H=S.H, CACHED=S.CACHED,
                   MSG_LEN=S.MESSAGE, SIG=S.SIZE, ATTEMPTS=S.ATTEMPTS)
+tag_expr = f'"{S.KEY_TAG.decode("ascii")}".toUTF8.toList'
 ctx_text = xmss.CONTEXT.rstrip(b"\x00").decode()
 ctx_pad = len(xmss.CONTEXT) - len(ctx_text)
 check(xmss.CONTEXT == ctx_text.encode() + bytes(ctx_pad), "CONTEXT has non-trailing NUL bytes")
@@ -66,9 +86,11 @@ figures = {
     "KEYGEN": S.KEYGEN_FORMULA, "VERIFY": S.VERIFY,
     "SIGN_WITHIN": S.sign_within(160),
     "PARAMETERS": "".join(f"example : leanXMSS.Spec.{f} = {v} := rfl\n" for f, v in parameters.items())
+    + f"example : leanXMSS.Spec.TAG = {tag_expr} := rfl\n"
     + f"example : leanXMSS.Spec.CONTEXT = {ctx_expr} := rfl\n"
     + "example : leanXMSS.Spec.FRAME =\n    [%s] := by\n  decide +kernel\n"
-    % ", ".join("0x%02x" % b for b in xmss.FRAME),
+    % ", ".join("0x%02x" % b for b in xmss.FRAME)
+    + "".join(f"example : leanXMSS.Spec.{name} = {val} := rfl\n" for name, val in S.ADRS_TYPES.items()),
 }
 statements = read("scripts", "StatementsCheck.lean.in")
 for name, value in figures.items():
@@ -123,10 +145,13 @@ check(xmss.N == S.N
       and xmss.MSG_LEN == S.MESSAGE
       and xmss.SIG == S.SIZE
       and xmss.ATTEMPTS == S.ATTEMPTS
-      and len(xmss.FRAME) == S.FRAME,
+      and len(xmss.FRAME) == S.FRAME
+      and len(xmss.adrs(0)) == S.ADRS,
       "evm/xmss.py parameters do not match scripts/scheme.py")
 
 asm_src = read("evm", "asm", "main.eas")
+check(S.ADRS_TYPES.get("CHAIN") == 0,
+      f"evm/asm/main.eas assumes implicit TYP_CHAIN = 0, but scripts/scheme.py has {S.ADRS_TYPES.get('CHAIN')!r}")
 asm_expected = {
     "N": str(S.N),
     "ADRS_BYTES": str(S.ADRS),
@@ -134,12 +159,34 @@ asm_expected = {
     "WOTS_V": str(S.CHAINS),
     "WOTS_TARGET_SUM": str(S.TARGET_SUM),
     "MSG_BYTES": str(S.MESSAGE),
+    "TYP_WOTS_PK": f"{S.ADRS_TYPES.get('WOTS_PK')} << 16",
+    "TYP_TREE": f"{S.ADRS_TYPES.get('TREE')} << 16",
     "FRAME_WORD": "0x" + xmss.FRAME.hex() + "00" * (32 - len(xmss.FRAME)),
 }
 for name, want in asm_expected.items():
     m = re.search(rf"^#define\s+{name}\s*=\s*([^;\n]+?)\s*(?:;.*)?$", asm_src, re.M)
     check(m is not None and m.group(1).strip().lower() == want.lower(),
           f"evm/asm/main.eas #define {name} does not match {want}")
+
+spec_tests = read("formal", "Tests", "Spec.lean")
+m_seed = re.search(r"^def seed : Bytes := \(ramp (\d+)\)\.map \(· \+ 0x([0-9a-fA-F]+)\)$", spec_tests, re.M)
+m_keygen = re.search(
+    r'#guard \(run \(keygen seed 0\)\)\.1 =\s*hex "([0-9a-fA-F]+)"',
+    spec_tests,
+)
+check(m_seed is not None and int(m_seed.group(1)) == S.SEED and m_keygen is not None,
+      "could not locate keygen seed 0 KAT in formal/Tests/Spec.lean")
+if m_seed is not None and int(m_seed.group(1)) == S.SEED and m_keygen is not None:
+    base = int(m_seed.group(2), 16)
+    kat_seed = bytes((base + i) & 0xff for i in range(S.SEED))
+    expected_pk = bytes.fromhex(m_keygen.group(1))
+    try:
+        actual_pk = xmss.keygen_range(kat_seed, 0, 0)[0]
+    except Exception as exc:
+        check(False, f"evm/xmss.py keygen_range(seed, 0, 0) raised {type(exc).__name__}: {exc}")
+    else:
+        check(actual_pk == expected_pk,
+              "evm/xmss.py keygen_range(seed, 0, 0) does not match formal/Tests/Spec.lean")
 
 test_src = read("evm", "test", "LeanXmss.t.sol")
 m_kat = re.search(
@@ -172,4 +219,4 @@ check(m_hash is not None and m_hash.group(1).lower() == runtime_codehash,
 if errors:
     print("\n".join("DIFFERS: " + e for e in errors))
     sys.exit(1)
-print("ok: evm/ bytecode and wrapper match asm/, and formal/StatementsCheck.lean matches scripts/scheme.py")
+print("ok: evm/ parameters, key derivation constants, bytecode and wrapper match, and formal/StatementsCheck.lean matches scripts/scheme.py")
