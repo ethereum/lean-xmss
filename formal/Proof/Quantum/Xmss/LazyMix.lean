@@ -19,8 +19,9 @@ that elaboration never inspects concrete Keccak types:
    label `labHw r = r.2.2.1`, while a two-phase signing block
    (`phase1 ;; mixRec T₀ ;; mixProgList (entries v) ;; pure (ans v)`) preserves `Lazy` and
    `ViewByOn` on all non-program ports whenever `entries v` and `ans v` depend on `v` only on `T₀`.
-2. **Averaged lane and read mass bounds** (`uavg_mixLaneMass_le`, `uavg_mixReadMass_le`): applies
-   `Hybrid.Graded.sum_queryWeight_view_le_on` for each active lane and on read ports, discharging
+2. **Averaged lane and read mass bounds** (`uavg_mixLaneMassOn_le`, `uavg_mixReadMass_le`): applies
+   `Hybrid.Graded.sum_queryWeight_view_le_on` for each active lane of a class of ports and on read
+   ports, discharging
    the `μ` and `ν` hypotheses of `Difference.uavg_win_mix1R_le_total`.
 3. **Leaf guessing bound** (`uavg_leaf_hit_le`): on any `Lazy` leaf family, guessing an unrecorded
    coordinate of `v` succeeds with averaged probability at most `δ`.
@@ -1238,8 +1239,11 @@ private theorem totalWeight_tsum_lanes {sp : QuantumOracleSpec.{0, 0}} (R : Quan
   rw [tsum_comm (f := fun l j ↦ R.queryWeight I (w l) x ρ j)]
   exact tsum_congr fun j ↦ (R.tsum_queryWeight I w x ρ j).symm
 
-/-- **Averaged `mixLaneMass` bound on `mixR`**. -/
-theorem uavg_mixLaneMass_le [∀ s, Nonempty (D s)] (m₀ : Finset S × M') {Y : QReg → Type} {A : QReg}
+/-- **Averaged lane mass of a class of ports on `mixR`.** Only the lanes whose port is in the
+class `g` are charged, each at most `κ`, so the bound is `κ` times their number (`mixSlotsOn`).
+Splitting the lanes by port lets each port pay its own rate. -/
+theorem uavg_mixLaneMassOn_le [∀ s, Nonempty (D s)] (g : SpongePort → Bool) (m₀ : Finset S × M')
+    {Y : QReg → Type} {A : QReg}
     (prog : ((s : S) → D s) → QuantumComp LocalSig.instruments (mixSpec X Z S M') Y A)
     (ρ₀ : SubState A)
     (hview : ∀ j, ViewByOn (mixR X Z m₀) .instruments isNonProgPort labHw prog
@@ -1260,23 +1264,29 @@ theorem uavg_mixLaneMass_le [∀ s, Nonempty (D s)] (m₀ : Finset S × M') {Y :
     (hk : ∀ v y r, inv v r → y ∈ Hk v → r.2.1.2.1 y = none → ∃ s ∈ sk y r, s ∉ labHw r ∧ v s ∈ Fk y r s v)
     (hk' : ∀ v y r, inv v r → y ∈ Hk' v → r.2.1.2.2 y = none → ∃ s ∈ sk' y r, s ∉ labHw r ∧ v s ∈ Fk' y r s v)
     (κ : ℝ≥0∞)
-    (hκh : ∀ z r v, ∑ s ∈ sh z r, ((Fh z r s v).card : ℝ≥0∞) * (Fintype.card (D s) : ℝ≥0∞)⁻¹ ≤ κ)
-    (hκk : ∀ y r v, ∑ s ∈ sk y r, ((Fk y r s v).card : ℝ≥0∞) * (Fintype.card (D s) : ℝ≥0∞)⁻¹ ≤ κ)
-    (hκk' : ∀ y r v, ∑ s ∈ sk' y r, ((Fk' y r s v).card : ℝ≥0∞) * (Fintype.card (D s) : ℝ≥0∞)⁻¹ ≤ κ)
+    (hκh : g .h = true → ∀ z r v,
+      ∑ s ∈ sh z r, ((Fh z r s v).card : ℝ≥0∞) * (Fintype.card (D s) : ℝ≥0∞)⁻¹ ≤ κ)
+    (hκk : g .k = true → ∀ y r v,
+      ∑ s ∈ sk y r, ((Fk y r s v).card : ℝ≥0∞) * (Fintype.card (D s) : ℝ≥0∞)⁻¹ ≤ κ)
+    (hκk' : g .k' = true → ∀ y r v,
+      ∑ s ∈ sk' y r, ((Fk' y r s v).card : ℝ≥0∞) * (Fintype.card (D s) : ℝ≥0∞)⁻¹ ≤ κ)
     {qL : ℕ}
-    (hq : ∀ v, IFreeM.IsChargeBound (prog v) (portCharge (mixSlots X Z S M')) qL)
+    (hq : ∀ v, IFreeM.IsChargeBound (prog v) (portCharge (mixSlotsOn X Z S M' g)) qL)
     (hnoScalar : ∀ v, OnlyPorts (fun i : (mixSpec X Z S M').Port ↦
       match i with | .inl (.inl (.inl (.inl _))) => False | _ => True) (prog v)) :
     uavg (fun v ↦ (mixR X Z m₀).totalWeight .instruments
-        (mixLaneMass S M' (Hh v) (Hk v) (Hk' v)) (prog v)
+        (mixLaneMassOn S M' g (Hh v) (Hk v) (Hk' v)) (prog v)
         (ρ₀.matrix ⊗ₖ (mixR X Z m₀).init.matrix)) ≤
       (qL : ℝ≥0∞) * κ := by
   let σ₀ := ρ₀.matrix ⊗ₖ (mixR X Z m₀).init.matrix
   have hσ₀ : σ₀.PosSemidef := (ρ₀.prod (mixR X Z m₀).init).posSemidef
   have htr : ENNReal.ofReal σ₀.trace.re ≤ 1 :=
     ENNReal.ofReal_le_one.mpr (ρ₀.prod (mixR X Z m₀).init).trace_re_le_one
-  -- A lane contributes exactly on calls whose width exceeds its zero-based index.
-  let active (l : ℕ) (i : (mixSpec X Z S M').Port) := l < mixSlots X Z S M' i
+  -- A lane contributes exactly on calls wider than its zero-based index, if its port is in `g`.
+  let active (l : ℕ) (i : (mixSpec X Z S M').Port) : Prop :=
+    match i with
+    | .inl _ => False
+    | .inr b => ∃ hl : l < b.1, g (b.2 ⟨l, hl⟩) = true
   let traceAt (l : ℕ) (i : (mixSpec X Z S M').Port)
       (σ : Matrix ((mixSpec X Z S M').In i × (mixR X Z m₀).D) ((mixSpec X Z S M').In i × (mixR X Z m₀).D) ℂ) :=
     if active l i then ENNReal.ofReal σ.trace.re else 0
@@ -1285,9 +1295,10 @@ theorem uavg_mixLaneMass_le [∀ s, Nonempty (D s)] (m₀ : Finset S × M') {Y :
     match i with
     | .inl _ => ∅
     | .inr b => if hl : l < b.1 then
-        laneSet (Hh v) (Hk v) (Hk' v) b.2 ⟨l, hl⟩ ∩ {p | inv v p.2} else ∅
+        if g (b.2 ⟨l, hl⟩) then laneSet (Hh v) (Hk v) (Hk' v) b.2 ⟨l, hl⟩ ∩ {p | inv v p.2} else ∅
+      else ∅
   have hsum_lanes (v : (s : S) → D s) :
-      (mixR X Z m₀).totalWeight .instruments (mixLaneMass S M' (Hh v) (Hk v) (Hk' v)) (prog v) σ₀ ≤
+      (mixR X Z m₀).totalWeight .instruments (mixLaneMassOn S M' g (Hh v) (Hk v) (Hk' v)) (prog v) σ₀ ≤
         ∑' l : ℕ, (mixR X Z m₀).totalWeight .instruments
           (fun i ↦ diagMass (Cl l v i)) (prog v) σ₀ := by
     rw [← totalWeight_tsum_lanes (mixR X Z m₀) .instruments
@@ -1301,12 +1312,15 @@ theorem uavg_mixLaneMass_le [∀ s, Nonempty (D s)] (m₀ : Finset S × M') {Y :
     · exact zero_le
     · exact zero_le
     · exact zero_le
-    · simp only [mixLaneMass, sumWeight]
+    · simp only [mixLaneMassOn, sumWeight]
       refine le_trans ?_ (tsum_comp_le_tsum_of_injective (Fin.val_injective (n := b.1)) _)
       rw [tsum_fintype]
       refine Finset.sum_le_sum fun l _ ↦ ?_
       simp only [Cl, l.isLt, ↓reduceDIte, Fin.eta]
-      exact diagMass_le_of_diag (M := MatrixMap.traceRight _ E σ) fun p hp hne ↦ ⟨hp, hi_inv p hne trivial⟩
+      split_ifs
+      · exact diagMass_le_of_diag (M := MatrixMap.traceRight _ E σ) fun p hp hne ↦
+          ⟨hp, hi_inv p hne trivial⟩
+      · exact zero_le
   have hper_lane (l : ℕ) :
       ∑ v : (s : S) → D s, (mixR X Z m₀).totalWeight .instruments
           (fun i ↦ diagMass (Cl l v i)) (prog v) σ₀ ≤
@@ -1324,7 +1338,9 @@ theorem uavg_mixLaneMass_le [∀ s, Nonempty (D s)] (m₀ : Finset S × M') {Y :
         (p : (mixSpec X Z S M').In i × (mixR X Z m₀).D) : Finset S :=
       match i with
       | .inl _ => ∅
-      | .inr b => if hl : l < b.1 then srcsAt (b.2 ⟨l, hl⟩) (p.1.1 ⟨l, hl⟩) p.2 else ∅
+      | .inr b => if hl : l < b.1 then
+          if g (b.2 ⟨l, hl⟩) then srcsAt (b.2 ⟨l, hl⟩) (p.1.1 ⟨l, hl⟩) p.2 else ∅
+        else ∅
     let F (i : (mixSpec X Z S M').Port)
         (p : (mixSpec X Z S M').In i × (mixR X Z m₀).D)
         (s : S) (v : (s : S) → D s) : Finset (D s) :=
@@ -1338,7 +1354,13 @@ theorem uavg_mixLaneMass_le [∀ s, Nonempty (D s)] (m₀ : Finset S × M') {Y :
         (fun v i hi ↦ by
           cases i with
           | inl => rfl
-          | inr b => simp only [Cl, dite_eq_right (show ¬ l < b.1 from hi)])
+          | inr b =>
+              simp only [active, not_exists] at hi
+              simp only [Cl]
+              split_ifs with hl hg
+              · exact absurd hg (hi hl)
+              · rfl
+              · rfl)
         srcs F
         (fun i p s v d ↦ by
           cases i with
@@ -1360,9 +1382,11 @@ theorem uavg_mixLaneMass_le [∀ s, Nonempty (D s)] (m₀ : Finset S × M') {Y :
           | inr b =>
               by_cases hl : l < b.1
               case neg => simp [Cl, hl] at hp; exact hp.elim
-              simp only [Cl, hl, ↓reduceDIte] at hp
+              by_cases hg : g (b.2 ⟨l, hl⟩) = true
+              case neg => simp [Cl, hl, hg] at hp; exact hp.elim
+              simp only [Cl, hl, hg, ↓reduceDIte, ↓reduceIte] at hp
               rcases hp with ⟨hlan, hinvp⟩
-              simp only [srcs, F, hl, ↓reduceDIte]
+              simp only [srcs, F, hl, hg, ↓reduceDIte, ↓reduceIte]
               dsimp only [laneSet, Set.mem_ofPred_eq] at hlan
               have hdep : ∀ (pt : SpongePort) (a : Addr X Z pt),
                   hidAt (Hh v) (Hk v) (Hk' v) pt a p.2.2.1 →
@@ -1379,28 +1403,31 @@ theorem uavg_mixLaneMass_le [∀ s, Nonempty (D s)] (m₀ : Finset S × M') {Y :
           | inr b =>
               by_cases hl : l < b.1
               case neg => simp [srcs, hl]
-              simp only [srcs, F, hl, ↓reduceDIte]
-              have hdep : ∀ (pt : SpongePort) (a : Addr X Z pt),
+              by_cases hg : g (b.2 ⟨l, hl⟩) = true
+              case neg => simp [srcs, hl, hg]
+              simp only [srcs, F, hl, hg, ↓reduceDIte, ↓reduceIte]
+              have hdep : ∀ (pt : SpongePort), g pt = true → ∀ (a : Addr X Z pt),
                   ∑ s ∈ srcsAt pt a p.2, ((fAt pt a p.2 s v).card : ℝ≥0∞) *
-                    (Fintype.card (D s) : ℝ≥0∞)⁻¹ ≤ κ := fun pt ↦ by
+                    (Fintype.card (D s) : ℝ≥0∞)⁻¹ ≤ κ := fun pt hpt ↦ by
                 cases pt with
-                | h => exact fun a ↦ hκh a p.2 v
-                | k => exact fun a ↦ hκk a p.2 v
-                | k' => exact fun a ↦ hκk' a p.2 v
-              exact hdep (b.2 ⟨l, hl⟩) (p.1.1 ⟨l, hl⟩))
+                | h => exact fun a ↦ hκh hpt a p.2 v
+                | k => exact fun a ↦ hκk hpt a p.2 v
+                | k' => exact fun a ↦ hκk' hpt a p.2 v
+              exact hdep (b.2 ⟨l, hl⟩) hg (p.1.1 ⟨l, hl⟩))
   have htrace (v : (s : S) → D s) :
       ∑' l, (mixR X Z m₀).totalWeight .instruments (traceAt l) (prog v) σ₀ ≤
         qL * ENNReal.ofReal σ₀.trace.re := by
     rw [← totalWeight_tsum_lanes (mixR X Z m₀) .instruments traceAt (prog v) σ₀]
     refine le_trans (totalWeight_le_totalWeight _ _ ?_ _ hσ₀)
-      (totalWeight_chargeTrace_le (mixR X Z m₀) .instruments (mixSlots X Z S M') (prog v) (hq v) hσ₀)
+      (totalWeight_chargeTrace_le (mixR X Z m₀) .instruments (mixSlotsOn X Z S M' g) (prog v) (hq v) hσ₀)
     intro i σ _
-    rw [tsum_eq_sum (s := Finset.range (mixSlots X Z S M' i)) fun l hl ↦ by
-      simp [traceAt, active, show ¬ l < mixSlots X Z S M' i from mt Finset.mem_range.mpr hl]]
-    exact le_of_eq (by
-      rw [Finset.sum_congr rfl (g := fun _ ↦ ENNReal.ofReal σ.trace.re) fun l hl ↦
-        ite_eq_left (show active l i from Finset.mem_range.mp hl)]
-      simp)
+    rcases i with i | b
+    · simp [traceAt, active]
+    · rw [tsum_eq_sum (s := Finset.range b.1) fun l hl ↦ by
+        simp [traceAt, active, show ¬ l < b.1 from mt Finset.mem_range.mpr hl]]
+      rw [← Fin.sum_univ_eq_sum_range (fun l ↦ traceAt l (.inr b) σ)]
+      simp only [traceAt, active, Fin.is_lt, exists_true_left, Fin.eta, mixSlotsOn]
+      rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, nsmul_eq_mul]
   unfold uavg
   have hsum_tr : ∑ _v : (s : S) → D s, ENNReal.ofReal σ₀.trace.re ≤
       (Fintype.card ((s : S) → D s) : ℝ≥0∞) := by
@@ -1412,7 +1439,7 @@ theorem uavg_mixLaneMass_le [∀ s, Nonempty (D s)] (m₀ : Finset S × M') {Y :
   have hcardt : (Fintype.card ((s : S) → D s) : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top _
   calc (Fintype.card ((s : S) → D s) : ℝ≥0∞)⁻¹ *
         ∑ v, (mixR X Z m₀).totalWeight .instruments
-          (mixLaneMass S M' (Hh v) (Hk v) (Hk' v)) (prog v) σ₀
+          (mixLaneMassOn S M' g (Hh v) (Hk v) (Hk' v)) (prog v) σ₀
       ≤ (Fintype.card ((s : S) → D s) : ℝ≥0∞)⁻¹ *
           ∑ v, ∑' l : ℕ, (mixR X Z m₀).totalWeight .instruments
             (fun i ↦ diagMass (Cl l v i)) (prog v) σ₀ := by

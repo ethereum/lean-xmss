@@ -21,7 +21,7 @@ Completes Run 1 on the detached `GoodP` world by combining:
 3. **Hidden-chain bound (`UnopenedMain`)**: wires `StaticTree.avg_starts_t_le_chain_pub`,
    `MixBridge.evalDistMap_mix1R_eq_avg_consistent`,
    `CompileBridge.evalDistMap_pre_compileMix_logged_readRec_fnMixR`,
-   `Difference.uavg_win_mix1R_le_total`, and `LazyMix.{uavg_mixLaneMass_le, uavg_mixReadMass_le,
+   `Difference.uavg_win_mix1R_le_total`, and `LazyMix.{uavg_mixLaneMassOn_le, uavg_mixReadMass_le,
    uavg_leaf_hit_le}` to prove `unopenedChainHit_bound`.
 -/
 
@@ -1732,8 +1732,8 @@ theorem fixed_W_unopened_bound (b : Fin (H + 1)) {n slots q s : ℕ} (a : Advers
             (detachedHonest b n (P, startsOf v, surr, R0) (spongeViewInv (spongePerm t.val π))) a
             {o | UnopenedChainHit b (spongePerm t.val π) (P, startsOf v, surr, R0) o})) ≤
       (((240 : ℝ≥0∞) * (2 ^ 160 : ℝ≥0∞)⁻¹) ^ (2⁻¹ : ℝ) +
-        (4 * ((6 * q : ℕ) * (((6 * slots : ℕ) : ℝ≥0∞) *
-          ((2 ^ 160 : ℝ≥0∞)⁻¹ + (18 * (n * 2 ^ H * V * 3) : ℝ≥0∞) * (2 ^ 512 : ℝ≥0∞)⁻¹)))) ^ (2⁻¹ : ℝ) +
+        (4 * ((6 * q : ℕ) * (((2 * slots : ℕ) : ℝ≥0∞) *
+          ((2 ^ 160 : ℝ≥0∞)⁻¹ + (36 * (n * 2 ^ H * V * 3) : ℝ≥0∞) * (2 ^ 512 : ℝ≥0∞)⁻¹)))) ^ (2⁻¹ : ℝ) +
         (((3 * s * ATTEMPTS : ℕ) : ℝ≥0∞) *
           ((18 * (n * 2 ^ H * V * 3) : ℝ≥0∞) * (2 ^ 512 : ℝ≥0∞)⁻¹)) ^ (2⁻¹ : ℝ)) ^ 2 := by
   let _ : MeasurableSpace (Output n) := ⊤
@@ -2277,10 +2277,22 @@ theorem fixed_W_unopened_bound (b : Fin (H + 1)) {n slots q s : ℕ} (a : Advers
       isChargeBound_compileMix_clock π (signBlock v) hsb
         (Compare.isChargeBound_logSigns _ _ _ [] (ha pkW).1)
         (Compare.isChargeBound_logSigns _ _ _ [] (ha pkW).2.2)
-  have hlayer_c (v : ChainCoord n → ChainVal) :
-      IFreeM.IsChargeBound (fullProg v) (portCharge (mixSlots X Z (ChainCoord n) Unit)) (6 * slots) :=
+  -- Only the `k` lanes can hit a hidden chain word: two of the six sublayers of every lane.
+  let gk : SpongePort → Bool := fun p ↦ p == .k
+  have hlayer_k (v : ChainCoord n → ChainVal) :
+      IFreeM.IsChargeBound (fullProg v) (portCharge (mixSlotsOn X Z (ChainCoord n) Unit gk))
+        (slots * 2) :=
     hbudget v _ (fun i hi ↦ by cases i <;> [rfl; cases hi]) _
-      fun hsb ↦ isChargeBound_compileMix_slots π (signBlock v) hsb
+      fun hsb ↦ isChargeBound_compileMix_slotsOn gk (fun b ↦ (schedPort_count_k b).le) π
+        (signBlock v) hsb
+        (Compare.isChargeBound_logSigns _ _ _ [] (ha pkW).2.1)
+        (Compare.isChargeBound_logSigns _ _ _ [] (ha pkW).2.2)
+  have hlayer_nk (v : ChainCoord n → ChainVal) :
+      IFreeM.IsChargeBound (fullProg v)
+        (portCharge (mixSlotsOn X Z (ChainCoord n) Unit fun p ↦ !gk p)) (slots * 4) :=
+    hbudget v _ (fun i hi ↦ by cases i <;> [rfl; cases hi]) _
+      fun hsb ↦ isChargeBound_compileMix_slotsOn (fun p ↦ !gk p)
+        (fun b ↦ (schedPort_count_not_k b).le) π (signBlock v) hsb
         (Compare.isChargeBound_logSigns _ _ _ [] (ha pkW).2.1)
         (Compare.isChargeBound_logSigns _ _ _ [] (ha pkW).2.2)
   have hread_c (v : ChainCoord n → ChainVal) :
@@ -2339,7 +2351,7 @@ theorem fixed_W_unopened_bound (b : Fin (H + 1)) {n slots q s : ℕ} (a : Advers
             rcases i with ((_ | _) | _) | _ <;> first | exact trivial | exact absurd trivial hi)
             (onlyPorts_progOnly_mixProgList (entries v u r y)))) _)
         fun _ ⟨hEq2, o⟩ ↦ by subst hEq2; dsimp only; exact onlyPorts_noScalar_readRecPost o
-  -- Step 7: Hidden-cell predictors (`sh`, `sk`, `sk'`, `Fh`, `Fk`, `Fk'`) and `κ_lane`, `κ_read`:
+  -- Step 7: Hidden-cell predictors (`sh`, `sk`, `sk'`, `Fh`, `Fk`, `Fk'`) and `κ_read`:
   let sh : Z → HwReg X Z (Finset (ChainCoord n) × Unit) → Finset (ChainCoord n) :=
     fun _ _ ↦ Finset.univ
   let Fh : Z → HwReg X Z (Finset (ChainCoord n) × Unit) → ChainCoord n →
@@ -2360,7 +2372,6 @@ theorem fixed_W_unopened_bound (b : Fin (H + 1)) {n slots q s : ℕ} (a : Advers
         cfilter fun d : ChainVal ↦ d.1 = h.choose.2
       else ∅
   let κ_read : ℝ≥0∞ := (18 * (n * 2 ^ H * V * 3) : ℝ≥0∞) * (2 ^ 512 : ℝ≥0∞)⁻¹
-  let κ_lane : ℝ≥0∞ := (2 ^ 160 : ℝ≥0∞)⁻¹ + κ_read
   have hκh (z : Z) (r : HwReg X Z (Finset (ChainCoord n) × Unit)) (v : ChainCoord n → ChainVal) :
       ∑ s ∈ sh z r, ((Fh z r s v).card : ℝ≥0∞) * (Fintype.card ChainVal : ℝ≥0∞)⁻¹ ≤ κ_read := by
     have hterm (s : ChainCoord n) :
@@ -2393,11 +2404,11 @@ theorem fixed_W_unopened_bound (b : Fin (H + 1)) {n slots q s : ℕ} (a : Advers
           dsimp only [κ_read]; rw [card_chainCoord, ← mul_assoc, mul_comm _ (18 : ℝ≥0∞)]
           push_cast; rfl
   have hκk (y : X) (r : HwReg X Z (Finset (ChainCoord n) × Unit)) (v : ChainCoord n → ChainVal) :
-      ∑ s ∈ sk y r, ((Fk y r s v).card : ℝ≥0∞) * (Fintype.card ChainVal : ℝ≥0∞)⁻¹ ≤ κ_lane := by
+      ∑ s ∈ sk y r, ((Fk y r s v).card : ℝ≥0∞) * (Fintype.card ChainVal : ℝ≥0∞)⁻¹ ≤
+        (2 ^ 160 : ℝ≥0∞)⁻¹ := by
     dsimp only [sk, Fk]
     split_ifs with hex
     · rw [Finset.sum_singleton, cfilter_chainVal_fst_card_mul_inv]
-      exact le_self_add
     · rw [Finset.sum_empty]; exact zero_le
   have hhh (v : ChainCoord n → ChainVal) (z : Z) (r : HwReg X Z (Finset (ChainCoord n) × Unit))
       (hinv : ChainHwInv W (chainEntries v) r) (hz : z ∈ Hh v) (hnone : r.2.1.1 z = none) :
@@ -2437,23 +2448,42 @@ theorem fixed_W_unopened_bound (b : Fin (H + 1)) {n slots q s : ℕ} (a : Advers
         exact hdom hnone
       · dsimp only [Fk]; rw [dite_eq_left hex, hw_eq]
         exact mem_cfilter_of rfl
-  -- Step 8: Averaged lane mass bound `μ`:
-  have hμ : uavg (fun v ↦ (mixR X Z m₀).totalWeight .instruments
-        (mixLaneMass (ChainCoord n) Unit (Hh v) (Hk v) (Hk' v)) (fullProg v)
-        ((SubState.basis ()).matrix ⊗ₖ (mixR X Z m₀).init.matrix)) ≤
-      ((6 * slots : ℕ) : ℝ≥0∞) * κ_lane :=
-    uavg_mixLaneMass_le m₀ fullProg (SubState.basis ()) hlazy_view.2 Hh Hk Hk'
+  -- Step 8: Averaged lane mass bound `μ`, the `k` lanes at `2^-160` and the others at `κ_read`:
+  have hμ_on (g : SpongePort → Bool) (κg : ℝ≥0∞) {qg : ℕ}
+      (hgh : g .h = true → ∀ z r v,
+        ∑ s ∈ sh z r, ((Fh z r s v).card : ℝ≥0∞) * (Fintype.card ChainVal : ℝ≥0∞)⁻¹ ≤ κg)
+      (hgk : g .k = true → ∀ y r v,
+        ∑ s ∈ sk y r, ((Fk y r s v).card : ℝ≥0∞) * (Fintype.card ChainVal : ℝ≥0∞)⁻¹ ≤ κg)
+      (hgk' : g .k' = true → ∀ y r v,
+        ∑ s ∈ sk' y r, ((Fk' y r s v).card : ℝ≥0∞) * (Fintype.card ChainVal : ℝ≥0∞)⁻¹ ≤ κg)
+      (hq : ∀ v, IFreeM.IsChargeBound (fullProg v)
+        (portCharge (mixSlotsOn X Z (ChainCoord n) Unit g)) qg) :
+      uavg (fun v ↦ (mixR X Z m₀).totalWeight .instruments
+          (mixLaneMassOn (ChainCoord n) Unit g (Hh v) (Hk v) (Hk' v)) (fullProg v)
+          ((SubState.basis ()).matrix ⊗ₖ (mixR X Z m₀).init.matrix)) ≤ (qg : ℝ≥0∞) * κg :=
+    uavg_mixLaneMassOn_le g m₀ fullProg (SubState.basis ()) hlazy_view.2 Hh Hk Hk'
       (fun v ↦ ChainHwInv W (chainEntries v))
       (fun v ↦ ForallQueries.mono .instruments
         (fun i E σ h p hp hl ↦ h p hp (Or.inl hl)) (hinv_and_opened v).2)
       sh sk sk' Fh Fk Fk'
       (fun _ _ _ _ _ ↦ rfl) (fun _ _ _ _ _ ↦ rfl) (fun _ _ _ _ _ ↦ rfl)
-      hhh hkk hkk' κ_lane
-      (fun z r v ↦ (hκh z r v).trans le_add_self) hκk
-      (fun y r v ↦ (hκk' y r v).trans le_add_self)
-      hlayer_c
+      hhh hkk hkk' κg hgh hgk hgk' hq
       (fun v ↦ onlyPorts_mono (fun i hi ↦ by
         rcases i with (((_ | _) | _) | _) | _ <;> first | exact trivial | exact hi) (hnoScalar v))
+  have hμ : uavg (fun v ↦ (mixR X Z m₀).totalWeight .instruments
+        (mixLaneMass (ChainCoord n) Unit (Hh v) (Hk v) (Hk' v)) (fullProg v)
+        ((SubState.basis ()).matrix ⊗ₖ (mixR X Z m₀).init.matrix)) ≤
+      ((slots * 2 : ℕ) : ℝ≥0∞) * (2 ^ 160 : ℝ≥0∞)⁻¹ + ((slots * 4 : ℕ) : ℝ≥0∞) * κ_read := by
+    refine (uavg_mono fun v ↦ (totalWeight_le_totalWeight (mixR X Z m₀) .instruments
+      (fun i σ _ ↦ mixLaneMass_le_on_add gk (Hh v) (Hk v) (Hk' v) i σ) (fullProg v)
+      ((SubState.basis ()).prod (mixR X Z m₀).init).posSemidef).trans_eq
+        (totalWeight_add_weight (mixR X Z m₀) .instruments _ _ (fullProg v) _)).trans ?_
+    rw [uavg_add]
+    exact add_le_add
+      (hμ_on gk _ (fun h ↦ absurd h (by decide)) (fun _ ↦ hκk) (fun h ↦ absurd h (by decide))
+        hlayer_k)
+      (hμ_on (fun p ↦ !gk p) κ_read (fun _ ↦ hκh) (fun h ↦ absurd h (by decide)) (fun _ ↦ hκk')
+        hlayer_nk)
   -- Step 9: Averaged read mass bound `ν` (replacing `Hk v` by `Hk_read := {x | W.2.1 x ≠ none}`):
   let Hk_read : (ChainCoord n → ChainVal) → Set X := fun _ ↦ {x | W.2.1 x ≠ none}
   have hread_k_digits (v : ChainCoord n → ChainVal) :
@@ -2538,10 +2568,15 @@ theorem fixed_W_unopened_bound (b : Fin (H + 1)) {n slots q s : ℕ} (a : Advers
   refine hlhs_le.trans ?_
   have hdiff := uavg_win_mix1R_le_total .instruments L_ext Hh Hk Hk' hcov m₀ fullProg
     (fun _ ↦ SubState.basis ()) (fun v p ↦ (p.2.2, v)) (E := E_win) MeasurableSpace.measurableSet_top
-    (6 * q) hclock (((6 * slots : ℕ) : ℝ≥0∞) * κ_lane) (((3 * s * ATTEMPTS : ℕ) : ℝ≥0∞) * κ_read)
+    (6 * q) hclock _ (((3 * s * ATTEMPTS : ℕ) : ℝ≥0∞) * κ_read)
     hμ hν
   refine hdiff.trans ?_
-  dsimp only [κ_lane, κ_read]
+  have hμeq : ((slots * 2 : ℕ) : ℝ≥0∞) * (2 ^ 160 : ℝ≥0∞)⁻¹ + ((slots * 4 : ℕ) : ℝ≥0∞) * κ_read =
+      ((2 * slots : ℕ) : ℝ≥0∞) *
+        ((2 ^ 160 : ℝ≥0∞)⁻¹ + (36 * (n * 2 ^ H * V * 3) : ℝ≥0∞) * (2 ^ 512 : ℝ≥0∞)⁻¹) := by
+    dsimp only [κ_read]; push_cast; ring
+  rw [hμeq]
+  dsimp only [κ_read]
   exact pow_le_pow_left' (add_le_add (add_le_add (ENNReal.rpow_le_rpow hleaf (by norm_num)) le_rfl) le_rfl) 2
 
 /-- **Run 1 Master Bound (`UnopenedChainHit`)** on the detached `GoodP` world at pruning `b`. -/
@@ -2553,15 +2588,15 @@ theorem unopenedChainHit_bound (b : Fin (H + 1)) {n slots q s : ℕ} (a : Advers
       ((n * (14 * 2 ^ H) : ℕ) : ℝ≥0∞) * (2 ^ 160 : ℝ≥0∞)⁻¹ +
       (19 * (n * 2 ^ H * V * 3) * (n * (14 * 2 ^ H)) : ℝ≥0∞) * (2 ^ 512 : ℝ≥0∞)⁻¹ +
       (((240 : ℝ≥0∞) * (2 ^ 160 : ℝ≥0∞)⁻¹) ^ (2⁻¹ : ℝ) +
-        (4 * ((6 * q : ℕ) * (((6 * slots : ℕ) : ℝ≥0∞) *
-          ((2 ^ 160 : ℝ≥0∞)⁻¹ + (18 * (n * 2 ^ H * V * 3) : ℝ≥0∞) * (2 ^ 512 : ℝ≥0∞)⁻¹)))) ^ (2⁻¹ : ℝ) +
+        (4 * ((6 * q : ℕ) * (((2 * slots : ℕ) : ℝ≥0∞) *
+          ((2 ^ 160 : ℝ≥0∞)⁻¹ + (36 * (n * 2 ^ H * V * 3) : ℝ≥0∞) * (2 ^ 512 : ℝ≥0∞)⁻¹)))) ^ (2⁻¹ : ℝ) +
         (((3 * s * ATTEMPTS : ℕ) : ℝ≥0∞) *
           ((18 * (n * 2 ^ H * V * 3) : ℝ≥0∞) * (2 ^ 512 : ℝ≥0∞)⁻¹)) ^ (2⁻¹ : ℝ)) ^ 2 := by
   let _ : MeasurableSpace (Output n) := ⊤
   set C_run : ℝ≥0∞ :=
     (((240 : ℝ≥0∞) * (2 ^ 160 : ℝ≥0∞)⁻¹) ^ (2⁻¹ : ℝ) +
-      (4 * ((6 * q : ℕ) * (((6 * slots : ℕ) : ℝ≥0∞) *
-        ((2 ^ 160 : ℝ≥0∞)⁻¹ + (18 * (n * 2 ^ H * V * 3) : ℝ≥0∞) * (2 ^ 512 : ℝ≥0∞)⁻¹)))) ^ (2⁻¹ : ℝ) +
+      (4 * ((6 * q : ℕ) * (((2 * slots : ℕ) : ℝ≥0∞) *
+        ((2 ^ 160 : ℝ≥0∞)⁻¹ + (36 * (n * 2 ^ H * V * 3) : ℝ≥0∞) * (2 ^ 512 : ℝ≥0∞)⁻¹)))) ^ (2⁻¹ : ℝ) +
       (((3 * s * ATTEMPTS : ℕ) : ℝ≥0∞) *
         ((18 * (n * 2 ^ H * V * 3) : ℝ≥0∞) * (2 ^ 512 : ℝ≥0∞)⁻¹)) ^ (2⁻¹ : ℝ)) ^ 2
   set C_cpl : ℝ≥0∞ :=
