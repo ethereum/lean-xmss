@@ -1,0 +1,125 @@
+name: nightly
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: "Optional 256-bit hex seed (e.g. 0x...); leave empty for a fresh random seed"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  init-seed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      seed: ${{ steps.gen.outputs.seed }}
+    steps:
+      - name: Validate or generate shared 256-bit seed
+        id: gen
+        env:
+          INPUT_SEED: ${{ inputs.seed }}
+        run: |
+          python3 - <<'PY'
+          import os, re, secrets
+          raw = os.environ.get("INPUT_SEED", "").strip()
+          if raw:
+              if not re.fullmatch(r"(?:0[xX])?[0-9a-fA-F]{1,64}", raw):
+                  raise SystemExit(f"Invalid seed format: {raw!r}")
+              val = int(raw, 16)
+              seed = f"0x{val:064x}"
+          else:
+              seed = "0x" + secrets.token_hex(32)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"seed={seed}\n")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write(f"### Nightly Fuzz Seed\n\n`{seed}`\n")
+          print("Shared nightly seed:", seed)
+          PY
+
+  deep-foundry:
+    needs: init-seed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1
+        with:
+          version: v1.9.0
+
+      - name: Run deep Foundry fuzzing (10,000 runs) and rotated exhaustive sweeps
+        env:
+          FOUNDRY_PROFILE: deep
+          SEED: ${{ needs.init-seed.outputs.seed }}
+          LEANXMSS_SWEEP_COUNT: "12"
+          LEANXMSS_SWEEP_SEED: ${{ needs.init-seed.outputs.seed }}
+        run: |
+          mkdir -p nightly-artifacts
+          set -o pipefail
+          (cd evm && forge test -vv --fuzz-seed "$SEED") 2>&1 | tee nightly-artifacts/deep-foundry.log
+
+      - name: Upload failure logs
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: nightly-deep-foundry-${{ github.run_id }}
+          path: nightly-artifacts/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  deep-diff-fuzz:
+    needs: init-seed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: ./.github/actions/setup-lean-oracle
+
+      - name: Check verifier agreement, rejection depth and gas with Hedgehog
+        working-directory: tests/verifier
+        env:
+          LEANXMSS_SEED: "${{ needs.init-seed.outputs.seed }}"
+          LEANXMSS_ARTIFACTS: ${{ github.workspace }}/diff-fuzz-artifacts
+        run: |
+          set -o pipefail
+          mkdir -p "$LEANXMSS_ARTIFACTS"
+          lake exe verifier 100 43 2>&1 | tee "$LEANXMSS_ARTIFACTS/verifier.log"
+
+      - name: Upload differential fuzz failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: nightly-diff-fuzz-${{ github.run_id }}
+          path: diff-fuzz-artifacts/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  full-vector-regeneration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned pycryptodome
+        run: pip install --no-cache-dir "pycryptodome==3.23.0"
+
+      - name: Regenerate full canonical vector corpus from scratch and verify determinism
+        run: |
+          python3 scripts/gen_vectors.py --regenerate-check --from-scratch
+          python3 -O -S scripts/gen_vectors.py --verify

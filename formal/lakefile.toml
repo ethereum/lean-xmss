@@ -30,3 +30,9 @@ leanOptions = { warningAsError = true, autoImplicit = false, relaxedAutoImplicit
 name = "Challenge"
 roots = ["Challenge"]
 leanOptions = { autoImplicit = false, relaxedAutoImplicit = false }
+
+# Compiled verification oracle directly over `Scheme/Spec.lean` (outside `leanXMSS` proof roots).
+[[lean_exe]]
+name = "verify-vectors"
+root = "Tools.VerifyVectors"
+leanOptions = { warningAsError = true, autoImplicit = false, relaxedAutoImplicit = false }

@@ -1,5 +1,5 @@
 import Tests.Vectors
-import Scheme.Spec
+import Tests.Root
 
 /-!
 # The scheme on the vectors of `evm/xmss.py`
@@ -47,17 +47,6 @@ def message : Bytes := (ramp 40).map (· + 0x21)
 `0..=2^b - 1` it is the call of the specification's `keygen seed b`. -/
 def keys (first last : ℕ) : Perm Bytes :=
   shake256 (TAG ++ List.replicate 4 0 ++ be 4 first ++ be 4 last ++ adrs KEYS ++ seed) (N + 32)
-
-/-- The verifier's steps without the length and sum checks: the digits' sum and the root reached. -/
-def rootOfAnySum (pk m sig : Bytes) : Perm (ℕ × Bytes) := do
-  let P := pk.take N
-  let e := toNat (sig.take 4)
-  let x ← digits P (pk.drop N) e m ((sig.drop 4).take N)
-  let values := chunks ((sig.drop (4 + N)).take (V * N)) N
-  let ends ← values.zipIdx.mapM fun (value, i) ↦ chain P e i value (x.getD i 0) (W - 1)
-  let leaf ← th P (adrs WOTS_PK e) ends.flatten
-  let top ← climb (treeNode P) leaf e (chunks (sig.drop (4 + N + V * N)) N)
-  pure (x.sum, top)
 
 /-! ### A signature of the pruned key over the leaf indices `0..=1023`, at `235` -/
 
