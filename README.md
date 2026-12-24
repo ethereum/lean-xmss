@@ -32,6 +32,7 @@ A cold call from another contract adds 2,500 gas on Prague. On Glamsterdam,
 | Implement the scheme       | [formal/Scheme/Spec.lean](formal/Scheme/Spec.lean) (normative) |
 | Check the security claims  | [formal/README.md](formal/README.md)                           |
 | Verify signatures on chain | [evm/README.md](evm/README.md) (reference verifier)            |
+| Check the verifier's proof | [evm/formal/README.md](evm/formal/README.md) (EVM bytecode)    |
 | Produce signatures         | [evm/xmss.py](evm/xmss.py) (Python reference signer)           |
 
 The Lean specification is authoritative; the Python signer and EVM verifier are
@@ -47,6 +48,7 @@ with typed Solidity wrappers in [evm/src/](evm/src/) and Foundry tests in [evm/t
 (cd formal && lake exe cache get && lake build)           # Lean 4 proofs, axioms, and statement checks
 (cd formal && lake comparator)                            # sandboxed statement, axiom, and kernel check (needs bwrap)
 python3 scripts/check.py                                  # bytecode, wrapper, and Lean check consistency
+(cd evm/formal && lake exe cache get && lake build --wfail LeanXmssFv Checks)  # Lean 4 proof of the EVM verifier
 ```
 
 ## License
