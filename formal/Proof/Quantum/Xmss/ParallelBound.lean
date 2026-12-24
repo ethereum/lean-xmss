@@ -455,10 +455,12 @@ section CleanTargetBound
 noncomputable def cleanTryEps (T : ℕ) : ℝ≥0∞ :=
   ((2 : ℝ≥0∞) ^ 160)⁻¹ + 2 * ((crossBound T : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹)
 
-/-- Single direct-query 6-sublayer `TargetBad7` square-root amplitude jump at grade bound `T`. -/
+/-- Single direct-query 6-sublayer `TargetBad7` square-root amplitude jump at grade bound `T`:
+the `h` reads, two per lane in at most four sublayers, at the digest rate, and all six sublayers
+at the capacity rate (`rpow_diagMass_layerBlock_le`). -/
 noncomputable def cleanLayerAmp (m T : ℕ) : ℝ≥0∞ :=
-  6 * ((m : ℝ≥0∞) * (6 * (((2 : ℝ≥0∞) ^ 160)⁻¹ +
-    416 * ((crossBound T : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹)))) ^ (2⁻¹ : ℝ)
+  ((m : ℝ≥0∞) * (48 * ((2 : ℝ≥0∞) ^ 160)⁻¹)) ^ (2⁻¹ : ℝ) +
+    6 * ((m : ℝ≥0∞) * (2496 * ((crossBound T : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹))) ^ (2⁻¹ : ℝ)
 
 private theorem cleanTryEps_mono {T₁ T₂ : ℕ} (h : T₁ ≤ T₂) :
     cleanTryEps T₁ ≤ cleanTryEps T₂ := by
@@ -713,10 +715,17 @@ private theorem cleanLayerAmp_step (T : ℕ) {q slots m : ℕ} (hq : 1 ≤ q) (h
     simpa only [← ENNReal.toReal_rpow, ENNReal.toReal_mul, ENNReal.toReal_natCast, Nat.cast_mul, Real.sqrt_eq_rpow,
       one_div] using hcs
   unfold cleanLayerAmp
-  rw [← mul_add, ENNReal.mul_rpow_of_nonneg (m : ℝ≥0∞) _ (by norm_num),
-    ENNReal.mul_rpow_of_nonneg (((q - 1) * (slots - m) : ℕ) : ℝ≥0∞) _ (by norm_num),
-    ENNReal.mul_rpow_of_nonneg ((q * slots : ℕ) : ℝ≥0∞) _ (by norm_num), ← add_mul]
-  exact mul_le_mul_right (mul_le_mul_left h _) _
+  generalize (48 * ((2 : ℝ≥0∞) ^ 160)⁻¹) = R₁
+  generalize (2496 * ((crossBound T : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹)) = R₂
+  simp only [ENNReal.mul_rpow_of_nonneg _ _ (by norm_num : (0 : ℝ) ≤ 2⁻¹)]
+  set x := R₁ ^ (2⁻¹ : ℝ)
+  set y := R₂ ^ (2⁻¹ : ℝ)
+  calc _ = ((m : ℝ≥0∞) ^ (2⁻¹ : ℝ) + (((q - 1) * (slots - m) : ℕ) : ℝ≥0∞) ^ (2⁻¹ : ℝ)) * x +
+        6 * (((m : ℝ≥0∞) ^ (2⁻¹ : ℝ) + (((q - 1) * (slots - m) : ℕ) : ℝ≥0∞) ^ (2⁻¹ : ℝ)) * y) := by
+          ring
+    _ ≤ ((q * slots : ℕ) : ℝ≥0∞) ^ (2⁻¹ : ℝ) * x + 6 * (((q * slots : ℕ) : ℝ≥0∞) ^ (2⁻¹ : ℝ) * y) := by
+          gcongr
+    _ = _ := by ring
 
 private theorem evalRun_clean_target_aux (b : Fin (H + 1)) {n : ℕ} {α : Type} (L A_cap : ℕ) (hL160 : L ≤ 2 ^ 160)
     (t₀ : Triple QuantumBridge.X QuantumBridge.Z)
@@ -817,11 +826,6 @@ private theorem evalRun_clean_target_aux (b : Fin (H + 1)) {n : ℕ} {α : Type}
                 have hT_lay : dbGrade W_tree + G + 6 * m + 1 ≤ T_cap := by
                   omega
                 have hmono := cleanLayerAmp_mono (m := m) hT_lay
-                have hrw : (6 : ℝ≥0∞) * ((m : ℝ≥0∞) * (6 * (((2 : ℝ≥0∞) ^ 160)⁻¹ +
-                      416 * ((crossBound (dbGrade W_tree + G + 6 * m + 1) : ℝ≥0∞) * ((2 : ℝ≥0∞) ^ 512)⁻¹))) * wt ρ) ^ (2⁻¹ : ℝ) =
-                    cleanLayerAmp m (dbGrade W_tree + G + 6 * m + 1) * wt ρ ^ (2⁻¹ : ℝ) := by
-                  rw [ENNReal.mul_rpow_of_nonneg _ _ (by norm_num), ← mul_assoc]; rfl
-                rw [hrw]
                 exact mul_le_mul_left hmono _
               have hshift := rpow_add_le_of_rpow_le_add (b := ((s * L : ℕ) : ℝ≥0∞) * cleanTryEps T_cap * wt ρ) hlay
               have h1 : (diagMass (liftHw (A := QReg.of (reg m (rpmReg (QuantumBridge.X × QuantumBridge.Z)) d × E)) B_sm) ρ'.matrix +

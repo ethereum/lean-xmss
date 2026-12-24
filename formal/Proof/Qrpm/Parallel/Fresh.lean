@@ -29,10 +29,11 @@ grades `≤ N`,
 
 `√mass_B(V ρ V†) ≤ √mass_B(ρ) + (√(n_h εh) + (π/2)√(m n_k εk) + (π/2)√(m n_k' εk')) √tr ρ`,
 
-and `V` raises the grade by at most `P` on any input (`growsBy_portOp_layerRead`). With `m = 28`
-and `εh + 112 εk + 112 εk' ≤ r` the amplitude is at most `√(P r)` (`groupStep_portOp_layerRead_le`):
-Cauchy–Schwarz on the three counts, `π/2 ≤ 2`. No hypothesis on the address tuple: repeated
-addresses, equal numeric keys in different ports, empty groups and `P = 0` are included.
+and `V` raises the grade by at most `P` on any input (`growsBy_portOp_layerRead`). With `m = 52`
+and `208 εk + 208 εk' ≤ rc` the amplitude is at most `√(n_h εh) + √(P rc)` (`amplitude_split_le`):
+Cauchy–Schwarz on the two capacity counts, `π/2 ≤ 2`. Only the `h` lanes pay the digest rate
+`εh`. No hypothesis on the address tuple: repeated addresses, equal numeric keys in different
+ports, empty groups and `P = 0` are included.
 -/
 
 open Matrix
@@ -227,14 +228,14 @@ theorem groupStep_portOp_layerRead (b : Fin P → SpongePort) {C : Matrix S S �
     ((growsBy_mul gk gh).mono (by omega)) (by positivity)
     (mul_nonneg (by positivity) (Real.sqrt_nonneg _))
 
-/-- **The sublayer bound with combined constant**: with witnesses of at most `52` rows and
-`εh + 208 εk + 208 εk' ≤ r`, the amplitude is at most `√(P r)`. -/
-theorem amplitude_le (b : Fin P → SpongePort) {m : ℕ} (hm : m ≤ 52) {εh εk εk' r : ℝ}
-    (hεh : 0 ≤ εh) (hεk : 0 ≤ εk) (hεk' : 0 ≤ εk') (hr : εh + 208 * εk + 208 * εk' ≤ r) :
+/-- **The sublayer bound with the `h` lanes kept apart**: with witnesses of at most `52` rows and
+`208 εk + 208 εk' ≤ rc`, the amplitude is at most `√(n_h εh) + √(P rc)`. Only the `h` lanes pay
+the digest rate `εh`; every lane pays the capacity rate `rc`. -/
+theorem amplitude_split_le (b : Fin P → SpongePort) {m : ℕ} (hm : m ≤ 52) {εh εk εk' rc : ℝ}
+    (hεk : 0 ≤ εk) (hεk' : 0 ≤ εk') (hrc : 208 * εk + 208 * εk' ≤ rc) :
     √(cnt b .h * εh) + Real.pi / 2 * √(m * cnt b .k * εk) +
-        Real.pi / 2 * √(m * cnt b .k' * εk') ≤ √(P * r) := by
+        Real.pi / 2 * √(m * cnt b .k' * εk') ≤ √(cnt b .h * εh) + √(P * rc) := by
   have hpi : Real.pi / 2 ≤ 2 := by linarith [Real.pi_le_four]
-  have hpi0 : 0 ≤ Real.pi / 2 := by positivity
   have hm' : (m : ℝ) ≤ 52 := by exact_mod_cast hm
   have hone : ∀ (n : ℕ) {ε : ℝ}, 0 ≤ ε →
       Real.pi / 2 * √(m * n * ε) ≤ √(n : ℝ) * √(208 * ε) := by
@@ -246,35 +247,35 @@ theorem amplitude_le (b : Fin P → SpongePort) {m : ℕ} (hm : m ≤ 52) {εh �
           rw [show (n : ℝ) * (208 * ε) = 2 ^ 2 * (52 * n * ε) by ring,
             Real.sqrt_mul (by norm_num : (0 : ℝ) ≤ 2 ^ 2) (52 * n * ε),
             Real.sqrt_sq (by norm_num : (0 : ℝ) ≤ 2)]
-  have hcs := Real.sum_sqrt_mul_sqrt_le (Finset.univ : Finset (Fin 3))
-    (f := ![(cnt b .h : ℝ), cnt b .k, cnt b .k']) (g := ![εh, 208 * εk, 208 * εk'])
+  have hcs := Real.sum_sqrt_mul_sqrt_le (Finset.univ : Finset (Fin 2))
+    (f := ![(cnt b .k : ℝ), cnt b .k']) (g := ![208 * εk, 208 * εk'])
     (fun i ↦ by fin_cases i <;> simp) (fun i ↦ by fin_cases i <;> simp <;> positivity)
-  simp only [Fin.sum_univ_three, Matrix.cons_val_zero, Matrix.cons_val_one,
-    Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons] at hcs
-  have hP : ((cnt b .h : ℝ) + cnt b .k + cnt b .k') = P := by
-    exact_mod_cast cnt_add_cnt_add_cnt b
-  rw [hP, ← Real.sqrt_mul (Nat.cast_nonneg P)] at hcs
-  calc √(cnt b .h * εh) + Real.pi / 2 * √(m * cnt b .k * εk) +
-        Real.pi / 2 * √(m * cnt b .k' * εk')
-      ≤ √(cnt b .h : ℝ) * √εh + √(cnt b .k : ℝ) * √(208 * εk) +
-          √(cnt b .k' : ℝ) * √(208 * εk') := by
-        rw [← Real.sqrt_mul (Nat.cast_nonneg _)]
-        exact add_le_add (add_le_add le_rfl (hone _ hεk)) (hone _ hεk')
-    _ ≤ √(P * (εh + 208 * εk + 208 * εk')) := hcs
-    _ ≤ √(P * r) := Real.sqrt_le_sqrt (mul_le_mul_of_nonneg_left hr (Nat.cast_nonneg P))
+  simp only [Fin.sum_univ_two, Matrix.cons_val_zero, Matrix.cons_val_one] at hcs
+  have hP : ((cnt b .k : ℝ) + cnt b .k') ≤ P := by
+    have := cnt_add_cnt_add_cnt b
+    have h : cnt b .k + cnt b .k' ≤ P := by omega
+    exact_mod_cast h
+  rw [add_assoc]
+  refine add_le_add le_rfl ?_
+  calc Real.pi / 2 * √(m * cnt b .k * εk) + Real.pi / 2 * √(m * cnt b .k' * εk')
+      ≤ √(cnt b .k : ℝ) * √(208 * εk) + √(cnt b .k' : ℝ) * √(208 * εk') :=
+        add_le_add (hone _ hεk) (hone _ hεk')
+    _ ≤ √(((cnt b .k : ℝ) + cnt b .k') * (208 * εk + 208 * εk')) := by
+        rw [Real.sqrt_mul (by positivity : (0 : ℝ) ≤ (cnt b .k : ℝ) + cnt b .k')]; exact hcs
+    _ ≤ √(P * rc) := Real.sqrt_le_sqrt (mul_le_mul hP hrc (by positivity) (Nat.cast_nonneg P))
 
-/-- **The fresh transition of one mixed sublayer, combined constant**: for every positive
+/-- **The fresh transition of one mixed sublayer, `h` lanes apart**: for every positive
 semidefinite `ρ` supported on grades `≤ N`,
-`√mass_B(V ρ V†) ≤ √mass_B(ρ) + √(P r tr ρ)`. -/
-theorem rpow_mass_portOp_layerRead_le (b : Fin P → SpongePort) {C : Matrix S S ℂ}
+`√mass_B(V ρ V†) ≤ √mass_B(ρ) + (√(n_h εh) + √(P rc)) √(tr ρ)`. -/
+theorem rpow_mass_portOp_layerRead_le_split (b : Fin P → SpongePort) {C : Matrix S S ℂ}
     (hC : C * C = 1) (hCh : Cᴴ = C) (read : (i : SpongePort) → S → Addr X Z i → Resp X Z i)
     (B : S → Prop) (g : S → ℕ) (N : ℕ)
     (hg : ∀ p, GrowsBy (fun x : (Addr X Z p × Resp X Z p) × S ↦ g x.2) 1 (portOp C (read p)))
     (h2 : ∀ z : Z, z + z = 0)
     (badH : Z → S → Prop) (hB : ∀ s, B s ↔ ∃ z, badH z s)
     (hloc : CellLocal C (read .h) badH)
-    {εh εk εk' r : ℝ} (hεh : 0 ≤ εh) (hεk : 0 ≤ εk) (hεk' : 0 ≤ εk')
-    (hr : εh + 208 * εk + 208 * εk' ≤ r)
+    {εh εk εk' rc : ℝ} (hεh : 0 ≤ εh) (hεk : 0 ≤ εk) (hεk' : 0 ≤ εk')
+    (hrc : 208 * εk + 208 * εk' ≤ rc)
     (hsh : ScalarFreshAt C (read .h) B g (N + P) εh)
     (hsk : ScalarFreshAt C (read .k) B g (N + P) εk)
     (hsk' : ScalarFreshAt C (read .k') B g (N + P) εk')
@@ -285,17 +286,13 @@ theorem rpow_mass_portOp_layerRead_le (b : Fin P → SpongePort) {C : Matrix S S
     (hρg : QuerySupportedOn (fun ω : Round.Lane X Z b × S ↦ g ω.2) (Set.Iic N) ρ) :
     mass (fun ω ↦ B ω.2) (MatrixMap.conj (portOp C (layerRead read b)) ρ) ^ (2⁻¹ : ℝ) ≤
       mass (fun ω ↦ B ω.2) ρ ^ (2⁻¹ : ℝ) +
-        (ENNReal.ofReal (P * r) * ENNReal.ofReal ρ.trace.re) ^ (2⁻¹ : ℝ) := by
+        ENNReal.ofReal (√(cnt b .h * εh) + √(P * rc)) * ENNReal.ofReal ρ.trace.re ^ (2⁻¹ : ℝ) := by
   have hs := groupStep_portOp_layerRead b hC hCh read B g N hg h2 badH hB hloc hεh hεk hεk' hsh
     hsk hsk' hwk hmk hwk' hmk' ρ hρ hρg
-  have hPr : 0 ≤ (P : ℝ) * r := mul_nonneg (Nat.cast_nonneg P)
-    ((by positivity : (0 : ℝ) ≤ εh + 208 * εk + 208 * εk').trans hr)
   refine hs.trans (add_le_add le_rfl ?_)
-  rw [ENNReal.mul_rpow_of_nonneg _ _ (by norm_num : (0 : ℝ) ≤ 2⁻¹),
-    ENNReal.ofReal_rpow_of_nonneg hPr (by norm_num), show (2⁻¹ : ℝ) = 1 / 2 by norm_num,
-    ← Real.sqrt_eq_rpow]
+  rw [show (2⁻¹ : ℝ) = 1 / 2 by norm_num]
   exact mul_le_mul_of_nonneg_right
-    (ENNReal.ofReal_le_ofReal (amplitude_le b le_rfl hεh hεk hεk' hr)) zero_le
+    (ENNReal.ofReal_le_ofReal (amplitude_split_le b le_rfl hεk hεk' hrc)) zero_le
 
 end mixed
 
@@ -319,8 +316,8 @@ theorem hwProjector_eq_ind (B : Set (HwReg X Z M)) [DecidablePred (· ∈ B)] :
 /-- **The hardwired sublayer**: `hwPort (layerRead read b)` on the register of the sublayer and
 the hardwired register, for an event `B` of the hardwired register. For a positive semidefinite
 `ρ` supported on database grades `≤ N` (grade function `g` arbitrary),
-`√mass_B(V ρ V†) ≤ √mass_B(ρ) + √(P r tr ρ)`. -/
-theorem rpow_potential_hwPort_layerRead_le (b : Fin P → SpongePort)
+`√mass_B(V ρ V†) ≤ √mass_B(ρ) + (√(n_h εh) + √(P rc)) √(tr ρ)`, where `208 εk + 208 εk' ≤ rc`. -/
+theorem rpow_potential_hwPort_layerRead_le_split (b : Fin P → SpongePort)
     (read : (i : SpongePort) → HwReg X Z M → Addr X Z i → Resp X Z i) (B : Set (HwReg X Z M))
     [DecidablePred (· ∈ B)] (g : HwReg X Z M → ℕ) (N : ℕ)
     (hg : ∀ p, GrowsBy (fun x : (Addr X Z p × Resp X Z p) × HwReg X Z M ↦ g x.2) 1
@@ -328,8 +325,8 @@ theorem rpow_potential_hwPort_layerRead_le (b : Fin P → SpongePort)
     (h2 : ∀ z : Z, z + z = 0)
     (badH : Z → HwReg X Z M → Prop) (hB : ∀ s, s ∈ B ↔ ∃ z, badH z s)
     (hloc : CellLocal (compressReg X Z M) (read .h) badH)
-    {εh εk εk' r : ℝ} (hεh : 0 ≤ εh) (hεk : 0 ≤ εk) (hεk' : 0 ≤ εk')
-    (hr : εh + 208 * εk + 208 * εk' ≤ r)
+    {εh εk εk' rc : ℝ} (hεh : 0 ≤ εh) (hεk : 0 ≤ εk) (hεk' : 0 ≤ εk')
+    (hrc : 208 * εk + 208 * εk' ≤ rc)
     (hsh : ScalarFreshAt (compressReg X Z M) (read .h) (· ∈ B) g (N + P) εh)
     (hsk : ScalarFreshAt (compressReg X Z M) (read .k) (· ∈ B) g (N + P) εk)
     (hsk' : ScalarFreshAt (compressReg X Z M) (read .k') (· ∈ B) g (N + P) εk')
@@ -343,11 +340,11 @@ theorem rpow_potential_hwPort_layerRead_le (b : Fin P → SpongePort)
     QuantumRuntime.potential (hwProjector B)
         (MatrixMap.conj (hwPort (layerRead read b)) ρ) ^ (2⁻¹ : ℝ) ≤
       QuantumRuntime.potential (hwProjector B) ρ ^ (2⁻¹ : ℝ) +
-        (P * ENNReal.ofReal r * ENNReal.ofReal ρ.trace.re) ^ (2⁻¹ : ℝ) := by
-  have h := rpow_mass_portOp_layerRead_le b compressReg_mul_self conjTranspose_compressReg read
-    (· ∈ B) g N hg h2 badH hB hloc hεh hεk hεk' hr hsh hsk hsk' hwk hmk hwk' hmk' hρ hρg
+        ENNReal.ofReal (√(cnt b .h * εh) + √(P * rc)) *
+          ENNReal.ofReal ρ.trace.re ^ (2⁻¹ : ℝ) := by
+  have h := rpow_mass_portOp_layerRead_le_split b compressReg_mul_self conjTranspose_compressReg
+    read (· ∈ B) g N hg h2 badH hB hloc hεh hεk hεk' hrc hsh hsk hsk' hwk hmk hwk' hmk' hρ hρg
   rw [hwProjector_eq_ind, potential_ind_eq, potential_ind_eq]
-  rw [ENNReal.ofReal_mul (Nat.cast_nonneg P), ENNReal.ofReal_natCast] at h
   exact h
 
 /-- **The grade growth of the hardwired sublayer**: at most `P`, on any operator. -/
